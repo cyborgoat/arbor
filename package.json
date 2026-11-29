@@ -1,0 +1,14 @@
+{
+  "name": "arbor",
+  "private": true,
+  "packageManager": "pnpm@12.22.0",
+  "engines": { "node": "^24.0.0 || ^26.0.0" },
+  "scripts": {
+    "dev": "pnpm --filter @arbor/desktop desktop dev",
+    "build": "pnpm --filter @arbor/desktop build",
+    "lint": "pnpm --filter @arbor/desktop lint",
+    "typecheck": "pnpm --filter @arbor/desktop typecheck",
+    "test": "pnpm --filter @arbor/desktop test",
+    "desktop": "pnpm --filter @arbor/desktop desktop"
+  }
+}

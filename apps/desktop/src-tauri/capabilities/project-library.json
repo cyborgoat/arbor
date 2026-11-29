@@ -1,0 +1,6 @@
+{
+  "identifier": "project-library",
+  "description": "Permit only project-library commands from Arbor's main window.",
+  "windows": ["main"],
+  "permissions": ["allow-create-project", "allow-list-projects", "allow-get-project"]
+}
