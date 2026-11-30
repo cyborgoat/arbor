@@ -1,6 +1,7 @@
 import { createRootRoute, createRoute, createRouter, Link } from "@tanstack/react-router";
 import { Home } from "./home";
 import { ProjectPage } from "./project";
+import { SettingsPage } from "./settings";
 import { Shell } from "./shell";
 
 const rootRoute = createRootRoute({
@@ -20,7 +21,13 @@ const project = createRoute({
   component: ProjectPage,
 });
 
-export const router = createRouter({ routeTree: rootRoute.addChildren([home, project]) });
+const settings = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/settings",
+  component: SettingsPage,
+});
+
+export const router = createRouter({ routeTree: rootRoute.addChildren([home, project, settings]) });
 
 declare module "@tanstack/react-router" {
   interface Register {

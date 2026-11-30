@@ -3,6 +3,10 @@ use std::sync::{Mutex, MutexGuard};
 use tauri::State;
 
 use crate::{
+    graph::{
+        CreateEdgeInput, CreateNodeInput, Edge, GraphError, Node, ProjectGraph, UpdateNodeInput,
+        UpdateNodePositionInput,
+    },
     projects::{CreateProjectInput, Project, ProjectError, ProjectSummary},
     storage::ProjectStore,
 };
@@ -29,4 +33,67 @@ pub fn list_projects(state: State<'_, AppState>) -> Result<Vec<ProjectSummary>, 
 #[tauri::command]
 pub fn get_project(state: State<'_, AppState>, id: String) -> Result<Project, ProjectError> {
     lock(&state)?.get(&id)
+}
+
+#[tauri::command]
+pub fn get_graph(
+    state: State<'_, AppState>,
+    project_id: String,
+) -> Result<ProjectGraph, GraphError> {
+    lock(&state)
+        .map_err(|_| GraphError::Storage)?
+        .get_graph(&project_id)
+}
+
+#[tauri::command]
+pub fn create_node(state: State<'_, AppState>, input: CreateNodeInput) -> Result<Node, GraphError> {
+    lock(&state)
+        .map_err(|_| GraphError::Storage)?
+        .create_node(input)
+}
+
+#[tauri::command]
+pub fn update_node(state: State<'_, AppState>, input: UpdateNodeInput) -> Result<Node, GraphError> {
+    lock(&state)
+        .map_err(|_| GraphError::Storage)?
+        .update_node(input)
+}
+
+#[tauri::command]
+pub fn update_node_position(
+    state: State<'_, AppState>,
+    input: UpdateNodePositionInput,
+) -> Result<(), GraphError> {
+    lock(&state)
+        .map_err(|_| GraphError::Storage)?
+        .update_node_position(input)
+}
+
+#[tauri::command]
+pub fn delete_node(
+    state: State<'_, AppState>,
+    project_id: String,
+    node_id: String,
+) -> Result<(), GraphError> {
+    lock(&state)
+        .map_err(|_| GraphError::Storage)?
+        .delete_node(&project_id, &node_id)
+}
+
+#[tauri::command]
+pub fn create_edge(state: State<'_, AppState>, input: CreateEdgeInput) -> Result<Edge, GraphError> {
+    lock(&state)
+        .map_err(|_| GraphError::Storage)?
+        .create_edge(input)
+}
+
+#[tauri::command]
+pub fn delete_edge(
+    state: State<'_, AppState>,
+    project_id: String,
+    edge_id: String,
+) -> Result<(), GraphError> {
+    lock(&state)
+        .map_err(|_| GraphError::Storage)?
+        .delete_edge(&project_id, &edge_id)
 }

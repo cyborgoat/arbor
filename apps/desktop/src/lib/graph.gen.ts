@@ -1,0 +1,21 @@
+// Generated from Rust IPC types. See AGENTS.md.
+
+export type CreateNodeInput = { projectId: string, question: string, canvasX: number | null, canvasY: number | null, };
+
+export type UpdateNodeInput = { nodeId: string, question: string | null, notes: string | null, };
+
+export type UpdateNodePositionInput = { projectId: string, nodeId: string, canvasX: number, canvasY: number, };
+
+export type CreateEdgeInput = { projectId: string, fromNodeId: string, toNodeId: string, edgeType: EdgeType, };
+
+export type EdgeType = "prerequisite" | "related";
+
+export type Node = { id: string, question: string, notes: string | null, createdAt: string, updatedAt: string, };
+
+export type NodePosition = { nodeId: string, canvasX: number, canvasY: number, };
+
+export type Edge = { id: string, fromNodeId: string, toNodeId: string, edgeType: EdgeType, createdAt: string, };
+
+export type ProjectGraph = { nodes: Array<Node>, positions: Array<NodePosition>, edges: Array<Edge>, };
+
+export type GraphError = "invalidQuestion" | "invalidNotes" | "invalidEdge" | "cycleDetected" | "nodeNotFound" | "edgeNotFound" | "projectNotFound" | "duplicateEdge" | "storage";

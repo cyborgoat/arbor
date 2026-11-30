@@ -1,6 +1,27 @@
 {
   "identifier": "project-library",
-  "description": "Permit only project-library commands from Arbor's main window.",
+  "description": "Permit project, graph and provider commands and graceful close from Arbor's main window.",
   "windows": ["main"],
-  "permissions": ["allow-create-project", "allow-list-projects", "allow-get-project"]
+  "permissions": [
+    "core:event:allow-listen",
+    "core:window:allow-destroy",
+    "allow-create-project",
+    "allow-list-projects",
+    "allow-get-project",
+    "allow-get-graph",
+    "allow-create-node",
+    "allow-update-node",
+    "allow-update-node-position",
+    "allow-delete-node",
+    "allow-create-edge",
+    "allow-delete-edge",
+    "allow-get-provider-settings",
+    "allow-save-provider-settings",
+    "allow-start-provider-test",
+    "allow-cancel-provider-test",
+    "allow-start-graph-proposal",
+    "allow-cancel-graph-proposal",
+    "allow-accept-graph-proposal",
+    "allow-discard-graph-proposal"
+  ]
 }

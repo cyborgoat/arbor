@@ -1,25 +1,72 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod ai;
 mod commands;
+mod graph;
 mod projects;
+mod proposal_commands;
+mod proposals;
+mod provider_commands;
 mod storage;
 
 use std::{fs, sync::Mutex};
 use tauri::Manager;
 
 fn main() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(target_os = "macos")]
+    let builder = builder
+        .menu(|app| {
+            use tauri::menu::{Menu, MenuItem, MenuItemKind};
+
+            let menu = Menu::default(app)?;
+            // Route the macOS Quit shortcut through the same close request as the window button.
+            if let Some(MenuItemKind::Submenu(app_menu)) = menu.items()?.first()
+                && let Some(default_quit) = app_menu.items()?.last()
+            {
+                let quit = MenuItem::with_id(app, "arbor-quit", "Quit Arbor", true, Some("Cmd+Q"))?;
+                app_menu.remove(default_quit)?;
+                app_menu.append(&quit)?;
+            }
+            Ok(menu)
+        })
+        .on_menu_event(|app, event| {
+            if event.id() == "arbor-quit"
+                && let Some(window) = app.get_webview_window("main")
+            {
+                let _ = window.close();
+            }
+        });
+
+    builder
         .setup(|app| {
             let data_directory = app.path().app_data_dir()?;
             fs::create_dir_all(&data_directory)?;
             let store = storage::ProjectStore::open(&data_directory.join("arbor.sqlite3"))?;
             app.manage(Mutex::new(store));
+            app.manage(provider_commands::ProviderRuntime::default());
+            app.manage(proposal_commands::ProposalRuns::default());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             commands::create_project,
             commands::list_projects,
-            commands::get_project
+            commands::get_project,
+            commands::get_graph,
+            commands::create_node,
+            commands::update_node,
+            commands::update_node_position,
+            commands::delete_node,
+            commands::create_edge,
+            commands::delete_edge,
+            provider_commands::get_provider_settings,
+            provider_commands::save_provider_settings,
+            provider_commands::start_provider_test,
+            provider_commands::cancel_provider_test,
+            proposal_commands::start_graph_proposal,
+            proposal_commands::cancel_graph_proposal,
+            proposal_commands::accept_graph_proposal,
+            proposal_commands::discard_graph_proposal
         ])
         .run(tauri::generate_context!())
         .expect("start Arbor");
