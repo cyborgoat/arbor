@@ -1,8 +1,10 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod ai;
 mod commands;
 mod graph;
 mod projects;
+mod provider_commands;
 mod storage;
 
 use std::{fs, sync::Mutex};
@@ -40,6 +42,7 @@ fn main() {
             fs::create_dir_all(&data_directory)?;
             let store = storage::ProjectStore::open(&data_directory.join("arbor.sqlite3"))?;
             app.manage(Mutex::new(store));
+            app.manage(provider_commands::ProviderTests::default());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -52,7 +55,11 @@ fn main() {
             commands::update_node_position,
             commands::delete_node,
             commands::create_edge,
-            commands::delete_edge
+            commands::delete_edge,
+            provider_commands::get_provider_settings,
+            provider_commands::save_provider_settings,
+            provider_commands::start_provider_test,
+            provider_commands::cancel_provider_test
         ])
         .run(tauri::generate_context!())
         .expect("start Arbor");

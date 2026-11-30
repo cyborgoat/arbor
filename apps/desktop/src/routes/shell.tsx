@@ -1,5 +1,5 @@
 import { Link, Outlet } from "@tanstack/react-router";
-import { HardDrive, Sprout } from "lucide-react";
+import { HardDrive, Settings, Sprout } from "lucide-react";
 
 export function Shell() {
   return (
@@ -12,10 +12,19 @@ export function Shell() {
             </span>
             <span className="font-display text-[1.8rem] leading-none">Arbor</span>
           </Link>
-          <span className="inline-flex items-center gap-2 text-xs font-medium text-muted-foreground sm:text-sm">
-            <HardDrive size={15} aria-hidden="true" />
-            Stored on this device
-          </span>
+          <div className="flex items-center gap-4 sm:gap-6">
+            <span className="hidden items-center gap-2 text-sm font-medium text-muted-foreground sm:inline-flex">
+              <HardDrive size={15} aria-hidden="true" />
+              Stored on this device
+            </span>
+            <Link
+              to="/settings"
+              className="inline-flex items-center gap-1.5 rounded-sm text-sm font-medium text-muted-foreground hover:text-primary [&[aria-current=page]]:text-primary"
+            >
+              <Settings size={16} aria-hidden="true" />
+              Settings
+            </Link>
+          </div>
         </div>
       </header>
       <div className="flex min-h-0 flex-1 flex-col overflow-auto">

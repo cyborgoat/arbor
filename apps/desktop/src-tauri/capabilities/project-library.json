@@ -1,6 +1,6 @@
 {
   "identifier": "project-library",
-  "description": "Permit project and graph commands and graceful close from Arbor's main window.",
+  "description": "Permit project, graph and provider commands and graceful close from Arbor's main window.",
   "windows": ["main"],
   "permissions": [
     "core:event:allow-listen",
@@ -14,6 +14,10 @@
     "allow-update-node-position",
     "allow-delete-node",
     "allow-create-edge",
-    "allow-delete-edge"
+    "allow-delete-edge",
+    "allow-get-provider-settings",
+    "allow-save-provider-settings",
+    "allow-start-provider-test",
+    "allow-cancel-provider-test"
   ]
 }

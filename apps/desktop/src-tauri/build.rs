@@ -10,6 +10,10 @@ fn main() {
         "delete_node",
         "create_edge",
         "delete_edge",
+        "get_provider_settings",
+        "save_provider_settings",
+        "start_provider_test",
+        "cancel_provider_test",
     ]);
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(manifest))
         .expect("build Tauri metadata");

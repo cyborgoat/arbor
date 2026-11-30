@@ -10,9 +10,12 @@ use crate::graph::{
 };
 use crate::projects::{CreateProjectInput, Project, ProjectError, ProjectSummary, RootNode};
 
+mod provider;
+
 const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0001_project_library.sql"),
     include_str!("../migrations/0002_graph_workspace.sql"),
+    include_str!("../migrations/0003_provider_settings.sql"),
 ];
 
 #[derive(Debug, thiserror::Error)]
