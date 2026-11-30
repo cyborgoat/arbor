@@ -2,5 +2,16 @@
   "identifier": "project-library",
   "description": "Permit only project-library commands from Arbor's main window.",
   "windows": ["main"],
-  "permissions": ["allow-create-project", "allow-list-projects", "allow-get-project"]
+  "permissions": [
+    "allow-create-project",
+    "allow-list-projects",
+    "allow-get-project",
+    "allow-get-graph",
+    "allow-create-node",
+    "allow-update-node",
+    "allow-update-node-position",
+    "allow-delete-node",
+    "allow-create-edge",
+    "allow-delete-edge"
+  ]
 }

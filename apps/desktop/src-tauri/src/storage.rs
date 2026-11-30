@@ -4,9 +4,16 @@ use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use time::{OffsetDateTime, macros::format_description};
 use uuid::Uuid;
 
+use crate::graph::{
+    CreateEdgeInput, CreateNodeInput, Edge, EdgeType, GraphError, Node, NodePosition, ProjectGraph,
+    UpdateNodeInput, UpdateNodePositionInput,
+};
 use crate::projects::{CreateProjectInput, Project, ProjectError, ProjectSummary, RootNode};
 
-const MIGRATIONS: &[&str] = &[include_str!("../migrations/0001_project_library.sql")];
+const MIGRATIONS: &[&str] = &[
+    include_str!("../migrations/0001_project_library.sql"),
+    include_str!("../migrations/0002_graph_workspace.sql"),
+];
 
 #[derive(Debug, thiserror::Error)]
 pub enum OpenError {
@@ -125,10 +132,489 @@ impl ProjectStore {
             .map_err(storage_error)?
             .ok_or(ProjectError::NotFound)
     }
+
+    pub fn get_graph(&self, project_id: &str) -> Result<ProjectGraph, GraphError> {
+        let project_id = Uuid::parse_str(project_id).map_err(|_| GraphError::ProjectNotFound)?;
+        let project_exists: bool = self
+            .0
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM projects WHERE id = ?1)",
+                [project_id.to_string()],
+                |row| row.get(0),
+            )
+            .map_err(graph_storage_error)?;
+        if !project_exists {
+            return Err(GraphError::ProjectNotFound);
+        }
+
+        let mut stmt = self
+            .0
+            .prepare(
+                "SELECT n.id, n.question, n.notes, n.created_at, n.updated_at
+                 FROM nodes n
+                 JOIN project_nodes pn ON pn.node_id = n.id
+                 WHERE pn.project_id = ?1
+                 ORDER BY n.created_at",
+            )
+            .map_err(graph_storage_error)?;
+        let nodes = stmt
+            .query_map([project_id.to_string()], |row| {
+                Ok(Node {
+                    id: row.get(0)?,
+                    question: row.get(1)?,
+                    notes: row.get(2)?,
+                    created_at: row.get(3)?,
+                    updated_at: row.get(4)?,
+                })
+            })
+            .map_err(graph_storage_error)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(graph_storage_error)?;
+
+        let mut stmt = self
+            .0
+            .prepare(
+                "SELECT node_id, canvas_x, canvas_y
+                 FROM project_nodes
+                 WHERE project_id = ?1",
+            )
+            .map_err(graph_storage_error)?;
+        let positions = stmt
+            .query_map([project_id.to_string()], |row| {
+                Ok(NodePosition {
+                    node_id: row.get(0)?,
+                    canvas_x: row.get(1)?,
+                    canvas_y: row.get(2)?,
+                })
+            })
+            .map_err(graph_storage_error)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(graph_storage_error)?;
+
+        let mut stmt = self
+            .0
+            .prepare(
+                "SELECT e.id, e.from_node_id, e.to_node_id, e.edge_type, e.created_at
+                 FROM edges e
+                 JOIN project_edges pe ON pe.edge_id = e.id
+                 WHERE pe.project_id = ?1
+                 ORDER BY e.created_at",
+            )
+            .map_err(graph_storage_error)?;
+        let edges = stmt
+            .query_map([project_id.to_string()], |row| {
+                let edge_type_str: String = row.get(3)?;
+                let edge_type = match edge_type_str.as_str() {
+                    "prerequisite" => EdgeType::Prerequisite,
+                    "related" => EdgeType::Related,
+                    _ => return Err(rusqlite::Error::InvalidQuery),
+                };
+                Ok(Edge {
+                    id: row.get(0)?,
+                    from_node_id: row.get(1)?,
+                    to_node_id: row.get(2)?,
+                    edge_type,
+                    created_at: row.get(4)?,
+                })
+            })
+            .map_err(graph_storage_error)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(graph_storage_error)?;
+
+        Ok(ProjectGraph {
+            nodes,
+            positions,
+            edges,
+        })
+    }
+
+    pub fn create_node(&mut self, input: CreateNodeInput) -> Result<Node, GraphError> {
+        let CreateNodeInput {
+            project_id,
+            question,
+            canvas_x,
+            canvas_y,
+        } = input.validate()?;
+
+        let project_id = Uuid::parse_str(&project_id).map_err(|_| GraphError::ProjectNotFound)?;
+        let node_id = Uuid::new_v4().to_string();
+        let now = OffsetDateTime::now_utc()
+            .format(format_description!(
+                "[year]-[month]-[day]T[hour]:[minute]:[second].[subsecond digits:3]Z"
+            ))
+            .map_err(|_| GraphError::Storage)?;
+
+        let transaction = self.0.transaction().map_err(graph_storage_error)?;
+
+        let project_exists: bool = transaction
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM projects WHERE id = ?1)",
+                [project_id.to_string()],
+                |row| row.get(0),
+            )
+            .map_err(graph_storage_error)?;
+        if !project_exists {
+            return Err(GraphError::ProjectNotFound);
+        }
+
+        transaction
+            .execute(
+                "INSERT INTO nodes (id, question, created_at, updated_at) VALUES (?1, ?2, ?3, ?3)",
+                params![node_id, question, now],
+            )
+            .map_err(graph_storage_error)?;
+
+        transaction
+            .execute(
+                "INSERT INTO project_nodes (project_id, node_id, canvas_x, canvas_y)
+                 VALUES (?1, ?2, ?3, ?4)",
+                params![
+                    project_id.to_string(),
+                    node_id,
+                    canvas_x.unwrap_or(0.0),
+                    canvas_y.unwrap_or(0.0)
+                ],
+            )
+            .map_err(graph_storage_error)?;
+
+        transaction.commit().map_err(graph_storage_error)?;
+
+        Ok(Node {
+            id: node_id,
+            question,
+            notes: None,
+            created_at: now.clone(),
+            updated_at: now,
+        })
+    }
+
+    pub fn update_node(&mut self, input: UpdateNodeInput) -> Result<Node, GraphError> {
+        let UpdateNodeInput {
+            node_id,
+            question,
+            notes,
+        } = input.validate()?;
+
+        let node_id = Uuid::parse_str(&node_id).map_err(|_| GraphError::NodeNotFound)?;
+        let now = OffsetDateTime::now_utc()
+            .format(format_description!(
+                "[year]-[month]-[day]T[hour]:[minute]:[second].[subsecond digits:3]Z"
+            ))
+            .map_err(|_| GraphError::Storage)?;
+
+        let transaction = self.0.transaction().map_err(graph_storage_error)?;
+
+        let node_exists: bool = transaction
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM nodes WHERE id = ?1)",
+                [node_id.to_string()],
+                |row| row.get(0),
+            )
+            .map_err(graph_storage_error)?;
+        if !node_exists {
+            return Err(GraphError::NodeNotFound);
+        }
+
+        if let Some(ref q) = question {
+            transaction
+                .execute(
+                    "UPDATE nodes SET question = ?1, updated_at = ?2 WHERE id = ?3",
+                    params![q.trim(), now, node_id.to_string()],
+                )
+                .map_err(graph_storage_error)?;
+        }
+
+        if let Some(ref n) = notes {
+            transaction
+                .execute(
+                    "UPDATE nodes SET notes = ?1, updated_at = ?2 WHERE id = ?3",
+                    params![
+                        if n.is_empty() { None } else { Some(n) },
+                        now,
+                        node_id.to_string()
+                    ],
+                )
+                .map_err(graph_storage_error)?;
+        }
+
+        let node = transaction
+            .query_row(
+                "SELECT id, question, notes, created_at, updated_at FROM nodes WHERE id = ?1",
+                [node_id.to_string()],
+                |row| {
+                    Ok(Node {
+                        id: row.get(0)?,
+                        question: row.get(1)?,
+                        notes: row.get(2)?,
+                        created_at: row.get(3)?,
+                        updated_at: row.get(4)?,
+                    })
+                },
+            )
+            .map_err(graph_storage_error)?;
+
+        transaction.commit().map_err(graph_storage_error)?;
+        Ok(node)
+    }
+
+    pub fn update_node_position(
+        &mut self,
+        input: UpdateNodePositionInput,
+    ) -> Result<(), GraphError> {
+        let UpdateNodePositionInput {
+            project_id,
+            node_id,
+            canvas_x,
+            canvas_y,
+        } = input;
+
+        let project_id = Uuid::parse_str(&project_id).map_err(|_| GraphError::ProjectNotFound)?;
+        let node_id = Uuid::parse_str(&node_id).map_err(|_| GraphError::NodeNotFound)?;
+
+        let updated = self
+            .0
+            .execute(
+                "UPDATE project_nodes SET canvas_x = ?1, canvas_y = ?2
+                 WHERE project_id = ?3 AND node_id = ?4",
+                params![
+                    canvas_x,
+                    canvas_y,
+                    project_id.to_string(),
+                    node_id.to_string()
+                ],
+            )
+            .map_err(graph_storage_error)?;
+
+        if updated == 0 {
+            return Err(GraphError::NodeNotFound);
+        }
+
+        Ok(())
+    }
+
+    pub fn delete_node(&mut self, project_id: &str, node_id: &str) -> Result<(), GraphError> {
+        let project_id = Uuid::parse_str(project_id).map_err(|_| GraphError::ProjectNotFound)?;
+        let node_id = Uuid::parse_str(node_id).map_err(|_| GraphError::NodeNotFound)?;
+
+        let transaction = self.0.transaction().map_err(graph_storage_error)?;
+
+        let is_root: bool = transaction
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM projects WHERE id = ?1 AND root_node_id = ?2)",
+                params![project_id.to_string(), node_id.to_string()],
+                |row| row.get(0),
+            )
+            .map_err(graph_storage_error)?;
+        if is_root {
+            return Err(GraphError::InvalidEdge);
+        }
+
+        transaction
+            .execute(
+                "DELETE FROM project_edges WHERE project_id = ?1 AND edge_id IN (
+                     SELECT e.id FROM edges e
+                     WHERE e.from_node_id = ?2 OR e.to_node_id = ?2
+                 )",
+                params![project_id.to_string(), node_id.to_string()],
+            )
+            .map_err(graph_storage_error)?;
+
+        transaction
+            .execute(
+                "DELETE FROM edges WHERE (from_node_id = ?1 OR to_node_id = ?1)
+                 AND NOT EXISTS(SELECT 1 FROM project_edges WHERE edge_id = edges.id)",
+                params![node_id.to_string()],
+            )
+            .map_err(graph_storage_error)?;
+
+        let deleted = transaction
+            .execute(
+                "DELETE FROM project_nodes WHERE project_id = ?1 AND node_id = ?2",
+                params![project_id.to_string(), node_id.to_string()],
+            )
+            .map_err(graph_storage_error)?;
+
+        if deleted == 0 {
+            return Err(GraphError::NodeNotFound);
+        }
+
+        transaction.commit().map_err(graph_storage_error)?;
+        Ok(())
+    }
+
+    pub fn create_edge(&mut self, input: CreateEdgeInput) -> Result<Edge, GraphError> {
+        let CreateEdgeInput {
+            project_id,
+            from_node_id,
+            to_node_id,
+            edge_type,
+        } = input;
+
+        let project_id = Uuid::parse_str(&project_id).map_err(|_| GraphError::ProjectNotFound)?;
+        let from_id = Uuid::parse_str(&from_node_id).map_err(|_| GraphError::NodeNotFound)?;
+        let to_id = Uuid::parse_str(&to_node_id).map_err(|_| GraphError::NodeNotFound)?;
+
+        if from_id == to_id {
+            return Err(GraphError::InvalidEdge);
+        }
+
+        let edge_id = Uuid::new_v4().to_string();
+        let now = OffsetDateTime::now_utc()
+            .format(format_description!(
+                "[year]-[month]-[day]T[hour]:[minute]:[second].[subsecond digits:3]Z"
+            ))
+            .map_err(|_| GraphError::Storage)?;
+
+        let transaction = self.0.transaction().map_err(graph_storage_error)?;
+
+        let both_in_project: i32 = transaction
+            .query_row(
+                "SELECT COUNT(*) FROM project_nodes
+                 WHERE project_id = ?1 AND node_id IN (?2, ?3)",
+                params![
+                    project_id.to_string(),
+                    from_id.to_string(),
+                    to_id.to_string()
+                ],
+                |row| row.get(0),
+            )
+            .map_err(graph_storage_error)?;
+        if both_in_project != 2 {
+            return Err(GraphError::NodeNotFound);
+        }
+
+        let existing: bool = transaction
+            .query_row(
+                "SELECT EXISTS(
+                     SELECT 1 FROM edges e
+                     JOIN project_edges pe ON pe.edge_id = e.id
+                     WHERE pe.project_id = ?1
+                       AND e.from_node_id = ?2
+                       AND e.to_node_id = ?3
+                       AND e.edge_type = ?4
+                 )",
+                params![
+                    project_id.to_string(),
+                    from_id.to_string(),
+                    to_id.to_string(),
+                    edge_type.as_str()
+                ],
+                |row| row.get(0),
+            )
+            .map_err(graph_storage_error)?;
+        if existing {
+            return Err(GraphError::DuplicateEdge);
+        }
+
+        if edge_type == EdgeType::Prerequisite
+            && would_create_cycle(&transaction, &from_id.to_string(), &to_id.to_string())?
+        {
+            return Err(GraphError::CycleDetected);
+        }
+
+        transaction
+            .execute(
+                "INSERT INTO edges (id, from_node_id, to_node_id, edge_type, created_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![
+                    edge_id,
+                    from_id.to_string(),
+                    to_id.to_string(),
+                    edge_type.as_str(),
+                    now
+                ],
+            )
+            .map_err(graph_storage_error)?;
+
+        transaction
+            .execute(
+                "INSERT INTO project_edges (project_id, edge_id) VALUES (?1, ?2)",
+                params![project_id.to_string(), edge_id],
+            )
+            .map_err(graph_storage_error)?;
+
+        transaction.commit().map_err(graph_storage_error)?;
+
+        Ok(Edge {
+            id: edge_id,
+            from_node_id: from_id.to_string(),
+            to_node_id: to_id.to_string(),
+            edge_type,
+            created_at: now,
+        })
+    }
+
+    pub fn delete_edge(&mut self, project_id: &str, edge_id: &str) -> Result<(), GraphError> {
+        let project_id = Uuid::parse_str(project_id).map_err(|_| GraphError::ProjectNotFound)?;
+        let edge_id = Uuid::parse_str(edge_id).map_err(|_| GraphError::EdgeNotFound)?;
+
+        let deleted = self
+            .0
+            .execute(
+                "DELETE FROM project_edges WHERE project_id = ?1 AND edge_id = ?2",
+                params![project_id.to_string(), edge_id.to_string()],
+            )
+            .map_err(graph_storage_error)?;
+
+        if deleted == 0 {
+            return Err(GraphError::EdgeNotFound);
+        }
+
+        self.0
+            .execute(
+                "DELETE FROM edges WHERE id = ?1 AND NOT EXISTS(
+                     SELECT 1 FROM project_edges WHERE edge_id = ?1
+                 )",
+                [edge_id.to_string()],
+            )
+            .map_err(graph_storage_error)?;
+
+        Ok(())
+    }
+}
+
+fn would_create_cycle(
+    transaction: &rusqlite::Transaction,
+    from: &str,
+    to: &str,
+) -> Result<bool, GraphError> {
+    let mut visited = std::collections::HashSet::new();
+    let mut stack = vec![to.to_string()];
+
+    while let Some(current) = stack.pop() {
+        if current == from {
+            return Ok(true);
+        }
+
+        if visited.contains(&current) {
+            continue;
+        }
+        visited.insert(current.clone());
+
+        let mut stmt = transaction
+            .prepare(
+                "SELECT to_node_id FROM edges
+                     WHERE from_node_id = ?1 AND edge_type = 'prerequisite'",
+            )
+            .map_err(graph_storage_error)?;
+        let neighbors = stmt
+            .query_map([&current], |row| row.get::<_, String>(0))
+            .map_err(graph_storage_error)?;
+
+        for neighbor in neighbors {
+            stack.push(neighbor.map_err(graph_storage_error)?);
+        }
+    }
+
+    Ok(false)
 }
 
 fn storage_error(_error: rusqlite::Error) -> ProjectError {
     ProjectError::Storage
+}
+
+fn graph_storage_error(_error: rusqlite::Error) -> GraphError {
+    GraphError::Storage
 }
 
 #[cfg(test)]
@@ -157,6 +643,253 @@ mod tests {
         assert_eq!(reopened, project);
         assert_eq!(reopened.goal.as_deref(), Some("Explain spring tides."));
         assert_eq!(reopened.root.question, reopened.title);
+    }
+
+    #[test]
+    fn graph_operations_survive_reopening() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("arbor.sqlite3");
+        let mut store = ProjectStore::open(&path).unwrap();
+
+        let project = store
+            .create(CreateProjectInput {
+                title: "Graph test".into(),
+                goal: None,
+            })
+            .unwrap();
+
+        let node1 = store
+            .create_node(CreateNodeInput {
+                project_id: project.id.clone(),
+                question: "Node 1".into(),
+                canvas_x: Some(100.0),
+                canvas_y: Some(200.0),
+            })
+            .unwrap();
+
+        let node2 = store
+            .create_node(CreateNodeInput {
+                project_id: project.id.clone(),
+                question: "Node 2".into(),
+                canvas_x: Some(300.0),
+                canvas_y: Some(400.0),
+            })
+            .unwrap();
+
+        store
+            .update_node(UpdateNodeInput {
+                node_id: node1.id.clone(),
+                question: None,
+                notes: Some("Test notes".into()),
+            })
+            .unwrap();
+
+        let edge = store
+            .create_edge(CreateEdgeInput {
+                project_id: project.id.clone(),
+                from_node_id: node1.id.clone(),
+                to_node_id: node2.id.clone(),
+                edge_type: EdgeType::Prerequisite,
+            })
+            .unwrap();
+
+        drop(store);
+        let store = ProjectStore::open(&path).unwrap();
+
+        let graph = store.get_graph(&project.id).unwrap();
+        assert_eq!(graph.nodes.len(), 3);
+        assert_eq!(graph.edges.len(), 1);
+
+        let retrieved_node1 = graph.nodes.iter().find(|n| n.id == node1.id).unwrap();
+        assert_eq!(retrieved_node1.notes.as_deref(), Some("Test notes"));
+
+        let retrieved_pos1 = graph
+            .positions
+            .iter()
+            .find(|p| p.node_id == node1.id)
+            .unwrap();
+        assert_eq!(retrieved_pos1.canvas_x, 100.0);
+        assert_eq!(retrieved_pos1.canvas_y, 200.0);
+
+        let retrieved_edge = &graph.edges[0];
+        assert_eq!(retrieved_edge.id, edge.id);
+        assert_eq!(retrieved_edge.edge_type, EdgeType::Prerequisite);
+    }
+
+    #[test]
+    fn prerequisite_cycles_are_rejected() {
+        let mut store = ProjectStore::open(Path::new(":memory:")).unwrap();
+        let project = store
+            .create(CreateProjectInput {
+                title: "Cycle test".into(),
+                goal: None,
+            })
+            .unwrap();
+
+        let node1 = store
+            .create_node(CreateNodeInput {
+                project_id: project.id.clone(),
+                question: "Node 1".into(),
+                canvas_x: None,
+                canvas_y: None,
+            })
+            .unwrap();
+
+        let node2 = store
+            .create_node(CreateNodeInput {
+                project_id: project.id.clone(),
+                question: "Node 2".into(),
+                canvas_x: None,
+                canvas_y: None,
+            })
+            .unwrap();
+
+        let node3 = store
+            .create_node(CreateNodeInput {
+                project_id: project.id.clone(),
+                question: "Node 3".into(),
+                canvas_x: None,
+                canvas_y: None,
+            })
+            .unwrap();
+
+        store
+            .create_edge(CreateEdgeInput {
+                project_id: project.id.clone(),
+                from_node_id: node1.id.clone(),
+                to_node_id: node2.id.clone(),
+                edge_type: EdgeType::Prerequisite,
+            })
+            .unwrap();
+
+        store
+            .create_edge(CreateEdgeInput {
+                project_id: project.id.clone(),
+                from_node_id: node2.id.clone(),
+                to_node_id: node3.id.clone(),
+                edge_type: EdgeType::Prerequisite,
+            })
+            .unwrap();
+
+        let result = store.create_edge(CreateEdgeInput {
+            project_id: project.id.clone(),
+            from_node_id: node3.id.clone(),
+            to_node_id: node1.id.clone(),
+            edge_type: EdgeType::Prerequisite,
+        });
+
+        assert_eq!(result, Err(GraphError::CycleDetected));
+
+        let graph = store.get_graph(&project.id).unwrap();
+        assert_eq!(graph.edges.len(), 2);
+    }
+
+    #[test]
+    fn related_edges_allow_cycles() {
+        let mut store = ProjectStore::open(Path::new(":memory:")).unwrap();
+        let project = store
+            .create(CreateProjectInput {
+                title: "Related edges test".into(),
+                goal: None,
+            })
+            .unwrap();
+
+        let node1 = store
+            .create_node(CreateNodeInput {
+                project_id: project.id.clone(),
+                question: "Node 1".into(),
+                canvas_x: None,
+                canvas_y: None,
+            })
+            .unwrap();
+
+        let node2 = store
+            .create_node(CreateNodeInput {
+                project_id: project.id.clone(),
+                question: "Node 2".into(),
+                canvas_x: None,
+                canvas_y: None,
+            })
+            .unwrap();
+
+        store
+            .create_edge(CreateEdgeInput {
+                project_id: project.id.clone(),
+                from_node_id: node1.id.clone(),
+                to_node_id: node2.id.clone(),
+                edge_type: EdgeType::Related,
+            })
+            .unwrap();
+
+        let result = store.create_edge(CreateEdgeInput {
+            project_id: project.id.clone(),
+            from_node_id: node2.id.clone(),
+            to_node_id: node1.id.clone(),
+            edge_type: EdgeType::Related,
+        });
+
+        assert!(result.is_ok());
+
+        let graph = store.get_graph(&project.id).unwrap();
+        assert_eq!(graph.edges.len(), 2);
+    }
+
+    #[test]
+    fn deleting_node_removes_its_edges() {
+        let mut store = ProjectStore::open(Path::new(":memory:")).unwrap();
+        let project = store
+            .create(CreateProjectInput {
+                title: "Delete test".into(),
+                goal: None,
+            })
+            .unwrap();
+
+        let node1 = store
+            .create_node(CreateNodeInput {
+                project_id: project.id.clone(),
+                question: "Node 1".into(),
+                canvas_x: None,
+                canvas_y: None,
+            })
+            .unwrap();
+
+        let node2 = store
+            .create_node(CreateNodeInput {
+                project_id: project.id.clone(),
+                question: "Node 2".into(),
+                canvas_x: None,
+                canvas_y: None,
+            })
+            .unwrap();
+
+        store
+            .create_edge(CreateEdgeInput {
+                project_id: project.id.clone(),
+                from_node_id: node1.id.clone(),
+                to_node_id: node2.id.clone(),
+                edge_type: EdgeType::Prerequisite,
+            })
+            .unwrap();
+
+        store.delete_node(&project.id, &node1.id).unwrap();
+
+        let graph = store.get_graph(&project.id).unwrap();
+        assert_eq!(graph.nodes.len(), 2);
+        assert_eq!(graph.edges.len(), 0);
+    }
+
+    #[test]
+    fn root_node_cannot_be_deleted() {
+        let mut store = ProjectStore::open(Path::new(":memory:")).unwrap();
+        let project = store
+            .create(CreateProjectInput {
+                title: "Root test".into(),
+                goal: None,
+            })
+            .unwrap();
+
+        let result = store.delete_node(&project.id, &project.root.id);
+        assert_eq!(result, Err(GraphError::InvalidEdge));
     }
 
     #[test]
