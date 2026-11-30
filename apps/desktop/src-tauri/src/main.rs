@@ -9,7 +9,32 @@ use std::{fs, sync::Mutex};
 use tauri::Manager;
 
 fn main() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(target_os = "macos")]
+    let builder = builder
+        .menu(|app| {
+            use tauri::menu::{Menu, MenuItem, MenuItemKind};
+
+            let menu = Menu::default(app)?;
+            // Route the macOS Quit shortcut through the same close request as the window button.
+            if let Some(MenuItemKind::Submenu(app_menu)) = menu.items()?.first()
+                && let Some(default_quit) = app_menu.items()?.last()
+            {
+                let quit = MenuItem::with_id(app, "arbor-quit", "Quit Arbor", true, Some("Cmd+Q"))?;
+                app_menu.remove(default_quit)?;
+                app_menu.append(&quit)?;
+            }
+            Ok(menu)
+        })
+        .on_menu_event(|app, event| {
+            if event.id() == "arbor-quit"
+                && let Some(window) = app.get_webview_window("main")
+            {
+                let _ = window.close();
+            }
+        });
+
+    builder
         .setup(|app| {
             let data_directory = app.path().app_data_dir()?;
             fs::create_dir_all(&data_directory)?;

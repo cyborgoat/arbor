@@ -1,8 +1,10 @@
 {
   "identifier": "project-library",
-  "description": "Permit only project-library commands from Arbor's main window.",
+  "description": "Permit project and graph commands and graceful close from Arbor's main window.",
   "windows": ["main"],
   "permissions": [
+    "core:event:allow-listen",
+    "core:window:allow-destroy",
     "allow-create-project",
     "allow-list-projects",
     "allow-get-project",

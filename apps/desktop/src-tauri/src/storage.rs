@@ -1,4 +1,4 @@
-use std::{path::Path, time::Duration};
+use std::{collections::HashSet, path::Path, time::Duration};
 
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use time::{OffsetDateTime, macros::format_description};
@@ -257,6 +257,11 @@ impl ProjectStore {
             return Err(GraphError::ProjectNotFound);
         }
 
+        let (canvas_x, canvas_y) = match (canvas_x, canvas_y) {
+            (None, None) => next_node_position(&transaction, project_id)?,
+            (x, y) => (x.unwrap_or_default(), y.unwrap_or_default()),
+        };
+
         transaction
             .execute(
                 "INSERT INTO nodes (id, question, created_at, updated_at) VALUES (?1, ?2, ?3, ?3)",
@@ -268,12 +273,7 @@ impl ProjectStore {
             .execute(
                 "INSERT INTO project_nodes (project_id, node_id, canvas_x, canvas_y)
                  VALUES (?1, ?2, ?3, ?4)",
-                params![
-                    project_id.to_string(),
-                    node_id,
-                    canvas_x.unwrap_or(0.0),
-                    canvas_y.unwrap_or(0.0)
-                ],
+                params![project_id.to_string(), node_id, canvas_x, canvas_y],
             )
             .map_err(graph_storage_error)?;
 
@@ -547,9 +547,9 @@ impl ProjectStore {
     pub fn delete_edge(&mut self, project_id: &str, edge_id: &str) -> Result<(), GraphError> {
         let project_id = Uuid::parse_str(project_id).map_err(|_| GraphError::ProjectNotFound)?;
         let edge_id = Uuid::parse_str(edge_id).map_err(|_| GraphError::EdgeNotFound)?;
+        let transaction = self.0.transaction().map_err(graph_storage_error)?;
 
-        let deleted = self
-            .0
+        let deleted = transaction
             .execute(
                 "DELETE FROM project_edges WHERE project_id = ?1 AND edge_id = ?2",
                 params![project_id.to_string(), edge_id.to_string()],
@@ -560,7 +560,7 @@ impl ProjectStore {
             return Err(GraphError::EdgeNotFound);
         }
 
-        self.0
+        transaction
             .execute(
                 "DELETE FROM edges WHERE id = ?1 AND NOT EXISTS(
                      SELECT 1 FROM project_edges WHERE edge_id = ?1
@@ -569,8 +569,45 @@ impl ProjectStore {
             )
             .map_err(graph_storage_error)?;
 
-        Ok(())
+        transaction.commit().map_err(graph_storage_error)
     }
+}
+
+fn next_node_position(
+    transaction: &rusqlite::Transaction,
+    project_id: Uuid,
+) -> Result<(f64, f64), GraphError> {
+    const COLUMN_WIDTH: f64 = 240.0;
+    const ROW_HEIGHT: f64 = 128.0;
+    const COLUMNS: i32 = 3;
+
+    let mut statement = transaction
+        .prepare("SELECT canvas_x, canvas_y FROM project_nodes WHERE project_id = ?1")
+        .map_err(graph_storage_error)?;
+    let occupied = statement
+        .query_map([project_id.to_string()], |row| {
+            let x: f64 = row.get(0)?;
+            let y: f64 = row.get(1)?;
+            Ok((
+                (x / COLUMN_WIDTH).round() as i32,
+                (y / ROW_HEIGHT).round() as i32,
+            ))
+        })
+        .map_err(graph_storage_error)?
+        .collect::<Result<HashSet<_>, _>>()
+        .map_err(graph_storage_error)?;
+
+    for index in 1.. {
+        let column = index % COLUMNS;
+        let row = index / COLUMNS;
+        if !occupied.contains(&(column, row)) {
+            return Ok((
+                f64::from(column) * COLUMN_WIDTH,
+                f64::from(row) * ROW_HEIGHT,
+            ));
+        }
+    }
+    unreachable!("grid always has a free position")
 }
 
 fn would_create_cycle(
@@ -578,7 +615,7 @@ fn would_create_cycle(
     from: &str,
     to: &str,
 ) -> Result<bool, GraphError> {
-    let mut visited = std::collections::HashSet::new();
+    let mut visited = HashSet::new();
     let mut stack = vec![to.to_string()];
 
     while let Some(current) = stack.pop() {
@@ -671,8 +708,17 @@ mod tests {
             .create_node(CreateNodeInput {
                 project_id: project.id.clone(),
                 question: "Node 2".into(),
-                canvas_x: Some(300.0),
-                canvas_y: Some(400.0),
+                canvas_x: None,
+                canvas_y: None,
+            })
+            .unwrap();
+
+        store
+            .update_node_position(UpdateNodePositionInput {
+                project_id: project.id.clone(),
+                node_id: node1.id.clone(),
+                canvas_x: 123.0,
+                canvas_y: 456.0,
             })
             .unwrap();
 
@@ -693,6 +739,16 @@ mod tests {
             })
             .unwrap();
 
+        let related = store
+            .create_edge(CreateEdgeInput {
+                project_id: project.id.clone(),
+                from_node_id: node1.id.clone(),
+                to_node_id: node2.id.clone(),
+                edge_type: EdgeType::Related,
+            })
+            .unwrap();
+        store.delete_edge(&project.id, &related.id).unwrap();
+
         drop(store);
         let store = ProjectStore::open(&path).unwrap();
 
@@ -708,8 +764,17 @@ mod tests {
             .iter()
             .find(|p| p.node_id == node1.id)
             .unwrap();
-        assert_eq!(retrieved_pos1.canvas_x, 100.0);
-        assert_eq!(retrieved_pos1.canvas_y, 200.0);
+        assert_eq!(retrieved_pos1.canvas_x, 123.0);
+        assert_eq!(retrieved_pos1.canvas_y, 456.0);
+        let retrieved_pos2 = graph
+            .positions
+            .iter()
+            .find(|p| p.node_id == node2.id)
+            .unwrap();
+        assert_ne!(
+            (retrieved_pos2.canvas_x, retrieved_pos2.canvas_y),
+            (0.0, 0.0)
+        );
 
         let retrieved_edge = &graph.edges[0];
         assert_eq!(retrieved_edge.id, edge.id);

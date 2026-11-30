@@ -3,9 +3,12 @@ import * as graphIpc from "@/lib/graph-ipc";
 import type {
   CreateEdgeInput,
   CreateNodeInput,
-  UpdateNodeInput,
+  ProjectGraph,
   UpdateNodePositionInput,
 } from "@/lib/graph.gen";
+
+export const noteSaveKey = ["node-notes"] as const;
+export const nodeNoteKey = (nodeId: string) => [...noteSaveKey, nodeId] as const;
 
 export const graphQuery = (projectId: string) =>
   queryOptions({
@@ -24,24 +27,37 @@ export function useCreateNode(projectId: string) {
   });
 }
 
-export function useUpdateNode(projectId: string) {
+export function useSaveNodeNotes(nodeId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (input: UpdateNodeInput) => graphIpc.updateNode(input),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ["graph", projectId] });
+    mutationKey: nodeNoteKey(nodeId),
+    scope: { id: `notes:${nodeId}` },
+    mutationFn: (notes: string) => graphIpc.updateNode({ nodeId, question: null, notes }),
+    onSuccess: (savedNode) => {
+      queryClient.setQueriesData<ProjectGraph>({ queryKey: ["graph"] }, (graph) => {
+        if (!graph?.nodes.some((node) => node.id === savedNode.id)) return graph;
+        return { ...graph, nodes: graph.nodes.map((node) => node.id === savedNode.id ? savedNode : node) };
+      });
     },
   });
 }
 
 export function useUpdateNodePosition(projectId: string) {
   const queryClient = useQueryClient();
+  const queryKey = graphQuery(projectId).queryKey;
   return useMutation({
+    scope: { id: `position:${projectId}` },
     mutationFn: (input: UpdateNodePositionInput) =>
       graphIpc.updateNodePosition(input),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ["graph", projectId] });
+    onMutate: ({ nodeId, canvasX, canvasY }) => {
+      queryClient.setQueryData<ProjectGraph>(queryKey, (graph) => graph && ({
+        ...graph,
+        positions: graph.positions.map((position) => position.nodeId === nodeId
+          ? { nodeId, canvasX, canvasY }
+          : position),
+      }));
     },
+    onError: () => queryClient.invalidateQueries({ queryKey }),
   });
 }
 
@@ -50,7 +66,11 @@ export function useDeleteNode(projectId: string) {
   return useMutation({
     mutationFn: ({ nodeId }: { nodeId: string }) =>
       graphIpc.deleteNode(projectId, nodeId),
-    onSuccess: () => {
+    onSuccess: (_, { nodeId }) => {
+      const cache = queryClient.getMutationCache();
+      for (const mutation of cache.findAll({ mutationKey: nodeNoteKey(nodeId) })) {
+        cache.remove(mutation);
+      }
       void queryClient.invalidateQueries({ queryKey: ["graph", projectId] });
     },
   });
@@ -69,10 +89,9 @@ export function useCreateEdge(projectId: string) {
 export function useDeleteEdge(projectId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ edgeId }: { edgeId: string }) =>
-      graphIpc.deleteEdge(projectId, edgeId),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ["graph", projectId] });
+    mutationFn: async (edgeIds: string[]) => {
+      for (const edgeId of edgeIds) await graphIpc.deleteEdge(projectId, edgeId);
     },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["graph", projectId] }),
   });
 }

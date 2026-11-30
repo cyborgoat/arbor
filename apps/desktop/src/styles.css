@@ -16,6 +16,23 @@
   --destructive: #9a3027;
 }
 
+.react-flow.arbor-canvas {
+  color-scheme: light;
+  --xy-background-color: var(--background);
+  --xy-background-pattern-dots-color: var(--input);
+  --xy-node-background-color: var(--card);
+  --xy-node-color: var(--foreground);
+  --xy-node-border: 1px solid var(--input);
+  --xy-edge-stroke: var(--muted-foreground);
+  --xy-edge-stroke-selected: var(--primary);
+}
+
+.react-flow.arbor-canvas .arbor-root-node {
+  border: 2px solid var(--primary);
+  background: var(--accent);
+  font-weight: 600;
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);

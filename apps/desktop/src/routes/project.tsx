@@ -6,5 +6,5 @@ const route = getRouteApi("/projects/$projectId");
 export function ProjectPage() {
   const { projectId } = route.useParams();
 
-  return <GraphWorkspace projectId={projectId} />;
+  return <GraphWorkspace key={projectId} projectId={projectId} />;
 }

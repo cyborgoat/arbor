@@ -3,6 +3,13 @@ fn main() {
         "create_project",
         "list_projects",
         "get_project",
+        "get_graph",
+        "create_node",
+        "update_node",
+        "update_node_position",
+        "delete_node",
+        "create_edge",
+        "delete_edge",
     ]);
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(manifest))
         .expect("build Tauri metadata");
