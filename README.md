@@ -1,6 +1,6 @@
 # Arbor
 
-Arbor is a local-first desktop workspace for learning through questions. The first milestone lets you start a project from a topic or question, set an optional learning goal, and reopen the project and its root node from **Recent projects**. SQLite stores projects in the local application data directory.
+Arbor is a local-first desktop workspace for learning through questions. Create projects with a learning goal, build a knowledge graph by adding nodes and linking them, and capture your understanding with autosaved notes. The graph workspace supports manual node and edge creation, prerequisite cycle detection, pan/zoom/layout controls, and keyboard-accessible navigation. SQLite stores all data in the local application data directory.
 
 ## Run locally
 
@@ -15,8 +15,8 @@ To build a native debug executable with the frontend embedded, run `pnpm desktop
 
 ## Verification
 
-Verified on macOS by creating a project in the native app, quitting, and reopening it from **Recent projects** with its saved goal and root node. Frontend lint, type checking, and build passed. Rust formatting and Clippy passed, with three frontend and three Rust tests passing.
+**Milestone 2 (Graph Workspace)**: Verified by creating a project, adding nodes via toolbar, linking them with prerequisite and related edges, confirming cycle rejection for prerequisites, editing node notes with autosave, using the keyboard-accessible node list, and verifying all graph data persists after restart. All checks pass: frontend lint, typecheck, 4 tests; Rust formatting, Clippy, 9 tests including cycle detection and persistence tests.
 
 See [AGENTS.md](AGENTS.md) for the frontend, Rust, and IPC contract checks. The [macOS CI workflow](.github/workflows/checks.yml) runs those checks without API credentials.
 
-See the [project brief](arbor-project-brief.md) and [architecture decision](specs/adr/0001-desktop-and-local-storage.md). The next milestone adds the graph canvas, manual nodes and links, cycle validation, and autosaved notes.
+See the [project brief](arbor-project-brief.md) and [architecture decision](specs/adr/0001-desktop-and-local-storage.md).

@@ -1,6 +1,6 @@
 # Arbor — Product and Engineering Specification v3
 
-Status: Milestone 1 implemented and verified locally on macOS. Milestone 2 is next. Updated November 30, 2026.
+Status: Milestone 2 implemented. Graph workspace with manual nodes, edges, cycle validation, and autosaved notes complete. See [PR #1](https://github.com/cyborgoat/arbor/pull/1). Updated November 30, 2026.
 
 ## 1. Product vision
 Arbor is a local-first, graph-first learning environment. Start with a concept, question, URL or file; discover the questions you must answer to understand it; build and retain your own explanations and evidence. The graph is the learning map, each node is a learning workspace, and AI is the navigator. Measure understanding, not content consumed.
