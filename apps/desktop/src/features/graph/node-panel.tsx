@@ -4,16 +4,17 @@ import type { Node } from "@/lib/graph.gen";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import { nodeNoteKey, useSaveNodeNotes, useDeleteNode } from "./queries";
-import { X, Trash2 } from "lucide-react";
+import { X, Sparkles, Trash2 } from "lucide-react";
 
 interface NodePanelProps {
   projectId: string;
   node: Node;
   isRoot: boolean;
   onClose: () => void;
+  onExpand: () => void;
 }
 
-export function NodePanel({ projectId, node, isRoot, onClose }: NodePanelProps) {
+export function NodePanel({ projectId, node, isRoot, onClose, onExpand }: NodePanelProps) {
   const latestSave = useMutationState({
     filters: { mutationKey: nodeNoteKey(node.id), exact: true },
     select: (mutation) => mutation.state,
@@ -76,6 +77,14 @@ export function NodePanel({ projectId, node, isRoot, onClose }: NodePanelProps) 
           <div>
             <h3 className="text-sm font-semibold text-muted-foreground">{isRoot ? "Root question" : "Question"}</h3>
             <p className="mt-1 text-lg wrap-anywhere">{node.question}</p>
+            {!isRoot && (
+              <Button variant="outline" className="mt-3" onClick={(event) => {
+                event.currentTarget.focus();
+                onExpand();
+              }}>
+                <Sparkles size={16} aria-hidden="true" /> Expand question
+              </Button>
+            )}
           </div>
           <div>
             <div className="flex items-center justify-between">

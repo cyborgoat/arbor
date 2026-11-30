@@ -61,13 +61,67 @@ impl ProviderGateway {
             Ok(mode)
         };
 
-        tokio::select! {
-            biased;
-            _ = cancel.cancelled() => Err(ProviderError::Cancelled),
-            result = tokio::time::timeout(Duration::from_secs(config.timeout_seconds.into()), operation) => {
-                result.map_err(|_| ProviderError::Timeout)?
-            }
+        with_deadline(config, cancel, operation).await
+    }
+
+    pub(crate) async fn generate_json<T: DeserializeOwned>(
+        &self,
+        config: &ProviderConfig,
+        authorization: Option<&HeaderValue>,
+        (instructions, context): (&str, &str),
+        schema: Value,
+        cancel: &CancellationToken,
+        validate: impl Fn(T) -> Result<T, ProviderError>,
+    ) -> Result<T, ProviderError> {
+        let request_bytes = instructions.len() + context.len() + schema.to_string().len() + 256;
+        let output_tokens = config.output_tokens.min(4096);
+        if config
+            .context_tokens
+            .is_some_and(|limit| request_bytes + output_tokens as usize > limit as usize)
+        {
+            return Err(ProviderError::InvalidLimits);
         }
+        let operation = async {
+            let mut use_schema = config.structured_output;
+            let mut last_error = ProviderError::MalformedResponse;
+            for attempt in 0..2 {
+                let system = if attempt != 0 && last_error == ProviderError::MalformedResponse {
+                    format!("{instructions} Return only valid JSON matching the requested shape.")
+                } else {
+                    instructions.to_owned()
+                };
+                let mut body = json!({
+                    "model": config.model,
+                    "messages": [
+                        { "role": "system", "content": system },
+                        { "role": "user", "content": context }
+                    ],
+                    "max_completion_tokens": output_tokens,
+                    "stream": false
+                });
+                if let Some(temperature) = config.temperature {
+                    body["temperature"] = json!(temperature);
+                }
+                let result = if use_schema {
+                    self.generate_structured(config, authorization, body, schema.clone())
+                        .await
+                } else {
+                    read_json_message(self.send(config, authorization, &mut body).await?).await
+                };
+                match result.and_then(&validate) {
+                    Err(ProviderError::UnsupportedCapability) if use_schema => {
+                        use_schema = false;
+                        last_error = ProviderError::UnsupportedCapability;
+                    }
+                    Err(ProviderError::MalformedResponse) => {
+                        last_error = ProviderError::MalformedResponse
+                    }
+                    result => return result,
+                }
+            }
+            Err(last_error)
+        };
+        with_deadline(config, cancel, operation).await
     }
 
     async fn stream_chat(
@@ -145,8 +199,7 @@ impl ProviderGateway {
         schema: Value,
     ) -> Result<T, ProviderError> {
         body["response_format"] = json!({ "type": "json_schema", "json_schema": schema });
-        let message = read_message(self.send(config, authorization, &mut body).await?).await?;
-        serde_json::from_str(&message.require_text()?).map_err(|_| ProviderError::MalformedResponse)
+        read_json_message(self.send(config, authorization, &mut body).await?).await
     }
 
     async fn probe_tools(
@@ -227,6 +280,20 @@ impl ProviderGateway {
                 }
                 _ => return Err(ProviderError::RequestRejected),
             }
+        }
+    }
+}
+
+async fn with_deadline<T>(
+    config: &ProviderConfig,
+    cancel: &CancellationToken,
+    operation: impl Future<Output = Result<T, ProviderError>>,
+) -> Result<T, ProviderError> {
+    tokio::select! {
+        biased;
+        _ = cancel.cancelled() => Err(ProviderError::Cancelled),
+        result = tokio::time::timeout(Duration::from_secs(config.timeout_seconds.into()), operation) => {
+            result.map_err(|_| ProviderError::Timeout)?
         }
     }
 }
@@ -319,6 +386,11 @@ async fn read_message(response: Response) -> Result<Message, ProviderError> {
         .next()
         .map(|choice| choice.message)
         .ok_or(ProviderError::MalformedResponse)
+}
+
+async fn read_json_message<T: DeserializeOwned>(response: Response) -> Result<T, ProviderError> {
+    let text = read_message(response).await?.require_text()?;
+    serde_json::from_str(&text).map_err(|_| ProviderError::MalformedResponse)
 }
 
 async fn read_body(mut response: Response) -> Result<Vec<u8>, ProviderError> {

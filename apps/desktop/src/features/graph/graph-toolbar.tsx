@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { List, PanelLeft, Plus } from "lucide-react";
+import { List, PanelLeft, Plus, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { EdgeType, Node } from "@/lib/graph.gen";
@@ -11,6 +11,7 @@ interface GraphToolbarProps {
   projectsOpen: boolean;
   onToggleProjects: () => void;
   onShowNodeList: () => void;
+  onGenerateQuestions: () => void;
   edgeType: EdgeType;
   onEdgeTypeChange: (type: EdgeType) => void;
   onCreateEdge: (from: string, to: string) => void;
@@ -20,7 +21,7 @@ interface GraphToolbarProps {
 const selectStyle = "min-w-0 rounded-md border border-input bg-card px-2 py-2 text-sm focus-visible:outline-2 focus-visible:outline-primary";
 
 export function GraphToolbar({
-  projectId, nodes, projectsOpen, onToggleProjects, onShowNodeList,
+  projectId, nodes, projectsOpen, onToggleProjects, onShowNodeList, onGenerateQuestions,
   edgeType, onEdgeTypeChange, onCreateEdge, linkPending,
 }: GraphToolbarProps) {
   const [question, setQuestion] = useState("");
@@ -65,6 +66,12 @@ export function GraphToolbar({
           onShowNodeList();
         }} className="px-3">
           <List size={16} aria-hidden="true" /> Find nodes
+        </Button>
+        <Button variant="outline" onClick={(event) => {
+          event.currentTarget.focus();
+          onGenerateQuestions();
+        }} className="px-3">
+          <Sparkles size={16} aria-hidden="true" /> Generate questions
         </Button>
         <form onSubmit={handleCreateNode} className="flex min-w-56 flex-1 items-center gap-2">
           <Input

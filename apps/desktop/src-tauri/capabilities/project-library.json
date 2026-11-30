@@ -18,6 +18,10 @@
     "allow-get-provider-settings",
     "allow-save-provider-settings",
     "allow-start-provider-test",
-    "allow-cancel-provider-test"
+    "allow-cancel-provider-test",
+    "allow-start-graph-proposal",
+    "allow-cancel-graph-proposal",
+    "allow-accept-graph-proposal",
+    "allow-discard-graph-proposal"
   ]
 }

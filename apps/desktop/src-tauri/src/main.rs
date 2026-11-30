@@ -4,6 +4,8 @@ mod ai;
 mod commands;
 mod graph;
 mod projects;
+mod proposal_commands;
+mod proposals;
 mod provider_commands;
 mod storage;
 
@@ -42,7 +44,8 @@ fn main() {
             fs::create_dir_all(&data_directory)?;
             let store = storage::ProjectStore::open(&data_directory.join("arbor.sqlite3"))?;
             app.manage(Mutex::new(store));
-            app.manage(provider_commands::ProviderTests::default());
+            app.manage(provider_commands::ProviderRuntime::default());
+            app.manage(proposal_commands::ProposalRuns::default());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -59,7 +62,11 @@ fn main() {
             provider_commands::get_provider_settings,
             provider_commands::save_provider_settings,
             provider_commands::start_provider_test,
-            provider_commands::cancel_provider_test
+            provider_commands::cancel_provider_test,
+            proposal_commands::start_graph_proposal,
+            proposal_commands::cancel_graph_proposal,
+            proposal_commands::accept_graph_proposal,
+            proposal_commands::discard_graph_proposal
         ])
         .run(tauri::generate_context!())
         .expect("start Arbor");

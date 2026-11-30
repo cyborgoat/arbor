@@ -246,3 +246,47 @@ async fn authorization_is_never_forwarded_on_redirect() {
         std::io::ErrorKind::WouldBlock
     );
 }
+
+#[tokio::test]
+async fn graph_generation_repairs_malformed_json_and_validates_the_model_contract() {
+    use crate::proposals::{ModelProposal, ProposalContext, model_schema};
+    use uuid::Uuid;
+
+    const VALID: &str = r#"{"choices":[{"message":{"content":"{\"suggestions\":[{\"question\":\"What is a vector?\",\"rationale\":\"Prerequisite\"},{\"question\":\"What is a dot product?\",\"rationale\":\"Prerequisite\"}]}"}}]}"#;
+    let (mut config, mock) = mock_provider(vec![Reply::Json(200, OK), Reply::Json(200, VALID)]);
+    config.structured_output = true;
+    let context = ProposalContext {
+        project_id: Uuid::new_v4(),
+        target_node_id: Uuid::new_v4(),
+        revision: 0,
+        is_root: false,
+        question: "How is attention scored?".into(),
+        goal: Some("Explain Transformers".into()),
+    };
+    let (instructions, data) = context.prompts();
+    let result: ModelProposal = ProviderGateway::new()
+        .unwrap()
+        .generate_json(
+            &config,
+            None,
+            (&instructions, &data),
+            model_schema(),
+            &CancellationToken::new(),
+            |value| context.validate(value),
+        )
+        .await
+        .unwrap();
+    assert_eq!(result.suggestions.len(), 2);
+    let requests = mock.join().unwrap();
+    assert_eq!(
+        requests[0].body["response_format"]["json_schema"]["name"],
+        "prerequisite_questions"
+    );
+    assert_eq!(requests[0].body["messages"][1]["content"], data);
+    assert!(
+        requests[1].body["messages"][0]["content"]
+            .as_str()
+            .unwrap()
+            .contains("Return only valid JSON")
+    );
+}

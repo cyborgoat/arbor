@@ -13,9 +13,18 @@ use crate::{
 };
 
 #[derive(Default)]
-pub(crate) struct ProviderTests {
+pub(crate) struct ProviderRuntime {
     active: Mutex<Option<(Uuid, CancellationToken)>>,
     gateway: OnceLock<ProviderGateway>,
+}
+
+impl ProviderRuntime {
+    pub(crate) fn gateway(&self) -> Result<&ProviderGateway, ProviderError> {
+        if self.gateway.get().is_none() {
+            let _ = self.gateway.set(ProviderGateway::new()?);
+        }
+        self.gateway.get().ok_or(ProviderError::Unreachable)
+    }
 }
 
 #[tauri::command]
@@ -46,7 +55,7 @@ pub(crate) async fn save_provider_settings(
 #[tauri::command]
 pub(crate) fn start_provider_test(
     app: AppHandle,
-    tests: State<'_, ProviderTests>,
+    tests: State<'_, ProviderRuntime>,
     on_event: Channel<ConnectionEvent>,
 ) -> Result<String, ProviderError> {
     let mut active = tests.active.lock().map_err(|_| ProviderError::Storage)?;
@@ -58,12 +67,9 @@ pub(crate) fn start_provider_test(
     *active = Some((id, cancel.clone()));
 
     async_runtime::spawn(async move {
-        let tests = app.state::<ProviderTests>();
+        let tests = app.state::<ProviderRuntime>();
         let result = async {
-            if tests.gateway.get().is_none() {
-                let _ = tests.gateway.set(ProviderGateway::new()?);
-            }
-            let gateway = tests.gateway.get().ok_or(ProviderError::Unreachable)?;
+            let gateway = tests.gateway()?;
 
             let app = app.clone();
             let configuration = async_runtime::spawn_blocking(move || {
@@ -99,7 +105,7 @@ pub(crate) fn start_provider_test(
 
 #[tauri::command]
 pub(crate) fn cancel_provider_test(
-    tests: State<'_, ProviderTests>,
+    tests: State<'_, ProviderRuntime>,
     run_id: String,
 ) -> Result<(), ProviderError> {
     if let Some((id, token)) = tests

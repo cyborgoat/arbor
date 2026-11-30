@@ -14,6 +14,10 @@ fn main() {
         "save_provider_settings",
         "start_provider_test",
         "cancel_provider_test",
+        "start_graph_proposal",
+        "cancel_graph_proposal",
+        "accept_graph_proposal",
+        "discard_graph_proposal",
     ]);
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(manifest))
         .expect("build Tauri metadata");

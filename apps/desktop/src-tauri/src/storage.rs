@@ -10,12 +10,14 @@ use crate::graph::{
 };
 use crate::projects::{CreateProjectInput, Project, ProjectError, ProjectSummary, RootNode};
 
+mod proposals;
 mod provider;
 
 const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0001_project_library.sql"),
     include_str!("../migrations/0002_graph_workspace.sql"),
     include_str!("../migrations/0003_provider_settings.sql"),
+    include_str!("../migrations/0004_graph_proposals.sql"),
 ];
 
 #[derive(Debug, thiserror::Error)]
@@ -240,7 +242,6 @@ impl ProjectStore {
         } = input.validate()?;
 
         let project_id = Uuid::parse_str(&project_id).map_err(|_| GraphError::ProjectNotFound)?;
-        let node_id = Uuid::new_v4().to_string();
         let now = OffsetDateTime::now_utc()
             .format(format_description!(
                 "[year]-[month]-[day]T[hour]:[minute]:[second].[subsecond digits:3]Z"
@@ -265,30 +266,15 @@ impl ProjectStore {
             (x, y) => (x.unwrap_or_default(), y.unwrap_or_default()),
         };
 
-        transaction
-            .execute(
-                "INSERT INTO nodes (id, question, created_at, updated_at) VALUES (?1, ?2, ?3, ?3)",
-                params![node_id, question, now],
-            )
-            .map_err(graph_storage_error)?;
-
-        transaction
-            .execute(
-                "INSERT INTO project_nodes (project_id, node_id, canvas_x, canvas_y)
-                 VALUES (?1, ?2, ?3, ?4)",
-                params![project_id.to_string(), node_id, canvas_x, canvas_y],
-            )
-            .map_err(graph_storage_error)?;
-
-        transaction.commit().map_err(graph_storage_error)?;
-
-        Ok(Node {
-            id: node_id,
+        let node = insert_project_node(
+            &transaction,
+            project_id,
             question,
-            notes: None,
-            created_at: now.clone(),
-            updated_at: now,
-        })
+            (canvas_x, canvas_y),
+            &now,
+        )?;
+        transaction.commit().map_err(graph_storage_error)?;
+        Ok(node)
     }
 
     pub fn update_node(&mut self, input: UpdateNodeInput) -> Result<Node, GraphError> {
@@ -457,11 +443,6 @@ impl ProjectStore {
         let from_id = Uuid::parse_str(&from_node_id).map_err(|_| GraphError::NodeNotFound)?;
         let to_id = Uuid::parse_str(&to_node_id).map_err(|_| GraphError::NodeNotFound)?;
 
-        if from_id == to_id {
-            return Err(GraphError::InvalidEdge);
-        }
-
-        let edge_id = Uuid::new_v4().to_string();
         let now = OffsetDateTime::now_utc()
             .format(format_description!(
                 "[year]-[month]-[day]T[hour]:[minute]:[second].[subsecond digits:3]Z"
@@ -470,81 +451,16 @@ impl ProjectStore {
 
         let transaction = self.0.transaction().map_err(graph_storage_error)?;
 
-        let both_in_project: i32 = transaction
-            .query_row(
-                "SELECT COUNT(*) FROM project_nodes
-                 WHERE project_id = ?1 AND node_id IN (?2, ?3)",
-                params![
-                    project_id.to_string(),
-                    from_id.to_string(),
-                    to_id.to_string()
-                ],
-                |row| row.get(0),
-            )
-            .map_err(graph_storage_error)?;
-        if both_in_project != 2 {
-            return Err(GraphError::NodeNotFound);
-        }
-
-        let existing: bool = transaction
-            .query_row(
-                "SELECT EXISTS(
-                     SELECT 1 FROM edges e
-                     JOIN project_edges pe ON pe.edge_id = e.id
-                     WHERE pe.project_id = ?1
-                       AND e.from_node_id = ?2
-                       AND e.to_node_id = ?3
-                       AND e.edge_type = ?4
-                 )",
-                params![
-                    project_id.to_string(),
-                    from_id.to_string(),
-                    to_id.to_string(),
-                    edge_type.as_str()
-                ],
-                |row| row.get(0),
-            )
-            .map_err(graph_storage_error)?;
-        if existing {
-            return Err(GraphError::DuplicateEdge);
-        }
-
-        if edge_type == EdgeType::Prerequisite
-            && would_create_cycle(&transaction, &from_id.to_string(), &to_id.to_string())?
-        {
-            return Err(GraphError::CycleDetected);
-        }
-
-        transaction
-            .execute(
-                "INSERT INTO edges (id, from_node_id, to_node_id, edge_type, created_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5)",
-                params![
-                    edge_id,
-                    from_id.to_string(),
-                    to_id.to_string(),
-                    edge_type.as_str(),
-                    now
-                ],
-            )
-            .map_err(graph_storage_error)?;
-
-        transaction
-            .execute(
-                "INSERT INTO project_edges (project_id, edge_id) VALUES (?1, ?2)",
-                params![project_id.to_string(), edge_id],
-            )
-            .map_err(graph_storage_error)?;
-
-        transaction.commit().map_err(graph_storage_error)?;
-
-        Ok(Edge {
-            id: edge_id,
-            from_node_id: from_id.to_string(),
-            to_node_id: to_id.to_string(),
+        let edge = insert_project_edge(
+            &transaction,
+            &project_id.to_string(),
+            &from_id.to_string(),
+            &to_id.to_string(),
             edge_type,
-            created_at: now,
-        })
+            &now,
+        )?;
+        transaction.commit().map_err(graph_storage_error)?;
+        Ok(edge)
     }
 
     pub fn delete_edge(&mut self, project_id: &str, edge_id: &str) -> Result<(), GraphError> {
@@ -574,6 +490,105 @@ impl ProjectStore {
 
         transaction.commit().map_err(graph_storage_error)
     }
+}
+
+fn insert_project_node(
+    transaction: &rusqlite::Transaction,
+    project_id: Uuid,
+    question: String,
+    (canvas_x, canvas_y): (f64, f64),
+    now: &str,
+) -> Result<Node, GraphError> {
+    let node_id = Uuid::new_v4().to_string();
+    transaction
+        .execute(
+            "INSERT INTO nodes (id, question, created_at, updated_at) VALUES (?1, ?2, ?3, ?3)",
+            params![node_id, question, now],
+        )
+        .map_err(graph_storage_error)?;
+    transaction
+        .execute(
+            "INSERT INTO project_nodes (project_id, node_id, canvas_x, canvas_y)
+         VALUES (?1, ?2, ?3, ?4)",
+            params![project_id.to_string(), node_id, canvas_x, canvas_y],
+        )
+        .map_err(graph_storage_error)?;
+    Ok(Node {
+        id: node_id,
+        question,
+        notes: None,
+        created_at: now.to_owned(),
+        updated_at: now.to_owned(),
+    })
+}
+
+fn insert_project_edge(
+    transaction: &rusqlite::Transaction,
+    project_id: &str,
+    from: &str,
+    to: &str,
+    edge_type: EdgeType,
+    now: &str,
+) -> Result<Edge, GraphError> {
+    if from == to {
+        return Err(GraphError::InvalidEdge);
+    }
+
+    let both_in_project: i32 = transaction
+        .query_row(
+            "SELECT COUNT(*) FROM project_nodes WHERE project_id = ?1 AND node_id IN (?2, ?3)",
+            params![project_id, from, to],
+            |row| row.get(0),
+        )
+        .map_err(graph_storage_error)?;
+    if both_in_project != 2 {
+        return Err(GraphError::NodeNotFound);
+    }
+
+    let existing = transaction
+        .query_row(
+            "SELECT id, created_at FROM edges
+         WHERE from_node_id = ?1 AND to_node_id = ?2 AND edge_type = ?3",
+            params![from, to, edge_type.as_str()],
+            |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)),
+        )
+        .optional()
+        .map_err(graph_storage_error)?;
+    let (id, created_at) = if let Some(existing) = existing {
+        existing
+    } else {
+        if edge_type == EdgeType::Prerequisite && would_create_cycle(transaction, from, to)? {
+            return Err(GraphError::CycleDetected);
+        }
+        let id = Uuid::new_v4().to_string();
+        transaction
+            .execute(
+                "INSERT INTO edges (id, from_node_id, to_node_id, edge_type, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![id, from, to, edge_type.as_str(), now],
+            )
+            .map_err(graph_storage_error)?;
+        (id, now.to_owned())
+    };
+
+    let added = transaction
+        .execute(
+            "INSERT INTO project_edges (project_id, edge_id) VALUES (?1, ?2)
+         ON CONFLICT (project_id, edge_id) DO NOTHING",
+            params![project_id, id],
+        )
+        .map_err(graph_storage_error)?;
+    if added == 0 {
+        return Err(GraphError::DuplicateEdge);
+    }
+
+    Ok(Edge {
+        id,
+        from_node_id: from.to_owned(),
+        to_node_id: to.to_owned(),
+        edge_type,
+        created_at,
+    })
 }
 
 fn next_node_position(
