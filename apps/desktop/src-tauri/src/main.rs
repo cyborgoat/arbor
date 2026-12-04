@@ -9,6 +9,7 @@ mod projects;
 mod proposal_commands;
 mod proposals;
 mod provider_commands;
+mod setup;
 mod storage;
 
 use std::{fs, sync::Mutex};
@@ -55,6 +56,8 @@ fn main() {
             commands::create_project,
             commands::list_projects,
             commands::get_project,
+            commands::get_project_setup,
+            commands::finish_project_setup,
             commands::get_graph,
             commands::create_node,
             commands::update_node,
@@ -67,6 +70,7 @@ fn main() {
             provider_commands::start_provider_test,
             provider_commands::cancel_provider_test,
             proposal_commands::start_graph_proposal,
+            proposal_commands::start_setup_questions,
             proposal_commands::cancel_graph_proposal,
             proposal_commands::accept_graph_proposal,
             proposal_commands::discard_graph_proposal,

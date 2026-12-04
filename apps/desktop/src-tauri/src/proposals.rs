@@ -25,6 +25,7 @@ pub(crate) struct ProposalContext {
     pub target_node_id: Uuid,
     pub revision: i64,
     pub is_root: bool,
+    pub for_setup: bool,
     pub question: String,
     pub goal: Option<String>,
 }

@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -7,6 +7,7 @@ import type { ConnectionEvent, ConnectionMode, ProviderSettings } from "@/lib/pr
 import { providerErrorMessages, providers } from "@/lib/provider-ipc";
 
 const providerQueryKey = ["provider-settings"] as const;
+export const providerSettingsQuery = queryOptions({ queryKey: providerQueryKey, queryFn: providers.get });
 const presets = [
   { name: "OpenAI", url: "https://api.openai.com/v1" },
   { name: "OpenRouter", url: "https://openrouter.ai/api/v1" },
@@ -49,8 +50,8 @@ const connected: Record<ConnectionMode, string> = {
   fallback: "Connected using a nonstreaming response.",
 };
 
-export function ProviderSettingsPanel() {
-  const query = useQuery({ queryKey: providerQueryKey, queryFn: providers.get });
+export function ProviderSettingsPanel({ onSaved }: { onSaved?: () => void }) {
+  const query = useQuery(providerSettingsQuery);
   if (query.isPending) return <p role="status">Loading provider settings…</p>;
   if (query.isError) {
     return (
@@ -60,10 +61,10 @@ export function ProviderSettingsPanel() {
       </div>
     );
   }
-  return <ProviderForm settings={query.data} />;
+  return <ProviderForm settings={query.data} onSaved={onSaved} />;
 }
 
-function ProviderForm({ settings }: { settings: ProviderSettings | null }) {
+function ProviderForm({ settings, onSaved }: { settings: ProviderSettings | null; onSaved?: () => void }) {
   const queryClient = useQueryClient();
   const [draft, setDraft] = useState(() => initialDraft(settings?.config));
   const [keyEntered, setKeyEntered] = useState(false);
@@ -118,6 +119,7 @@ function ProviderForm({ settings }: { settings: ProviderSettings | null }) {
       setDraft(initialDraft(result.config));
       setRemoveKey(false);
       setFeedback({ text: "Provider settings saved." });
+      onSaved?.();
     } catch (error) {
       setFeedback({ text: (error as Error).message, error: true });
     } finally {
@@ -312,7 +314,9 @@ function ProviderForm({ settings }: { settings: ProviderSettings | null }) {
       </fieldset>
 
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" disabled={busy || !dirty}>{saving ? "Saving…" : "Save settings"}</Button>
+        <Button type="submit" disabled={busy || !dirty}>
+          {saving ? "Saving…" : onSaved ? "Save and generate questions" : "Save settings"}
+        </Button>
         {testing ? (
           <Button variant="outline" disabled={!canCancel} onClick={() => void cancel()}>Cancel test</Button>
         ) : (

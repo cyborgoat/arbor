@@ -60,3 +60,27 @@
     outline-offset: 3px;
   }
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  .setup-enter {
+    animation: setup-appear 220ms ease-out both;
+  }
+
+  .setup-question {
+    animation: setup-appear 240ms ease-out both;
+  }
+
+  .setup-progress > div {
+    animation: setup-progress 1.45s ease-in-out infinite alternate;
+  }
+
+  @keyframes setup-appear {
+    from { opacity: 0.55; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  @keyframes setup-progress {
+    from { transform: translateX(-70%); }
+    to { transform: translateX(180%); }
+  }
+}

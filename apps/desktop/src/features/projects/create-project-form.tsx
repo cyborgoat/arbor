@@ -12,18 +12,25 @@ export function CreateProjectForm() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const create = useMutation({
-    mutationFn: projects.create,
+    mutationFn: ({ input, guided }: { input: Parameters<typeof projects.create>[0]; guided: boolean }) =>
+      projects.create(input, guided),
     onSuccess: (project) => {
       queryClient.setQueryData(projectDetails(project.id).queryKey, project);
       void queryClient.invalidateQueries({ queryKey: projectList.queryKey });
-      void navigate({ to: "/projects/$projectId", params: { projectId: project.id } });
+      const params = { projectId: project.id };
+      if (project.setupPending) {
+        void navigate({ to: "/projects/$projectId/setup", params, search: { start: true } });
+      } else {
+        void navigate({ to: "/projects/$projectId", params });
+      }
     },
   });
 
   const form = useForm({
     defaultValues: { title: "", goal: "" },
-    onSubmit: async ({ value }) => {
-      await create.mutateAsync({ title: value.title, goal: value.goal }).catch(() => {
+    onSubmitMeta: { guided: true },
+    onSubmit: async ({ value, meta }) => {
+      await create.mutateAsync({ input: value, guided: meta.guided }).catch(() => {
         // The mutation owns the error state displayed below.
       });
     },
@@ -35,7 +42,8 @@ export function CreateProjectForm() {
       aria-labelledby="create-title"
       onSubmit={(event) => {
         event.preventDefault();
-        void form.handleSubmit();
+        const submitter = (event.nativeEvent as SubmitEvent).submitter;
+        void form.handleSubmit({ guided: submitter?.getAttribute("value") !== "manual" });
       }}
     >
       <h2 id="create-title" className="mb-5 flex items-center gap-2.5 font-semibold">
@@ -107,15 +115,19 @@ export function CreateProjectForm() {
             );
           }}
         </form.Field>
-        <div className="flex justify-end">
+        <p className="max-w-[52ch] text-sm text-muted-foreground">
+          Guided setup uses your configured AI provider to turn your topic and learning goal into starter questions.
+        </p>
+        <div className="flex flex-wrap items-center gap-2">
           <form.Subscribe selector={(state) => state.isSubmitting}>
             {(submitting) => (
               <Button type="submit" disabled={submitting}>
-                {submitting ? "Creating project…" : "Create project"}
+                {submitting ? "Creating project…" : "Create with AI"}
                 <ArrowUpRight size={16} aria-hidden="true" />
               </Button>
             )}
           </form.Subscribe>
+          <Button type="submit" value="manual" variant="outline">Create manually</Button>
         </div>
       </fieldset>
       {create.error && <p role="alert" className="mt-3 text-sm text-destructive">{create.error.message}</p>}

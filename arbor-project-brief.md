@@ -6,8 +6,8 @@ Status: Milestone 5 is in progress. Arbor now saves node answers offline, keeps 
 Arbor is a local-first, graph-first learning environment. Start with a concept, question, URL or file; discover the questions you must answer to understand it; build and retain your own explanations and evidence. The graph is the learning map, each node is a learning workspace, and AI is the navigator. Measure understanding, not content consumed.
 
 ## 2. User experience
-- Home: minimal input composer with text, URL and file attachments; optional learning goal, prior experience and desired depth. Show recent projects separately. Create a project even if AI is unavailable.
-- Initialization: create root immediately; generate 4–6 essential questions asynchronously. Show progress, cancellation, retry and a preview of proposed nodes. User can edit or reject suggestions.
+- Home: start with a topic or question and an optional learning goal. Guided setup is the default and manual creation is available offline. Show recent projects separately and resume unfinished setup from the library.
+- Initialization: create the project and root, connect a provider if needed, then automatically generate 4–6 questions on a dedicated progress page. Offer cancellation and retry. Learners review and approve the questions they keep, then save an answer to each before opening the graph. See [ADR 0005](specs/adr/0005-guided-project-setup.md).
 - Learning workspace: collapsible project sidebar; central React Flow canvas with pan, zoom, fit, search and selection; resizable right panel for selected node. Use shadcn/ui and Tailwind CSS v4, restrained typography, neutral surfaces and accessible state indicators. Preserve canvas position when opening nodes.
 - Node panel: question, user-authored answer (rich text), materials, AI feedback, assessment history and contextual tutor chat. Keep AI suggestions distinct from the user's own notes. Support manual edits, creation and linking.
 - Exploration mode: freely select nodes. Guided mode: recommend an unmastered prerequisite or the next meaningful question; explain why; allow skip.

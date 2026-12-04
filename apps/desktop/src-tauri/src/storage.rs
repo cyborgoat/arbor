@@ -13,6 +13,7 @@ use crate::projects::{CreateProjectInput, Project, ProjectError, ProjectSummary,
 mod learning;
 mod proposals;
 mod provider;
+mod setup;
 
 const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0001_project_library.sql"),
@@ -20,6 +21,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0003_provider_settings.sql"),
     include_str!("../migrations/0004_graph_proposals.sql"),
     include_str!("../migrations/0005_node_learning.sql"),
+    include_str!("../migrations/0006_guided_project_setup.sql"),
 ];
 
 #[derive(Debug, thiserror::Error)]
@@ -52,7 +54,11 @@ impl ProjectStore {
         Ok(Self(connection))
     }
 
-    pub fn create(&mut self, input: CreateProjectInput) -> Result<Project, ProjectError> {
+    pub fn create(
+        &mut self,
+        input: CreateProjectInput,
+        guided: bool,
+    ) -> Result<Project, ProjectError> {
         let CreateProjectInput { title, goal } = input.validate()?;
         let id = Uuid::new_v4().to_string();
         let root = RootNode {
@@ -74,9 +80,9 @@ impl ProjectStore {
             .map_err(storage_error)?;
         transaction
             .execute(
-                "INSERT INTO projects (id, title, goal, root_node_id, created_at, updated_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?5)",
-                params![id, title, goal, root.id, now],
+                "INSERT INTO projects (id, title, goal, root_node_id, created_at, updated_at, setup_pending)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?5, ?6)",
+                params![id, title, goal, root.id, now, guided],
             )
             .map_err(storage_error)?;
         transaction
@@ -94,13 +100,14 @@ impl ProjectStore {
             root,
             created_at: now.clone(),
             updated_at: now,
+            setup_pending: guided,
         })
     }
 
     pub fn list(&self) -> Result<Vec<ProjectSummary>, ProjectError> {
         let mut statement = self
             .0
-            .prepare("SELECT id, title, updated_at FROM projects ORDER BY updated_at DESC, id")
+            .prepare("SELECT id, title, updated_at, setup_pending FROM projects ORDER BY updated_at DESC, id")
             .map_err(storage_error)?;
         let rows = statement
             .query_map([], |row| {
@@ -108,6 +115,7 @@ impl ProjectStore {
                     id: row.get(0)?,
                     title: row.get(1)?,
                     updated_at: row.get(2)?,
+                    setup_pending: row.get(3)?,
                 })
             })
             .map_err(storage_error)?;
@@ -118,7 +126,7 @@ impl ProjectStore {
         let id = Uuid::parse_str(id).map_err(|_| ProjectError::NotFound)?;
         self.0
             .query_row(
-                "SELECT p.id, p.title, p.goal, n.id, n.question, p.created_at, p.updated_at
+                "SELECT p.id, p.title, p.goal, n.id, n.question, p.created_at, p.updated_at, p.setup_pending
                  FROM projects p JOIN nodes n ON n.id = p.root_node_id WHERE p.id = ?1",
                 [id.to_string()],
                 |row| {
@@ -132,6 +140,7 @@ impl ProjectStore {
                         },
                         created_at: row.get(5)?,
                         updated_at: row.get(6)?,
+                        setup_pending: row.get(7)?,
                     })
                 },
             )
@@ -685,10 +694,13 @@ mod tests {
         let mut store = ProjectStore::open(&path).unwrap();
         assert!(store.list().unwrap().is_empty());
         let project = store
-            .create(CreateProjectInput {
-                title: "  How do tides work? ".into(),
-                goal: Some(" Explain spring tides. ".into()),
-            })
+            .create(
+                CreateProjectInput {
+                    title: "  How do tides work? ".into(),
+                    goal: Some(" Explain spring tides. ".into()),
+                },
+                false,
+            )
             .unwrap();
 
         drop(store);
@@ -709,10 +721,13 @@ mod tests {
         let mut store = ProjectStore::open(&path).unwrap();
 
         let project = store
-            .create(CreateProjectInput {
-                title: "Graph test".into(),
-                goal: None,
-            })
+            .create(
+                CreateProjectInput {
+                    title: "Graph test".into(),
+                    goal: None,
+                },
+                false,
+            )
             .unwrap();
 
         let node1 = store
@@ -805,10 +820,13 @@ mod tests {
     fn prerequisite_cycles_are_rejected() {
         let mut store = ProjectStore::open(Path::new(":memory:")).unwrap();
         let project = store
-            .create(CreateProjectInput {
-                title: "Cycle test".into(),
-                goal: None,
-            })
+            .create(
+                CreateProjectInput {
+                    title: "Cycle test".into(),
+                    goal: None,
+                },
+                false,
+            )
             .unwrap();
 
         let node1 = store
@@ -873,10 +891,13 @@ mod tests {
     fn related_edges_allow_cycles() {
         let mut store = ProjectStore::open(Path::new(":memory:")).unwrap();
         let project = store
-            .create(CreateProjectInput {
-                title: "Related edges test".into(),
-                goal: None,
-            })
+            .create(
+                CreateProjectInput {
+                    title: "Related edges test".into(),
+                    goal: None,
+                },
+                false,
+            )
             .unwrap();
 
         let node1 = store
@@ -923,10 +944,13 @@ mod tests {
     fn deleting_node_removes_its_edges() {
         let mut store = ProjectStore::open(Path::new(":memory:")).unwrap();
         let project = store
-            .create(CreateProjectInput {
-                title: "Delete test".into(),
-                goal: None,
-            })
+            .create(
+                CreateProjectInput {
+                    title: "Delete test".into(),
+                    goal: None,
+                },
+                false,
+            )
             .unwrap();
 
         let node1 = store
@@ -967,10 +991,13 @@ mod tests {
     fn root_node_cannot_be_deleted() {
         let mut store = ProjectStore::open(Path::new(":memory:")).unwrap();
         let project = store
-            .create(CreateProjectInput {
-                title: "Root test".into(),
-                goal: None,
-            })
+            .create(
+                CreateProjectInput {
+                    title: "Root test".into(),
+                    goal: None,
+                },
+                false,
+            )
             .unwrap();
 
         let result = store.delete_node(&project.id, &project.root.id);
@@ -981,17 +1008,23 @@ mod tests {
     fn invalid_and_failed_creates_leave_no_partial_data() {
         let mut store = ProjectStore::open(Path::new(":memory:")).unwrap();
         assert_eq!(
-            store.create(CreateProjectInput {
-                title: " ".into(),
-                goal: None
-            }),
+            store.create(
+                CreateProjectInput {
+                    title: " ".into(),
+                    goal: None
+                },
+                false
+            ),
             Err(ProjectError::InvalidTitle)
         );
         assert_eq!(
-            store.create(CreateProjectInput {
-                title: "Tides".into(),
-                goal: Some("x".repeat(1001))
-            }),
+            store.create(
+                CreateProjectInput {
+                    title: "Tides".into(),
+                    goal: Some("x".repeat(1001))
+                },
+                false
+            ),
             Err(ProjectError::InvalidGoal)
         );
 
@@ -1003,10 +1036,13 @@ mod tests {
             )
             .unwrap();
         assert_eq!(
-            store.create(CreateProjectInput {
-                title: "Tides".into(),
-                goal: None
-            }),
+            store.create(
+                CreateProjectInput {
+                    title: "Tides".into(),
+                    goal: None
+                },
+                false
+            ),
             Err(ProjectError::Storage)
         );
         assert!(store.list().unwrap().is_empty());

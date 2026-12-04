@@ -256,6 +256,7 @@ async fn graph_generation_repairs_malformed_json_and_validates_the_model_contrac
     let (mut config, mock) = mock_provider(vec![Reply::Json(200, OK), Reply::Json(200, VALID)]);
     config.structured_output = true;
     let context = ProposalContext {
+        for_setup: false,
         project_id: Uuid::new_v4(),
         target_node_id: Uuid::new_v4(),
         revision: 0,

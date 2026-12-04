@@ -9,6 +9,7 @@ import type { Node } from "@/lib/graph.gen";
 import type { GraphProposal, ProposalDecision } from "@/lib/proposals.gen";
 import { ProposalRequestError, proposals } from "@/lib/proposals-ipc";
 import { graphQuery } from "./queries";
+import { normalizeQuestion } from "./normalize-question";
 
 interface Props {
   projectId: string;
@@ -22,10 +23,6 @@ interface Props {
 
 type ActiveRun = { id?: string; cancelRequested?: boolean };
 type Draft = { question: string; choice: string };
-
-function normalizeQuestion(text: string) {
-  return text.trim().replace(/[?!.？！。]+$/u, "").trim().replace(/\s+/gu, " ").toLowerCase();
-}
 
 export function ProposalDialog({ projectId, target, hasGoal, isRoot, nodes, onClose, onAccepted }: Props) {
   const client = useQueryClient();

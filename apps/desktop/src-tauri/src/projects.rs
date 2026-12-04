@@ -39,6 +39,7 @@ pub struct ProjectSummary {
     pub id: String,
     pub title: String,
     pub updated_at: String,
+    pub setup_pending: bool,
 }
 
 #[derive(Debug, PartialEq, Eq, Serialize)]
@@ -51,6 +52,7 @@ pub struct Project {
     pub root: RootNode,
     pub created_at: String,
     pub updated_at: String,
+    pub setup_pending: bool,
 }
 
 #[derive(Debug, PartialEq, Eq, Serialize)]
@@ -67,6 +69,7 @@ pub struct RootNode {
 pub enum ProjectError {
     InvalidTitle,
     InvalidGoal,
+    SetupIncomplete,
     NotFound,
     Storage,
 }

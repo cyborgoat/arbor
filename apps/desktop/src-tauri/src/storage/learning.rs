@@ -235,10 +235,13 @@ mod tests {
         let path = directory.path().join("arbor.sqlite3");
         let mut store = ProjectStore::open(&path).unwrap();
         let project = store
-            .create(CreateProjectInput {
-                title: "How do tides work?".into(),
-                goal: None,
-            })
+            .create(
+                CreateProjectInput {
+                    title: "How do tides work?".into(),
+                    goal: None,
+                },
+                false,
+            )
             .unwrap();
         let node_id = project.root.id;
         let initial = store.node_learning(&node_id).unwrap();

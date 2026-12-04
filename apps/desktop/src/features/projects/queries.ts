@@ -12,3 +12,10 @@ export function projectDetails(id: string) {
     queryFn: () => projects.get(id),
   });
 }
+
+export function projectSetup(projectId: string) {
+  return queryOptions({
+    queryKey: ["projects", "setup", projectId],
+    queryFn: () => projects.getSetup(projectId),
+  });
+}

@@ -13,6 +13,7 @@ use crate::{
     },
 };
 
+use super::setup::check_setup_phase;
 use super::{
     ProjectStore, insert_project_edge, insert_project_node, next_node_position, would_create_cycle,
 };
@@ -26,7 +27,30 @@ impl ProjectStore {
             Uuid::parse_str(&input.project_id).map_err(|_| ProposalError::ProjectNotFound)?;
         let target_node_id =
             Uuid::parse_str(&input.target_node_id).map_err(|_| ProposalError::TargetNotFound)?;
-        read_context(&self.0, project_id, target_node_id)
+        let context = read_context(&self.0, project_id, target_node_id)?;
+        check_setup_phase(&self.0, &context, false)?;
+        Ok(context)
+    }
+
+    pub(crate) fn setup_proposal_context(
+        &self,
+        project_id: &str,
+    ) -> Result<ProposalContext, ProposalError> {
+        let project_id = Uuid::parse_str(project_id).map_err(|_| ProposalError::ProjectNotFound)?;
+        let root: String = self
+            .0
+            .query_row(
+                "SELECT root_node_id FROM projects WHERE id = ?1",
+                [project_id.to_string()],
+                |row| row.get(0),
+            )
+            .optional()?
+            .ok_or(ProposalError::ProjectNotFound)?;
+        let root = Uuid::parse_str(&root).map_err(|_| ProposalError::Storage)?;
+        let mut context = read_context(&self.0, project_id, root)?;
+        check_setup_phase(&self.0, &context, true)?;
+        context.for_setup = true;
+        Ok(context)
     }
 
     pub(crate) fn stage_graph_proposal(
@@ -45,6 +69,7 @@ impl ProjectStore {
             context.project_id,
             context.target_node_id,
             context.revision,
+            context.for_setup,
         )?;
 
         let project = context.project_id.to_string();
@@ -79,9 +104,9 @@ impl ProjectStore {
         )?;
         let id = id.to_string();
         transaction.execute(
-            "INSERT INTO graph_proposals (id, project_id, target_node_id, base_revision, model, suggestions_json, created_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-            params![id, project, target, context.revision, model, json, utc_now()?],
+            "INSERT INTO graph_proposals (id, project_id, target_node_id, base_revision, model, suggestions_json, created_at, for_setup)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            params![id, project, target, context.revision, model, json, utc_now()?, context.for_setup],
         )?;
         transaction.commit()?;
         Ok(GraphProposal { id, suggestions })
@@ -113,7 +138,13 @@ impl ProjectStore {
         }
         let project_id = Uuid::parse_str(&staged.project_id).map_err(|_| ProposalError::Storage)?;
         let target_id = Uuid::parse_str(&staged.target_id).map_err(|_| ProposalError::Storage)?;
-        check_revision(&transaction, project_id, target_id, staged.revision)?;
+        check_revision(
+            &transaction,
+            project_id,
+            target_id,
+            staged.revision,
+            staged.for_setup,
+        )?;
         let suggestions: Vec<GraphSuggestion> =
             serde_json::from_str(&staged.suggestions).map_err(|_| ProposalError::Storage)?;
         let mut known_questions = project_questions(&transaction, &staged.project_id)?
@@ -123,7 +154,7 @@ impl ProjectStore {
         let mut used = HashSet::new();
         let now = utc_now()?;
 
-        for decision in &input.decisions {
+        for (position, decision) in input.decisions.iter().enumerate() {
             let suggestion_id = decision.suggestion_id();
             let suggestion = suggestions
                 .iter()
@@ -169,6 +200,12 @@ impl ProjectStore {
                 EdgeType::Prerequisite,
                 &now,
             )?;
+            if staged.for_setup {
+                transaction.execute(
+                    "INSERT INTO project_setup_questions (project_id, node_id, position) VALUES (?1, ?2, ?3)",
+                    params![staged.project_id, prerequisite, position as i64],
+                )?;
+            }
         }
 
         let count = input.decisions.len() as u32;
@@ -210,6 +247,7 @@ fn read_context(
         target_node_id: target,
         revision,
         is_root: root == target.to_string(),
+        for_setup: false,
         question,
         goal,
     })
@@ -220,9 +258,12 @@ fn check_revision(
     project: Uuid,
     target: Uuid,
     expected: i64,
+    for_setup: bool,
 ) -> Result<(), ProposalError> {
     match read_context(connection, project, target) {
-        Ok(context) if context.revision == expected => Ok(()),
+        Ok(context) if context.revision == expected => {
+            check_setup_phase(connection, &context, for_setup)
+        }
         Ok(_) | Err(ProposalError::ProjectNotFound | ProposalError::TargetNotFound) => {
             Err(ProposalError::Stale)
         }
@@ -236,12 +277,13 @@ struct StagedProposal {
     revision: i64,
     suggestions: String,
     accepted_count: Option<u32>,
+    for_setup: bool,
 }
 
 fn read_proposal(connection: &Connection, id: Uuid) -> Result<StagedProposal, ProposalError> {
     connection
         .query_row(
-            "SELECT project_id, target_node_id, base_revision, suggestions_json, accepted_count
+            "SELECT project_id, target_node_id, base_revision, suggestions_json, accepted_count, for_setup
          FROM graph_proposals WHERE id = ?1",
             [id.to_string()],
             |row| {
@@ -251,6 +293,7 @@ fn read_proposal(connection: &Connection, id: Uuid) -> Result<StagedProposal, Pr
                     revision: row.get(2)?,
                     suggestions: row.get(3)?,
                     accepted_count: row.get(4)?,
+                    for_setup: row.get(5)?,
                 })
             },
         )
@@ -375,10 +418,13 @@ mod tests {
 
     fn project(store: &mut ProjectStore) -> Project {
         store
-            .create(CreateProjectInput {
-                title: "How does a Transformer work?".into(),
-                goal: Some("Explain the attention mechanism".into()),
-            })
+            .create(
+                CreateProjectInput {
+                    title: "How does a Transformer work?".into(),
+                    goal: Some("Explain the attention mechanism".into()),
+                },
+                false,
+            )
             .unwrap()
     }
 
@@ -641,17 +687,38 @@ mod tests {
     fn migration_indexes_questions_from_existing_projects() {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("arbor.sqlite3");
-        let connection = Connection::open(&path).unwrap();
+        let mut connection = Connection::open(&path).unwrap();
         for migration in &super::super::MIGRATIONS[..3] {
             connection.execute_batch(migration).unwrap();
         }
         connection.pragma_update(None, "user_version", 3).unwrap();
-        let mut store = ProjectStore(connection);
-        let project = project(&mut store);
-        let existing = manual_node(&mut store, &project, "How do embeddings encode meaning?");
-        drop(store);
+        let project_id = Uuid::new_v4().to_string();
+        let root = Uuid::new_v4().to_string();
+        let existing = Uuid::new_v4().to_string();
+        let now = utc_now().unwrap();
+        let seed = connection.transaction().unwrap();
+        seed.execute(
+            "INSERT INTO nodes (id, question, created_at, updated_at)
+             VALUES (?1, 'What should I learn?', ?3, ?3), (?2, 'How do embeddings encode meaning?', ?3, ?3)",
+            params![root, existing, now],
+        ).unwrap();
+        seed.execute(
+            "INSERT INTO projects (id, title, root_node_id, created_at, updated_at)
+             VALUES (?1, 'What should I learn?', ?2, ?3, ?3)",
+            params![project_id, root, now],
+        )
+        .unwrap();
+        seed.execute(
+            "INSERT INTO project_nodes (project_id, node_id) VALUES (?1, ?2), (?1, ?3)",
+            params![project_id, root, existing],
+        )
+        .unwrap();
+        seed.commit().unwrap();
+        drop(connection);
 
         let mut store = ProjectStore::open(&path).unwrap();
+        let project = store.get(&project_id).unwrap();
+        assert!(!project.setup_pending);
         let snapshot = context(&store, &project, &project.root.id);
         let preview = store
             .stage_graph_proposal(

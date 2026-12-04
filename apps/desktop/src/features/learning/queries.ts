@@ -13,7 +13,7 @@ export const nodeLearningQuery = (nodeId: string) =>
     staleTime: Infinity,
   });
 
-export function useSaveAnswer(nodeId: string) {
+export function useSaveAnswer(nodeId: string, refreshProgress?: () => Promise<void>) {
   const client = useQueryClient();
   const { queryKey } = nodeLearningQuery(nodeId);
   const mutationKey = nodeAnswerKey(nodeId);
@@ -29,7 +29,7 @@ export function useSaveAnswer(nodeId: string) {
     },
     onSettled: async () => {
       if (client.isMutating({ mutationKey, exact: true }) === 1) {
-        await client.invalidateQueries({ queryKey });
+        await Promise.all([client.invalidateQueries({ queryKey }), refreshProgress?.()]);
       }
     },
   });
