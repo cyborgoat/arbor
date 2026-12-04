@@ -1,6 +1,6 @@
 # Arbor — Product and Engineering Specification v3
 
-Status: Milestone 4 implemented. Arbor can generate and expand prerequisite questions through editable proposals that the user approves. Milestone 5 adds the learning loop. Updated November 30, 2026.
+Status: Milestone 5 is in progress. Arbor now saves node answers offline, keeps revision-linked assessment history, and records mastery after the learner explicitly reviews a proposed level. Guided recommendations and bounded tutoring are the remaining Milestone 5 work. Updated December 4, 2026.
 
 ## 1. Product vision
 Arbor is a local-first, graph-first learning environment. Start with a concept, question, URL or file; discover the questions you must answer to understand it; build and retain your own explanations and evidence. The graph is the learning map, each node is a learning workspace, and AI is the navigator. Measure understanding, not content consumed.
@@ -203,6 +203,8 @@ Milestone 1 shipped the Tauri and React scaffold, typed project IPC, and the ini
 Milestone 3 added one active provider profile, macOS Keychain integration, and the native Chat Completions gateway. The bundled macOS app saved settings and streamed a reply from a mock provider. The Rust tests covered fallback, cancellation, timeout, invalid responses, unsupported capabilities, and credential isolation using fixtures. Run the checks in [AGENTS.md](AGENTS.md) with loopback access for the mock HTTP server. Live services and the system Keychain were outside the smoke test. See [ADR 0002](specs/adr/0002-native-provider-gateway.md).
 
 Milestone 4 added approved prerequisite proposals for root and existing nodes. In the macOS smoke test, a mock provider proposed four questions, an edited question was accepted, and the project reopened from Recent projects with all four prerequisite links after relaunch. Rust tests also covered stale and malformed proposals, duplicate suggestions, cycle rejection, transaction rollback, and repeat approval. Duplicate suggestions use exact and lexical matching within the current project. See [ADR 0003](specs/adr/0003-reviewed-graph-proposals.md).
+
+Milestone 5 starts with offline answers and reviewed assessments. See [ADR 0004](specs/adr/0004-revision-linked-assessments.md) for the revision and review rules.
 
 1. Scaffold: Tauri + Vite React, shadcn/Tailwind, TanStack Router/Query/Form, lint/typecheck/test scripts, SQLite migration and typed IPC. Acceptance: launch app, create/list/reopen project offline; CI runs checks.
 2. Graph workspace: root, manual nodes/edges, selection, right panel, notes autosave, layout, zoom, project persistence. Acceptance: graph survives restart; invalid prerequisite cycles rejected; keyboard-accessible node list.

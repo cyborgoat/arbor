@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { useMutationState } from "@tanstack/react-query";
+import { useIsMutating, useMutationState } from "@tanstack/react-query";
 import type { Node } from "@/lib/graph.gen";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
+import { NodeLearning } from "@/features/learning/node-learning";
+import { nodeAnswerKey } from "@/features/learning/queries";
 import { nodeNoteKey, useSaveNodeNotes, useDeleteNode } from "./queries";
 import { X, Sparkles, Trash2 } from "lucide-react";
 
@@ -23,12 +25,13 @@ export function NodePanel({ projectId, node, isRoot, onClose, onExpand }: NodePa
   const [localNotes, setLocalNotes] = useState(latestDraft ?? node.notes ?? "");
   const saveNotes = useSaveNodeNotes(node.id);
   const deleteNode = useDeleteNode(projectId);
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const questionRef = useRef<HTMLHeadingElement>(null);
   const isSaving = latestSave?.status === "pending";
+  const isSavingAnswer = useIsMutating({ mutationKey: nodeAnswerKey(node.id) }) > 0;
   const saveError = latestSave?.status === "error" ? latestSave.error : null;
 
   useEffect(() => {
-    textareaRef.current?.focus();
+    questionRef.current?.focus();
   }, []);
 
   const handleNotesChange = (value: string) => {
@@ -55,7 +58,7 @@ export function NodePanel({ projectId, node, isRoot, onClose, onExpand }: NodePa
             <Button
               variant="outline"
               onClick={handleDelete}
-              disabled={isSaving || deleteNode.isPending}
+              disabled={isSaving || isSavingAnswer || deleteNode.isPending}
               aria-label="Delete node"
               className="size-8 px-0"
             >
@@ -75,7 +78,7 @@ export function NodePanel({ projectId, node, isRoot, onClose, onExpand }: NodePa
       <div className="flex-1 overflow-y-auto p-4">
         <div className="space-y-4">
           <div>
-            <h3 className="text-sm font-semibold text-muted-foreground">{isRoot ? "Root question" : "Question"}</h3>
+            <h3 ref={questionRef} tabIndex={-1} className="text-sm font-semibold text-muted-foreground">{isRoot ? "Root question" : "Question"}</h3>
             <p className="mt-1 text-lg wrap-anywhere">{node.question}</p>
             {!isRoot && (
               <Button variant="outline" className="mt-3" onClick={(event) => {
@@ -86,6 +89,7 @@ export function NodePanel({ projectId, node, isRoot, onClose, onExpand }: NodePa
               </Button>
             )}
           </div>
+          <NodeLearning nodeId={node.id} />
           <div>
             <div className="flex items-center justify-between">
               <label htmlFor="notes" className="text-sm font-semibold text-muted-foreground">
@@ -96,7 +100,6 @@ export function NodePanel({ projectId, node, isRoot, onClose, onExpand }: NodePa
               </span>
             </div>
             <Textarea
-              ref={textareaRef}
               id="notes"
               aria-invalid={!!saveError}
               aria-describedby={saveError ? "note-save-error" : undefined}

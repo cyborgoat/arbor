@@ -18,6 +18,11 @@ fn main() {
         "cancel_graph_proposal",
         "accept_graph_proposal",
         "discard_graph_proposal",
+        "get_node_learning",
+        "save_node_answer",
+        "assess_node_answer",
+        "cancel_answer_assessment",
+        "review_answer_assessment",
     ]);
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(manifest))
         .expect("build Tauri metadata");
