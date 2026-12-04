@@ -1,5 +1,6 @@
 import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 import * as graphIpc from "@/lib/graph-ipc";
+import { nodeAnswerKey, nodeLearningQuery } from "@/features/learning/queries";
 import type {
   CreateEdgeInput,
   CreateNodeInput,
@@ -68,9 +69,10 @@ export function useDeleteNode(projectId: string) {
       graphIpc.deleteNode(projectId, nodeId),
     onSuccess: (_, { nodeId }) => {
       const cache = queryClient.getMutationCache();
-      for (const mutation of cache.findAll({ mutationKey: nodeNoteKey(nodeId) })) {
-        cache.remove(mutation);
+      for (const mutationKey of [nodeNoteKey(nodeId), nodeAnswerKey(nodeId)]) {
+        for (const mutation of cache.findAll({ mutationKey })) cache.remove(mutation);
       }
+      void queryClient.invalidateQueries({ queryKey: nodeLearningQuery(nodeId).queryKey });
       void queryClient.invalidateQueries({ queryKey: ["graph", projectId] });
     },
   });

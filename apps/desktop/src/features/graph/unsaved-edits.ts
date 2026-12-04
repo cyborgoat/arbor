@@ -1,13 +1,19 @@
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import type { QueryClient } from "@tanstack/react-query";
+import type { MutationFilters, QueryClient } from "@tanstack/react-query";
+import { answerSaveKey } from "@/features/learning/queries";
 import { noteSaveKey } from "./queries";
 
-export async function protectUnsavedNotes(queryClient: QueryClient) {
+export async function protectUnsavedEdits(queryClient: QueryClient) {
   if (!isTauri()) return;
 
   const cache = queryClient.getMutationCache();
-  const filters = { mutationKey: noteSaveKey };
+  const filters: MutationFilters = {
+    predicate: (mutation) => {
+      const field = mutation.options.mutationKey?.[0];
+      return field === noteSaveKey[0] || field === answerSaveKey[0];
+    },
+  };
   let closing = false;
 
   await getCurrentWindow().onCloseRequested(async (event) => {
@@ -29,10 +35,10 @@ export async function protectUnsavedNotes(queryClient: QueryClient) {
     }
 
     const latestByNode = new Map(cache.findAll(filters).map((mutation) => [
-      mutation.options.mutationKey?.[1], mutation.state.status,
+      JSON.stringify(mutation.options.mutationKey), mutation.state.status,
     ]));
     if ([...latestByNode.values()].includes("error") &&
-      !window.confirm("Some notes could not be saved. Quit and discard the unsaved edits?")) {
+      !window.confirm("Some edits could not be saved. Quit and discard the unsaved edits?")) {
       event.preventDefault();
       closing = false;
     }

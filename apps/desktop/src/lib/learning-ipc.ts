@@ -1,0 +1,66 @@
+import { invoke, isTauri } from "@tauri-apps/api/core";
+import type {
+  AnswerState, AssessAnswerInput, LearningError, NodeLearning, ReviewAssessmentInput, SaveAnswerInput,
+} from "./learning.gen";
+import { providerErrorMessages } from "./provider-ipc";
+
+interface LearningCommands {
+  get_node_learning: { args: { nodeId: string }; result: NodeLearning };
+  save_node_answer: { args: { input: SaveAnswerInput }; result: AnswerState };
+  assess_node_answer: { args: { input: AssessAnswerInput }; result: void };
+  cancel_answer_assessment: { args: { runId: string }; result: void };
+  review_answer_assessment: { args: { input: ReviewAssessmentInput }; result: void };
+}
+
+const messages: Record<Exclude<LearningError["code"], "provider">, string> = {
+  nodeNotFound: "This question could not be found.",
+  answerTooLong: "Keep your answer within 12,000 characters.",
+  emptyAnswer: "Write an answer before requesting feedback.",
+  assessmentNotFound: "This assessment could not be found.",
+  invalidReview: "This assessment could not be reviewed with the selected level.",
+  inProgress: "An assessment is already running.",
+  stale: "The question or answer changed. Request feedback for the current answer.",
+  storage: "Arbor couldn’t save or load the learning record.",
+};
+
+const assessmentProviderMessages = {
+  cancelled: "Assessment cancelled.",
+  notConfigured: "Configure a provider in Settings to request feedback.",
+  timeout: "The assessment timed out. Try again.",
+  responseTooLarge: "The provider returned more feedback than Arbor can process.",
+};
+
+async function call<C extends keyof LearningCommands>(
+  command: C,
+  args: LearningCommands[C]["args"],
+): Promise<LearningCommands[C]["result"]> {
+  if (!isTauri()) throw new Error("Open the Arbor desktop app to use the answer editor.");
+  try {
+    return await invoke<LearningCommands[C]["result"]>(command, args);
+  } catch (error) {
+    // Tauri serializes the tagged Rust error as an object.
+    if (error && typeof error === "object" && "code" in error) {
+      const reason = error as LearningError;
+      if (reason.code === "provider" && Object.hasOwn(providerErrorMessages, reason.detail)) {
+        const detail = reason.detail;
+        const message = Object.hasOwn(assessmentProviderMessages, detail)
+          ? assessmentProviderMessages[detail as keyof typeof assessmentProviderMessages]
+          : providerErrorMessages[detail];
+        throw new Error(message, { cause: error });
+      }
+      if (Object.hasOwn(messages, reason.code)) {
+        throw new Error(messages[reason.code as keyof typeof messages], { cause: error });
+      }
+    }
+    // eslint-disable-next-line preserve-caught-error -- IPC diagnostics can include the submitted answer.
+    throw new Error("Arbor couldn’t complete this learning request.");
+  }
+}
+
+export const learning = {
+  get: (nodeId: string) => call("get_node_learning", { nodeId }),
+  save: (input: SaveAnswerInput) => call("save_node_answer", { input }),
+  assess: (input: AssessAnswerInput) => call("assess_node_answer", { input }),
+  cancel: (runId: string) => call("cancel_answer_assessment", { runId }),
+  review: (input: ReviewAssessmentInput) => call("review_answer_assessment", { input }),
+};

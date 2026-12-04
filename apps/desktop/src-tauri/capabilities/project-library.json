@@ -1,6 +1,6 @@
 {
   "identifier": "project-library",
-  "description": "Permit project, graph and provider commands and graceful close from Arbor's main window.",
+  "description": "Permit project, graph, learning and provider commands and graceful close from Arbor's main window.",
   "windows": ["main"],
   "permissions": [
     "core:event:allow-listen",
@@ -22,6 +22,11 @@
     "allow-start-graph-proposal",
     "allow-cancel-graph-proposal",
     "allow-accept-graph-proposal",
-    "allow-discard-graph-proposal"
+    "allow-discard-graph-proposal",
+    "allow-get-node-learning",
+    "allow-save-node-answer",
+    "allow-assess-node-answer",
+    "allow-cancel-answer-assessment",
+    "allow-review-answer-assessment"
   ]
 }

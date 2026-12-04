@@ -3,6 +3,8 @@
 mod ai;
 mod commands;
 mod graph;
+mod learning;
+mod learning_commands;
 mod projects;
 mod proposal_commands;
 mod proposals;
@@ -46,6 +48,7 @@ fn main() {
             app.manage(Mutex::new(store));
             app.manage(provider_commands::ProviderRuntime::default());
             app.manage(proposal_commands::ProposalRuns::default());
+            app.manage(learning_commands::AssessmentRun::default());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -66,7 +69,12 @@ fn main() {
             proposal_commands::start_graph_proposal,
             proposal_commands::cancel_graph_proposal,
             proposal_commands::accept_graph_proposal,
-            proposal_commands::discard_graph_proposal
+            proposal_commands::discard_graph_proposal,
+            learning_commands::get_node_learning,
+            learning_commands::save_node_answer,
+            learning_commands::assess_node_answer,
+            learning_commands::cancel_answer_assessment,
+            learning_commands::review_answer_assessment,
         ])
         .run(tauri::generate_context!())
         .expect("start Arbor");

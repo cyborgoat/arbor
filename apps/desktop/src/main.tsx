@@ -6,7 +6,7 @@ import { RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { router } from "./routes/router";
-import { protectUnsavedNotes } from "./features/graph/unsaved-notes";
+import { protectUnsavedEdits } from "./features/graph/unsaved-edits";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -15,7 +15,7 @@ const queryClient = new QueryClient({
   },
 });
 
-void protectUnsavedNotes(queryClient).catch(console.error);
+void protectUnsavedEdits(queryClient).catch(console.error);
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

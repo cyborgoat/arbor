@@ -10,6 +10,7 @@ use crate::graph::{
 };
 use crate::projects::{CreateProjectInput, Project, ProjectError, ProjectSummary, RootNode};
 
+mod learning;
 mod proposals;
 mod provider;
 
@@ -18,6 +19,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0002_graph_workspace.sql"),
     include_str!("../migrations/0003_provider_settings.sql"),
     include_str!("../migrations/0004_graph_proposals.sql"),
+    include_str!("../migrations/0005_node_learning.sql"),
 ];
 
 #[derive(Debug, thiserror::Error)]

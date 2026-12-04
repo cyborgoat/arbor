@@ -1,0 +1,55 @@
+import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
+import { learning } from "@/lib/learning-ipc";
+import type { NodeLearning } from "@/lib/learning.gen";
+
+export const answerSaveKey = ["node-answer"] as const;
+export const nodeAnswerKey = (nodeId: string) => [...answerSaveKey, nodeId] as const;
+export const nodeAssessmentKey = (nodeId: string) => ["assess-answer", nodeId] as const;
+
+export const nodeLearningQuery = (nodeId: string) =>
+  queryOptions({
+    queryKey: ["node-learning", nodeId],
+    queryFn: () => learning.get(nodeId),
+    staleTime: Infinity,
+  });
+
+export function useSaveAnswer(nodeId: string) {
+  const client = useQueryClient();
+  const { queryKey } = nodeLearningQuery(nodeId);
+  const mutationKey = nodeAnswerKey(nodeId);
+  return useMutation({
+    mutationKey,
+    scope: { id: `learning:${nodeId}` },
+    mutationFn: (text: string) => learning.save({ nodeId, text }),
+    onSuccess: async (answer) => {
+      if (client.isMutating({ mutationKey, exact: true }) === 1) {
+        await client.cancelQueries({ queryKey });
+        client.setQueryData<NodeLearning>(queryKey, (record) => record && ({ ...record, answer }));
+      }
+    },
+    onSettled: async () => {
+      if (client.isMutating({ mutationKey, exact: true }) === 1) {
+        await client.invalidateQueries({ queryKey });
+      }
+    },
+  });
+}
+
+export function useAssessAnswer(nodeId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationKey: nodeAssessmentKey(nodeId),
+    mutationFn: ({ answerRevision, runId }: { answerRevision: number; runId: string }) =>
+      learning.assess({ nodeId, answerRevision, runId }),
+    onSettled: () => client.invalidateQueries({ queryKey: nodeLearningQuery(nodeId).queryKey }),
+  });
+}
+
+export function useReviewAssessment(nodeId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    scope: { id: `learning:${nodeId}` },
+    mutationFn: learning.review,
+    onSettled: () => client.invalidateQueries({ queryKey: nodeLearningQuery(nodeId).queryKey }),
+  });
+}

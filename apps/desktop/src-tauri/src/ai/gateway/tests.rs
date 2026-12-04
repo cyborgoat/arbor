@@ -290,3 +290,51 @@ async fn graph_generation_repairs_malformed_json_and_validates_the_model_contrac
             .contains("Return only valid JSON")
     );
 }
+
+#[tokio::test]
+async fn answer_assessment_retries_unsupported_evidence() {
+    use crate::learning::{AssessmentContext, AssessmentFeedback, assessment_schema};
+
+    let (config, mock) = mock_provider(vec![
+        Reply::Json(
+            200,
+            r#"{"choices":[{"message":{"content":"{\"proposedLevel\":2,\"rubric\":{\"correctness\":3,\"completeness\":2,\"reasoning\":2,\"application\":0,\"misconceptions\":3},\"evidence\":\"Invented quote\",\"feedback\":\"Explain the effect of the Sun.\"}"}}]}"#,
+        ),
+        Reply::Json(
+            200,
+            r#"{"choices":[{"message":{"content":"{\"proposedLevel\":2,\"rubric\":{\"correctness\":3,\"completeness\":2,\"reasoning\":2,\"application\":0,\"misconceptions\":3},\"evidence\":\"The Moon's gravity\",\"feedback\":\"Explain the effect of the Sun.\"}"}}]}"#,
+        ),
+    ]);
+    let context = AssessmentContext {
+        node_id: "local-node-id".into(),
+        revision: 8,
+        question: "What causes tides?".into(),
+        answer: "The Moon's gravity causes tides.".into(),
+    };
+    let (instructions, data) = context.prompts();
+    let feedback: AssessmentFeedback = ProviderGateway::new()
+        .unwrap()
+        .generate_json(
+            &config,
+            None,
+            (instructions, &data),
+            assessment_schema(),
+            &CancellationToken::new(),
+            |feedback| context.validate(feedback),
+        )
+        .await
+        .unwrap();
+    assert_eq!(feedback.proposed_level, 2);
+    assert_eq!(feedback.evidence, "The Moon's gravity");
+    let requests = mock.join().unwrap();
+    assert_eq!(requests.len(), 2);
+    for request in requests {
+        let data: Value =
+            serde_json::from_str(request.body["messages"][1]["content"].as_str().unwrap()).unwrap();
+        assert_eq!(
+            data,
+            json!({ "question": context.question, "answer": context.answer })
+        );
+        assert_eq!(request.authorization, None);
+    }
+}
