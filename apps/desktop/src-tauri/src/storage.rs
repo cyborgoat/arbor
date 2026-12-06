@@ -10,10 +10,13 @@ use crate::graph::{
 };
 use crate::projects::{CreateProjectInput, Project, ProjectError, ProjectSummary, RootNode};
 
+mod layout;
 mod learning;
 mod proposals;
 mod provider;
 mod setup;
+
+use layout::{load_layout_routes, read_node_positions, write_node_position};
 
 const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0001_project_library.sql"),
@@ -22,6 +25,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0004_graph_proposals.sql"),
     include_str!("../migrations/0005_node_learning.sql"),
     include_str!("../migrations/0006_guided_project_setup.sql"),
+    include_str!("../migrations/0007_graph_layout.sql"),
 ];
 
 #[derive(Debug, thiserror::Error)]
@@ -187,25 +191,7 @@ impl ProjectStore {
             .collect::<Result<Vec<_>, _>>()
             .map_err(graph_storage_error)?;
 
-        let mut stmt = self
-            .0
-            .prepare(
-                "SELECT node_id, canvas_x, canvas_y
-                 FROM project_nodes
-                 WHERE project_id = ?1",
-            )
-            .map_err(graph_storage_error)?;
-        let positions = stmt
-            .query_map([project_id.to_string()], |row| {
-                Ok(NodePosition {
-                    node_id: row.get(0)?,
-                    canvas_x: row.get(1)?,
-                    canvas_y: row.get(2)?,
-                })
-            })
-            .map_err(graph_storage_error)?
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(graph_storage_error)?;
+        let positions = read_node_positions(&self.0, &project_id.to_string())?;
 
         let mut stmt = self
             .0
@@ -241,6 +227,7 @@ impl ProjectStore {
             nodes,
             positions,
             edges,
+            layout_routes: load_layout_routes(&self.0, &project_id.to_string())?,
         })
     }
 
@@ -371,25 +358,15 @@ impl ProjectStore {
         let project_id = Uuid::parse_str(&project_id).map_err(|_| GraphError::ProjectNotFound)?;
         let node_id = Uuid::parse_str(&node_id).map_err(|_| GraphError::NodeNotFound)?;
 
-        let updated = self
-            .0
-            .execute(
-                "UPDATE project_nodes SET canvas_x = ?1, canvas_y = ?2
-                 WHERE project_id = ?3 AND node_id = ?4",
-                params![
-                    canvas_x,
-                    canvas_y,
-                    project_id.to_string(),
-                    node_id.to_string()
-                ],
-            )
-            .map_err(graph_storage_error)?;
-
-        if updated == 0 {
-            return Err(GraphError::NodeNotFound);
-        }
-
-        Ok(())
+        write_node_position(
+            &self.0,
+            &project_id.to_string(),
+            &NodePosition {
+                node_id: node_id.to_string(),
+                canvas_x,
+                canvas_y,
+            },
+        )
     }
 
     pub fn delete_node(&mut self, project_id: &str, node_id: &str) -> Result<(), GraphError> {

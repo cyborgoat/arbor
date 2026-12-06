@@ -62,6 +62,7 @@ fn main() {
             commands::create_node,
             commands::update_node,
             commands::update_node_position,
+            commands::save_graph_layout,
             commands::delete_node,
             commands::create_edge,
             commands::delete_edge,

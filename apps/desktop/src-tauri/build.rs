@@ -9,6 +9,7 @@ fn main() {
         "create_node",
         "update_node",
         "update_node_position",
+        "save_graph_layout",
         "delete_node",
         "create_edge",
         "delete_edge",

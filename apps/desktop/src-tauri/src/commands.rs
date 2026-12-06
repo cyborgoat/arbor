@@ -4,8 +4,8 @@ use tauri::State;
 
 use crate::{
     graph::{
-        CreateEdgeInput, CreateNodeInput, Edge, GraphError, Node, ProjectGraph, UpdateNodeInput,
-        UpdateNodePositionInput,
+        CreateEdgeInput, CreateNodeInput, Edge, GraphError, Node, ProjectGraph,
+        SaveGraphLayoutInput, UpdateNodeInput, UpdateNodePositionInput,
     },
     projects::{CreateProjectInput, Project, ProjectError, ProjectSummary},
     setup::ProjectSetup,
@@ -86,6 +86,16 @@ pub fn update_node_position(
     lock(&state)
         .map_err(|_| GraphError::Storage)?
         .update_node_position(input)
+}
+
+#[tauri::command]
+pub fn save_graph_layout(
+    state: State<'_, AppState>,
+    input: SaveGraphLayoutInput,
+) -> Result<(), GraphError> {
+    lock(&state)
+        .map_err(|_| GraphError::Storage)?
+        .save_graph_layout(input)
 }
 
 #[tauri::command]

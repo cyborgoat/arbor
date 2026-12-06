@@ -7,9 +7,11 @@ import type {
   ProjectGraph,
   UpdateNodePositionInput,
 } from "@/lib/graph.gen";
+import type { arrangeGraph } from "./graph-layout";
 
 export const noteSaveKey = ["node-notes"] as const;
 export const nodeNoteKey = (nodeId: string) => [...noteSaveKey, nodeId] as const;
+export const graphPositionKey = (projectId: string) => ["graph-position", projectId] as const;
 
 export const graphQuery = (projectId: string) =>
   queryOptions({
@@ -47,18 +49,54 @@ export function useUpdateNodePosition(projectId: string) {
   const queryClient = useQueryClient();
   const queryKey = graphQuery(projectId).queryKey;
   return useMutation({
+    mutationKey: graphPositionKey(projectId),
     scope: { id: `position:${projectId}` },
     mutationFn: (input: UpdateNodePositionInput) =>
       graphIpc.updateNodePosition(input),
     onMutate: ({ nodeId, canvasX, canvasY }) => {
-      queryClient.setQueryData<ProjectGraph>(queryKey, (graph) => graph && ({
-        ...graph,
-        positions: graph.positions.map((position) => position.nodeId === nodeId
-          ? { nodeId, canvasX, canvasY }
-          : position),
-      }));
+      queryClient.setQueryData<ProjectGraph>(queryKey, (graph) => {
+        if (!graph) return graph;
+        const position = graph.positions.find((saved) => saved.nodeId === nodeId);
+        if (!position || (position.canvasX === canvasX && position.canvasY === canvasY)) return graph;
+        return {
+          ...graph,
+          layoutRoutes: [],
+          positions: graph.positions.map((position) => position.nodeId === nodeId
+            ? { nodeId, canvasX, canvasY }
+            : position),
+        };
+      });
     },
     onError: () => queryClient.invalidateQueries({ queryKey }),
+  });
+}
+
+export function useSaveGraphLayout(projectId: string, rootId: string) {
+  const queryClient = useQueryClient();
+  const queryKey = graphQuery(projectId).queryKey;
+  return useMutation({
+    scope: { id: `position:${projectId}` },
+    mutationFn: async (graph: ProjectGraph) => {
+      let worker: Worker | undefined;
+      let arrangement: ReturnType<typeof arrangeGraph>;
+      try {
+        worker = new Worker(new URL("./graph-layout.worker.ts", import.meta.url), { type: "module" });
+        const layoutWorker = worker;
+        arrangement = await new Promise((resolve, reject) => {
+          layoutWorker.onmessage = ({ data }) => resolve(data);
+          layoutWorker.onerror = reject;
+          layoutWorker.onmessageerror = reject;
+          layoutWorker.postMessage({ graph, rootId });
+        });
+      } catch (error) {
+        throw new Error("Arbor couldn’t arrange the graph. Try Arrange graph again.", { cause: error });
+      } finally {
+        worker?.terminate();
+      }
+      await graphIpc.saveGraphLayout({ projectId, ...arrangement });
+      return arrangement.positions;
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey }),
   });
 }
 

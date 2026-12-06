@@ -1,20 +1,24 @@
 import {
   Background,
+  ControlButton,
   Controls,
-  MarkerType,
   ReactFlow,
+  getNodesBounds,
   useEdgesState,
   useNodesState,
-  type Edge as FlowEdge,
-  type Node as FlowNode,
   type OnBeforeDelete,
   type OnNodesChange,
+  type ReactFlowInstance,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import { useCallback, useEffect } from "react";
+import { useIsMutating } from "@tanstack/react-query";
+import { Orbit } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import type { ProjectGraph } from "@/lib/graph.gen";
-import { useDeleteEdge, useUpdateNodePosition } from "./queries";
+import { graphEdgeTypes, graphNodeTypes, toFlowEdges, toFlowNodes, type GraphEdge, type QuestionNode } from "./graph-elements";
+import { graphCardSize } from "./graph-layout";
+import { graphPositionKey, useDeleteEdge, useSaveGraphLayout, useUpdateNodePosition } from "./queries";
 
 interface GraphCanvasProps {
   projectId: string;
@@ -25,53 +29,26 @@ interface GraphCanvasProps {
   onCreateEdge: (from: string, to: string) => void;
 }
 
-function toFlowNodes(graph: ProjectGraph, rootId: string): FlowNode[] {
-  const positions = new Map(graph.positions.map((position) => [position.nodeId, position]));
-  return graph.nodes.map((node) => {
-    const position = positions.get(node.id);
-    const isRoot = node.id === rootId;
-    return {
-      id: node.id,
-      position: { x: position?.canvasX ?? 0, y: position?.canvasY ?? 0 },
-      data: { label: <span className="line-clamp-3 wrap-anywhere" title={node.question}>{node.question}</span> },
-      ariaLabel: isRoot ? `Root: ${node.question}` : node.question,
-      className: isRoot ? "arbor-root-node" : undefined,
-      deletable: false,
-    };
-  });
-}
-
-function toFlowEdges(graph: ProjectGraph): FlowEdge[] {
-  const questions = new Map(graph.nodes.map((node) => [node.id, node.question]));
-  return graph.edges.map((edge) => {
-    const from = questions.get(edge.fromNodeId);
-    const to = questions.get(edge.toNodeId);
-    const prerequisite = edge.edgeType === "prerequisite";
-    return {
-      id: edge.id,
-      source: edge.fromNodeId,
-      target: edge.toNodeId,
-      type: prerequisite ? "default" : "step",
-      ariaLabel: prerequisite ? `${from} is a prerequisite for ${to}` : `${from} is related to ${to}`,
-      markerEnd: prerequisite ? { type: MarkerType.ArrowClosed } : undefined,
-      style: prerequisite ? undefined : { strokeDasharray: "5,5" },
-    };
-  });
-}
-
 export function GraphCanvas({
   projectId, rootId, graph, selectedNodeId, onNodeSelect, onCreateEdge,
 }: GraphCanvasProps) {
-  const [nodes, setNodes, onNodesChange] = useNodesState<FlowNode>([]);
-  const [edges, setEdges, onEdgesChange] = useEdgesState<FlowEdge>([]);
+  const graphNodes = useMemo(() => toFlowNodes(graph, rootId), [graph, rootId]);
+  const [nodes, setNodes, onNodesChange] = useNodesState(graphNodes);
+  const dragging = nodes.some((node) => node.dragging);
+  const graphEdges = useMemo(() => toFlowEdges(graph, selectedNodeId, dragging), [graph, selectedNodeId, dragging]);
+  const [edges, setEdges, onEdgesChange] = useEdgesState(graphEdges);
+  const [flow, setFlow] = useState<ReactFlowInstance<QuestionNode, GraphEdge>>();
   const updatePosition = useUpdateNodePosition(projectId);
+  const savingPosition = useIsMutating({ mutationKey: graphPositionKey(projectId) }) > 0;
+  const arrangement = useSaveGraphLayout(projectId, rootId);
   const deleteEdges = useDeleteEdge(projectId);
   const selectedEdgeIds = edges.filter((edge) => edge.selected).map((edge) => edge.id);
+  const canArrange = flow && graph.nodes.length > 1 && !dragging && !savingPosition && !arrangement.isPending;
 
   useEffect(() => {
     setNodes((current) => {
       const previous = new Map(current.map((node) => [node.id, node]));
-      return toFlowNodes(graph, rootId).map((node) => {
+      return graphNodes.map((node) => {
         const local = previous.get(node.id);
         return {
           ...local,
@@ -81,25 +58,25 @@ export function GraphCanvas({
         };
       });
     });
-  }, [graph, rootId, selectedNodeId, setNodes]);
+  }, [graphNodes, selectedNodeId, setNodes]);
 
   useEffect(() => {
     setEdges((current) => {
       const selection = new Set(current.filter((edge) => edge.selected).map((edge) => edge.id));
-      return toFlowEdges(graph).map((edge) => ({ ...edge, selected: selection.has(edge.id) }));
+      return graphEdges.map((edge) => ({ ...edge, selected: selection.has(edge.id) }));
     });
-  }, [graph, setEdges]);
+  }, [graphEdges, setEdges]);
 
   const removeEdges = useCallback((ids: string[]) => {
     if (ids.length && !deleteEdges.isPending) deleteEdges.mutate(ids);
   }, [deleteEdges]);
 
-  const handleBeforeDelete: OnBeforeDelete<FlowNode, FlowEdge> = useCallback(async ({ edges }) => {
+  const handleBeforeDelete: OnBeforeDelete<QuestionNode, GraphEdge> = useCallback(async ({ edges }) => {
     removeEdges(edges.map((edge) => edge.id));
     return false;
   }, [removeEdges]);
 
-  const handleNodesChange: OnNodesChange<FlowNode> = (changes) => {
+  const handleNodesChange: OnNodesChange<QuestionNode> = (changes) => {
     onNodesChange(changes);
     for (const change of changes) {
       if (change.type === "position" && change.dragging === false && change.position) {
@@ -110,13 +87,36 @@ export function GraphCanvas({
     }
   };
 
-  const error = deleteEdges.error ?? updatePosition.error;
+  function handleArrange() {
+    if (!canArrange || !flow) return;
+    arrangement.mutate(graph, {
+      onSuccess: (positions) => {
+        const bounds = getNodesBounds(positions.map(({ nodeId, canvasX, canvasY }) => ({
+          id: nodeId,
+          ...graphCardSize,
+          position: { x: canvasX, y: canvasY },
+          data: {},
+        })));
+        const halfWidth = Math.max(-bounds.x, bounds.x + bounds.width);
+        const halfHeight = Math.max(-bounds.y, bounds.y + bounds.height);
+        void flow.fitBounds(
+          { x: -halfWidth, y: -halfHeight, width: 2 * halfWidth, height: 2 * halfHeight },
+          { padding: 0.2 },
+        );
+      },
+    });
+  }
+
+  const error = arrangement.error ?? deleteEdges.error ?? updatePosition.error;
 
   return (
-    <div className="relative h-full w-full">
+    <div className="@container relative h-full w-full">
       <ReactFlow
         nodes={nodes}
         edges={edges}
+        nodeTypes={graphNodeTypes}
+        edgeTypes={graphEdgeTypes}
+        onInit={setFlow}
         onNodesChange={handleNodesChange}
         onEdgesChange={onEdgesChange}
         onConnect={({ source, target }) => onCreateEdge(source, target)}
@@ -124,12 +124,27 @@ export function GraphCanvas({
         deleteKeyCode={["Backspace", "Delete"]}
         onNodeClick={(_event, node) => onNodeSelect(node.id)}
         onPaneClick={() => onNodeSelect(null)}
+        nodesDraggable={!arrangement.isPending}
+        minZoom={0.15}
         fitView
-        fitViewOptions={{ maxZoom: 1.25 }}
+        fitViewOptions={{ maxZoom: 1.25, padding: 0.2 }}
         className="arbor-canvas"
       >
-        <Background />
-        <Controls aria-label="Graph zoom and fit controls" />
+        <Background gap={24} size={1} />
+        <Controls orientation="horizontal" aria-label="Graph view controls">
+          <ControlButton
+            type="button"
+            className="arbor-arrange-control"
+            disabled={!canArrange}
+            onClick={handleArrange}
+            title="Arrange graph"
+            aria-label={arrangement.isPending ? "Arranging graph" : "Arrange graph"}
+            aria-busy={arrangement.isPending}
+          >
+            <Orbit aria-hidden="true" />
+            <span>{arrangement.isPending ? "Arranging…" : "Arrange graph"}</span>
+          </ControlButton>
+        </Controls>
       </ReactFlow>
       {(selectedEdgeIds.length > 0 || error) && (
         <div className="absolute top-3 right-3 z-10 max-w-[calc(100%-1.5rem)] space-y-2">
