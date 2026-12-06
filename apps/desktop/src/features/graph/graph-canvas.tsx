@@ -25,12 +25,13 @@ interface GraphCanvasProps {
   rootId: string;
   graph: ProjectGraph;
   selectedNodeId: string | null;
+  dialogOpen: boolean;
   onNodeSelect: (nodeId: string | null) => void;
   onCreateEdge: (from: string, to: string) => void;
 }
 
 export function GraphCanvas({
-  projectId, rootId, graph, selectedNodeId, onNodeSelect, onCreateEdge,
+  projectId, rootId, graph, selectedNodeId, dialogOpen, onNodeSelect, onCreateEdge,
 }: GraphCanvasProps) {
   const graphNodes = useMemo(() => toFlowNodes(graph, rootId), [graph, rootId]);
   const [nodes, setNodes, onNodesChange] = useNodesState(graphNodes);
@@ -110,7 +111,17 @@ export function GraphCanvas({
   const error = arrangement.error ?? deleteEdges.error ?? updatePosition.error;
 
   return (
-    <div className="@container relative h-full w-full">
+    <div
+      className="@container relative h-full w-full"
+      onKeyDownCapture={(event) => {
+        if (event.key !== "Enter" && event.key !== " ") return;
+        const target = event.target;
+        if (!(target instanceof HTMLElement) || target.getAttribute("aria-haspopup") !== "dialog") return;
+        event.preventDefault();
+        event.stopPropagation();
+        target.click();
+      }}
+    >
       <ReactFlow
         nodes={nodes}
         edges={edges}
@@ -121,8 +132,11 @@ export function GraphCanvas({
         onEdgesChange={onEdgesChange}
         onConnect={({ source, target }) => onCreateEdge(source, target)}
         onBeforeDelete={handleBeforeDelete}
-        deleteKeyCode={["Backspace", "Delete"]}
-        onNodeClick={(_event, node) => onNodeSelect(node.id)}
+        deleteKeyCode={dialogOpen ? null : ["Backspace", "Delete"]}
+        onNodeClick={(event, node) => {
+          if (event.currentTarget instanceof HTMLElement) event.currentTarget.focus({ preventScroll: true });
+          onNodeSelect(node.id);
+        }}
         onPaneClick={() => onNodeSelect(null)}
         nodesDraggable={!arrangement.isPending}
         minZoom={0.15}

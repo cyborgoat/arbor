@@ -52,7 +52,7 @@ export const graphEdgeTypes = { prerequisiteRoute: PrerequisiteRoute, floatingLi
 
 export function toFlowNodes(graph: ProjectGraph, rootId: string): QuestionNode[] {
   const positions = new Map(graph.positions.map((position) => [position.nodeId, position]));
-  return graph.nodes.map((node) => {
+  return graph.nodes.map((node): QuestionNode => {
     const position = positions.get(node.id);
     const isRoot = node.id === rootId;
     return {
@@ -62,6 +62,8 @@ export function toFlowNodes(graph: ProjectGraph, rootId: string): QuestionNode[]
       position: { x: position?.canvasX ?? 0, y: position?.canvasY ?? 0 },
       data: { question: node.question, isRoot },
       ariaLabel: isRoot ? `Root: ${node.question}` : node.question,
+      ariaRole: "button",
+      domAttributes: { "aria-haspopup": "dialog" },
       deletable: false,
     };
   });

@@ -6,9 +6,8 @@ import type { EdgeType, Node as ProjectNode } from "@/lib/graph.gen";
 import { graphQuery, useCreateEdge } from "./queries";
 import { GraphCanvas } from "./graph-canvas";
 import { GraphToolbar } from "./graph-toolbar";
-import { NodePanel } from "./node-panel";
+import { NodeDetailsDialog } from "./node-details-dialog";
 import { NodeListDialog } from "./node-list-dialog";
-import { PanelResizeHandle } from "./panel-resize-handle";
 import { ProjectSidebar } from "./project-sidebar";
 import { ProposalDialog } from "./proposal-dialog";
 
@@ -18,7 +17,6 @@ export function GraphWorkspace({ projectId }: { projectId: string }) {
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [showNodeList, setShowNodeList] = useState(false);
   const [projectsOpen, setProjectsOpen] = useState(false);
-  const [panelWidth, setPanelWidth] = useState(360);
   const [edgeType, setEdgeType] = useState<EdgeType>("prerequisite");
   const [proposalTarget, setProposalTarget] = useState<ProjectNode | null>(null);
   const [addedPrerequisites, setAddedPrerequisites] = useState<number | null>(null);
@@ -98,26 +96,22 @@ export function GraphWorkspace({ projectId }: { projectId: string }) {
             rootId={rootId}
             graph={graph.data}
             selectedNodeId={selectedNodeId}
+            dialogOpen={Boolean(selectedNode || showNodeList || proposalTarget)}
             onNodeSelect={setSelectedNodeId}
             onCreateEdge={addLink}
           />
         </div>
-        {selectedNode && (
-          <>
-            <PanelResizeHandle width={panelWidth} onResize={setPanelWidth} />
-            <div className="min-w-0 max-w-[68%] shrink-0" style={{ width: panelWidth }}>
-              <NodePanel
-                key={selectedNode.id}
-                projectId={projectId}
-                node={selectedNode}
-                isRoot={selectedNode.id === rootId}
-                onClose={() => setSelectedNodeId(null)}
-                onExpand={() => openProposal(selectedNode)}
-              />
-            </div>
-          </>
-        )}
       </div>
+      {selectedNode && (
+        <NodeDetailsDialog
+          key={selectedNode.id}
+          projectId={projectId}
+          node={selectedNode}
+          isRoot={selectedNode.id === rootId}
+          onClose={() => setSelectedNodeId(null)}
+          onExpand={() => openProposal(selectedNode)}
+        />
+      )}
       {showNodeList && (
         <NodeListDialog
           nodes={graph.data.nodes}

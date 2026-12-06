@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import type { Node } from "@/lib/graph.gen";
 import type { GraphProposal, ProposalDecision } from "@/lib/proposals.gen";
@@ -26,7 +27,6 @@ type Draft = { question: string; choice: string };
 
 export function ProposalDialog({ projectId, target, hasGoal, isRoot, nodes, onClose, onAccepted }: Props) {
   const client = useQueryClient();
-  const dialog = useRef<HTMLDialogElement>(null);
   const stagedId = useRef<string | null>(null);
   const active = useRef<ActiveRun | null>(null);
   const [proposal, setProposal] = useState<GraphProposal | null>(null);
@@ -42,16 +42,11 @@ export function ProposalDialog({ projectId, target, hasGoal, isRoot, nodes, onCl
     onSuccess: async () => client.invalidateQueries({ queryKey: graphQuery(projectId).queryKey }),
   });
 
-  useEffect(() => {
-    const element = dialog.current;
-    element?.showModal();
-    return () => {
-      element?.close();
-      const run = active.current;
-      active.current = null;
-      if (run?.id) void proposals.cancel(run.id).catch(() => {});
-      if (stagedId.current) void proposals.discard(stagedId.current).catch(() => {});
-    };
+  useEffect(() => () => {
+    const run = active.current;
+    active.current = null;
+    if (run?.id) void proposals.cancel(run.id).catch(() => {});
+    if (stagedId.current) void proposals.discard(stagedId.current).catch(() => {});
   }, []);
 
   function clearPreview() {
@@ -176,17 +171,12 @@ export function ProposalDialog({ projectId, target, hasGoal, isRoot, nodes, onCl
   }
 
   return (
-    <dialog
-      ref={dialog}
-      aria-labelledby="proposal-title"
-      onCancel={(event) => { event.preventDefault(); close(); }}
-      className="m-auto max-h-[85dvh] w-[calc(100%-2rem)] max-w-2xl overflow-hidden rounded-xl border border-border bg-card p-0 text-foreground shadow-lg backdrop:bg-black/40"
-    >
-      <div className="flex max-h-[85dvh] flex-col">
+    <Dialog open onOpenChange={(open) => { if (!open) close(); }}>
+      <DialogContent onInteractOutside={(event) => event.preventDefault()}>
         <header className="flex items-center justify-between gap-3 border-b border-border px-5 py-4">
-          <h2 id="proposal-title" className="font-display text-3xl text-primary">
+          <DialogTitle className="font-display text-3xl text-primary">
             {isRoot ? "Generate questions" : "Expand question"}
-          </h2>
+          </DialogTitle>
           <Button variant="outline" onClick={close} disabled={accept.isPending} aria-label="Close proposal" className="size-8 px-0">
             <X size={16} aria-hidden="true" />
           </Button>
@@ -288,7 +278,7 @@ export function ProposalDialog({ projectId, target, hasGoal, isRoot, nodes, onCl
             </>
           )}
         </footer>
-      </div>
-    </dialog>
+      </DialogContent>
+    </Dialog>
   );
 }
