@@ -1,6 +1,12 @@
 import { useId, useState } from "react";
 import { useMutation, useMutationState, useQuery } from "@tanstack/react-query";
+import { ChevronDown, Sparkles } from "lucide-react";
+import { Badge, masteryBadgeClass } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { learning } from "@/lib/learning-ipc";
 import type { Assessment, NodeLearning as LearningRecord, ReviewAssessmentInput } from "@/lib/learning.gen";
@@ -21,11 +27,18 @@ export function NodeLearning({ nodeId }: { nodeId: string }) {
   const record = useQuery(nodeLearningQuery(nodeId));
   if (!record.data) {
     return record.error ? (
-      <div className="space-y-2">
+      <div className="space-y-2.5 rounded-xl border border-destructive/20 bg-destructive/5 p-3.5">
         <p role="alert" className="text-sm text-destructive">{record.error.message}</p>
-        <Button variant="outline" onClick={() => void record.refetch()}>Retry loading answer</Button>
+        <Button variant="outline" size="compact" onClick={() => void record.refetch()}>
+          Retry loading answer
+        </Button>
       </div>
-    ) : <p role="status" className="text-sm text-muted-foreground">Loading answer…</p>;
+    ) : (
+      <div role="status" aria-label="Loading answer" className="space-y-3">
+        <Skeleton className="h-4 w-28" />
+        <Skeleton className="h-32 w-full rounded-xl" />
+      </div>
+    );
   }
 
   return <AnswerEditor nodeId={nodeId} record={record.data} />;
@@ -65,60 +78,79 @@ function AnswerEditor({ nodeId, record }: { nodeId: string; record: LearningReco
   }
 
   return (
-    <section aria-labelledby={`${id}-label`} className="space-y-3 border-y border-border py-4">
-      <div className="flex items-center justify-between gap-2">
-        <label id={`${id}-label`} htmlFor={id} className="text-sm font-semibold">Your answer</label>
-        <span role="status" className="text-xs text-muted-foreground">
-          {isSaving ? "Saving…" : latestSave?.status === "success" ? "Saved" : ""}
-        </span>
-      </div>
-      <Textarea
-        id={id}
-        value={text}
-        onChange={(event) => saveText(event.target.value)}
-        placeholder="Explain it in your own words…"
-        className="min-h-32 resize-y"
-        aria-invalid={Boolean(saveError)}
-        aria-describedby={saveError ? `${id}-error` : undefined}
-      />
-      {saveError && (
-        <div className="space-y-2">
-          <p id={`${id}-error`} role="alert" className="text-sm text-destructive">{saveError.message}</p>
-          <Button variant="outline" onClick={() => save.mutate(text)}>Retry save</Button>
-        </div>
-      )}
-      <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
-        <p className="text-sm font-medium">Mastery {masteryLabel(answer.masteryLevel)}</p>
-        <span role="status" className="text-xs text-muted-foreground">{revisionStatus}</span>
-      </div>
+    <section aria-labelledby={`${id}-label`} className="space-y-4">
       <div className="space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <Label id={`${id}-label`} htmlFor={id} className="text-sm font-semibold">
+            Your answer
+          </Label>
+          <span role="status" className="text-xs font-medium text-muted-foreground">
+            {isSaving ? "Saving…" : latestSave?.status === "success" ? "Saved" : ""}
+          </span>
+        </div>
+        <Textarea
+          id={id}
+          value={text}
+          onChange={(event) => saveText(event.target.value)}
+          placeholder="Explain it in your own words…"
+          className="min-h-36 resize-y"
+          aria-invalid={Boolean(saveError)}
+          aria-describedby={saveError ? `${id}-error` : undefined}
+        />
+        {saveError && (
+          <div className="space-y-2">
+            <p id={`${id}-error`} role="alert" className="text-xs font-medium text-destructive">{saveError.message}</p>
+            <Button variant="outline" size="compact" onClick={() => save.mutate(text)}>Retry save</Button>
+          </div>
+        )}
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/80 bg-muted/35 px-3.5 py-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge variant="outline" className={masteryBadgeClass(answer.masteryLevel)}>
+            Mastery: {masteryLabel(answer.masteryLevel)}
+          </Badge>
+          <Badge variant="muted" role="status">{revisionStatus}</Badge>
+        </div>
+
         <div className="flex flex-wrap items-center gap-2">
           <Button
+            size="compact"
             onClick={() => {
               cancel.reset();
               assess.mutate({ answerRevision: answer.revision, runId: crypto.randomUUID() });
             }}
             disabled={isAssessing || !canReview || !text.trim()}
           >
+            <Sparkles className="size-3.5" aria-hidden="true" />
             {isAssessing ? "Assessing…" : "Assess answer"}
           </Button>
           {isAssessing && runId && (
-            <Button variant="outline" disabled={cancel.isPending || cancel.isSuccess}
-              onClick={() => cancel.mutate(runId)}>
+            <Button
+              size="compact"
+              variant="outline"
+              disabled={cancel.isPending || cancel.isSuccess}
+              onClick={() => cancel.mutate(runId)}
+            >
               {cancel.isSuccess ? "Cancelling…" : "Cancel"}
             </Button>
           )}
         </div>
-        <p className="text-xs text-muted-foreground">Assessment sends the saved answer and question to your configured provider.</p>
-        {(cancel.error ?? latestAssessment?.error ?? review.error) && (
-          <p role="alert" className="text-sm text-destructive">
-            {(cancel.error ?? latestAssessment?.error ?? review.error)?.message}
-          </p>
-        )}
       </div>
+
+      <p className="text-xs text-muted-foreground">
+        Assessment sends the saved answer and question to your configured provider.
+      </p>
+
+      {(cancel.error ?? latestAssessment?.error ?? review.error) && (
+        <p role="alert" className="text-xs font-medium text-destructive">
+          {(cancel.error ?? latestAssessment?.error ?? review.error)?.message}
+        </p>
+      )}
+
       {assessments.length > 0 && (
-        <div className="space-y-2">
-          <h3 className="text-sm font-semibold">Feedback history</h3>
+        <div className="space-y-2.5 pt-1">
+          <h4 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Feedback history</h4>
           {assessments.map((assessment, index) => (
             <AssessmentDetails
               key={assessment.id}
@@ -143,57 +175,91 @@ function AssessmentDetails({ assessment, latest, current, canReview, onReview }:
   onReview: (input: ReviewAssessmentInput) => void;
 }) {
   const { id, feedback, acceptedLevel } = assessment;
+  const [open, setOpen] = useState(latest);
   const [selectedLevel, setSelectedLevel] = useState(feedback.proposedLevel);
   const pending = acceptedLevel === null;
   const date = new Date(assessment.createdAt).toLocaleString();
+  const displayLevel = acceptedLevel ?? feedback.proposedLevel;
 
   return (
-    <details open={latest} className="rounded-md border border-border text-sm">
-      <summary className="cursor-pointer px-3 py-2 font-medium">
-        {pending ? "Proposed" : "Recorded"} {masteryLabel(acceptedLevel ?? feedback.proposedLevel)}
-        {!current && <span className="text-muted-foreground"> · Stale</span>}
-      </summary>
-      <div className="space-y-2 border-t border-border p-3">
-        <p className="whitespace-pre-wrap wrap-anywhere">{feedback.feedback}</p>
-        {feedback.evidence && (
-          <blockquote className="border-l-2 border-border pl-2 whitespace-pre-wrap wrap-anywhere text-muted-foreground">
-            {feedback.evidence}
-          </blockquote>
-        )}
-        <dl className="grid grid-cols-[1fr_auto] gap-x-2 gap-y-1 text-xs">
-          {Object.entries(rubricLabels).map(([key, label]) => (
-            <div key={key} className="contents">
-              <dt>{label}</dt>
-              <dd>{feedback.rubric[key as keyof typeof rubricLabels]} / 3</dd>
+    <Collapsible open={open} onOpenChange={setOpen} className="overflow-hidden rounded-xl border border-border/85 bg-card">
+      <CollapsibleTrigger className="flex w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left text-sm font-medium transition-colors hover:bg-muted/55">
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge variant="outline" className={`text-[11px] ${masteryBadgeClass(displayLevel)}`}>
+            {pending ? "Proposed" : "Recorded"}: {masteryLabel(displayLevel)}
+          </Badge>
+          {!current && <Badge variant="muted" className="text-[11px]">Stale</Badge>}
+        </div>
+        <ChevronDown
+          className={`size-4 shrink-0 text-muted-foreground transition-transform duration-200 ${open ? "rotate-180" : ""}`}
+          aria-hidden="true"
+        />
+      </CollapsibleTrigger>
+      <CollapsibleContent>
+        <div className="space-y-3 border-t border-border/75 p-3.5 text-sm">
+          <p className="leading-relaxed whitespace-pre-wrap wrap-anywhere">{feedback.feedback}</p>
+          {feedback.evidence && (
+            <blockquote className="rounded-lg border-l-2 border-primary/40 bg-muted/45 px-3 py-2 text-xs leading-relaxed whitespace-pre-wrap wrap-anywhere text-muted-foreground">
+              {feedback.evidence}
+            </blockquote>
+          )}
+          <dl className="space-y-1.5 rounded-lg bg-muted/35 p-3 text-xs">
+            {Object.entries(rubricLabels).map(([key, label]) => {
+              const score = feedback.rubric[key as keyof typeof rubricLabels];
+              return (
+                <div key={key} className="grid grid-cols-[1fr_4.5rem_2.25rem] items-center gap-2">
+                  <dt className="text-foreground/90">{label}</dt>
+                  <div className="h-1.5 overflow-hidden rounded-full bg-accent" aria-hidden="true">
+                    <div
+                      className="h-full rounded-full bg-primary transition-[width] duration-300"
+                      style={{ width: `${(score / 3) * 100}%` }}
+                    />
+                  </div>
+                  <dd className="text-right font-medium text-muted-foreground tabular-nums">{score} / 3</dd>
+                </div>
+              );
+            })}
+          </dl>
+          <p className="text-[11px] wrap-anywhere text-muted-foreground">
+            {date} · Answer rev {assessment.answerRevision} · Rubric v{assessment.rubricVersion} · {assessment.model}
+          </p>
+          {!pending && acceptedLevel !== feedback.proposedLevel && (
+            <p className="text-xs text-muted-foreground">
+              Model proposed {masteryLabel(feedback.proposedLevel)}.
+            </p>
+          )}
+          {current && pending && (
+            <div className="space-y-2.5 rounded-lg border border-border/80 bg-muted/25 p-3">
+              <Label className="text-xs font-semibold">Mastery level to record</Label>
+              <div className="flex flex-wrap items-center gap-2">
+                <Select
+                  value={String(selectedLevel)}
+                  onValueChange={(value) => setSelectedLevel(Number(value))}
+                  disabled={!canReview}
+                >
+                  <SelectTrigger className="h-8 min-w-44 flex-1 text-xs">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {masteryLevels.map((_, index) => (
+                      <SelectItem key={index} value={String(index)}>
+                        {masteryLabel(index)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Button
+                  size="compact"
+                  disabled={!canReview}
+                  onClick={() => onReview({ assessmentId: id, acceptedLevel: selectedLevel })}
+                >
+                  Record mastery
+                </Button>
+              </div>
             </div>
-          ))}
-        </dl>
-        <p className="text-xs wrap-anywhere text-muted-foreground">
-          {date} · Answer revision {assessment.answerRevision} · Rubric v{assessment.rubricVersion} · {assessment.model}
-        </p>
-        {!pending && acceptedLevel !== feedback.proposedLevel && (
-          <p className="text-xs">Model proposed {masteryLabel(feedback.proposedLevel)}.</p>
-        )}
-        {current && pending && (
-          <div className="space-y-2 pt-1">
-            <label className="block text-xs font-medium">
-              Mastery level to record
-              <select
-                className="mt-1 w-full rounded-md border border-input bg-background px-2 py-1.5 text-sm"
-                value={selectedLevel}
-                onChange={(event) => setSelectedLevel(Number(event.target.value))}
-                disabled={!canReview}
-              >
-                {masteryLevels.map((_, index) => <option key={index} value={index}>{masteryLabel(index)}</option>)}
-              </select>
-            </label>
-            <Button variant="outline" disabled={!canReview}
-              onClick={() => onReview({ assessmentId: id, acceptedLevel: selectedLevel })}>
-              Record mastery
-            </Button>
-          </div>
-        )}
-      </div>
-    </details>
+          )}
+        </div>
+      </CollapsibleContent>
+    </Collapsible>
   );
 }

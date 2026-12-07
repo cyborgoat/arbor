@@ -74,7 +74,7 @@ impl ProviderGateway {
         validate: impl Fn(T) -> Result<T, ProviderError>,
     ) -> Result<T, ProviderError> {
         let request_bytes = instructions.len() + context.len() + schema.to_string().len() + 256;
-        let output_tokens = config.output_tokens.min(4096);
+        let output_tokens = config.output_tokens.min(16_384);
         if config
             .context_tokens
             .is_some_and(|limit| request_bytes + output_tokens as usize > limit as usize)

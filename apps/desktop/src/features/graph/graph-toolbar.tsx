@@ -1,15 +1,16 @@
-import { CircleDot, Link2, PanelLeft, Plus, Search, Sparkles, Undo2 } from "lucide-react";
+import { CircleDot, Link2, Plus, Search, Sparkles, Undo2 } from "lucide-react";
 import { ActionMenu, ActionMenuItem } from "@/components/ui/action-menu";
 import { Button } from "@/components/ui/button";
+import { Separator } from "@/components/ui/separator";
+import { SidebarTrigger } from "@/components/ui/sidebar";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 interface GraphToolbarProps {
   projectTitle: string;
   centerQuestion: string;
   centeredOnTopic: boolean;
-  projectsOpen: boolean;
   canResetCenter: boolean;
   canLink: boolean;
-  onToggleProjects: () => void;
   onShowNodeList: () => void;
   onResetCenter: () => void;
   onAddNode: () => void;
@@ -18,62 +19,95 @@ interface GraphToolbarProps {
 }
 
 export function GraphToolbar({
-  projectTitle, centerQuestion, centeredOnTopic, projectsOpen, canResetCenter, canLink,
-  onToggleProjects, onShowNodeList, onResetCenter, onAddNode, onAddLink, onGenerateQuestions,
+  projectTitle,
+  centerQuestion,
+  centeredOnTopic,
+  canResetCenter,
+  canLink,
+  onShowNodeList,
+  onResetCenter,
+  onAddNode,
+  onAddLink,
+  onGenerateQuestions,
 }: GraphToolbarProps) {
   return (
-    <header className="z-20 flex shrink-0 items-center gap-1.5 border-b border-border bg-card px-2 py-1.5 sm:gap-3 sm:px-3">
-      <Button
-        id="project-sidebar-toggle"
-        variant="ghost"
-        size="icon"
-        onClick={onToggleProjects}
-        aria-label="Projects sidebar"
-        title="Projects sidebar"
-        aria-expanded={projectsOpen}
-        aria-controls="project-sidebar"
-      >
-        <PanelLeft size={17} aria-hidden="true" />
-      </Button>
+    <header className="z-20 flex h-13 shrink-0 items-center gap-2 border-b border-border/80 bg-card/85 px-3 backdrop-blur-md sm:px-4">
+      <SidebarTrigger />
+      <Separator orientation="vertical" className="h-4" />
       <div className="min-w-0 flex-1">
-        <h1 id="project-title" className="truncate font-display text-xl leading-none text-primary" title={projectTitle}>{projectTitle}</h1>
+        <h1
+          id="project-title"
+          className="truncate font-display text-[1.35rem] leading-none tracking-tight text-primary"
+          title={projectTitle}
+        >
+          {projectTitle}
+        </h1>
         {(!centeredOnTopic || centerQuestion !== projectTitle) && (
-          <p className="mt-0.5 flex items-center gap-1 text-xs leading-tight text-muted-foreground" title={centerQuestion}>
-            <CircleDot size={11} className="shrink-0" aria-hidden="true" />
+          <p
+            className="mt-0.5 flex items-center gap-1 text-[11px] leading-tight text-muted-foreground"
+            title={centerQuestion}
+          >
+            <CircleDot className="size-3 shrink-0 text-primary/70" aria-hidden="true" />
             <span className="truncate">{centerQuestion}</span>
           </p>
         )}
       </div>
-      {!centeredOnTopic && (
-        <Button
-          size="icon"
-          variant="ghost"
-          disabled={!canResetCenter}
-          onClick={onResetCenter}
-          title="Return to project topic"
-          aria-label="Return to project topic"
+
+      <div className="flex items-center gap-1.5">
+        {!centeredOnTopic && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                size="icon"
+                variant="ghost"
+                disabled={!canResetCenter}
+                onClick={onResetCenter}
+                aria-label="Return to project topic"
+              >
+                <Undo2 className="size-4" aria-hidden="true" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom">Return to project topic</TooltipContent>
+          </Tooltip>
+        )}
+
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              size="compact"
+              variant="ghost"
+              aria-label="Find nodes"
+              onClick={onShowNodeList}
+              className="gap-1.5 text-muted-foreground hover:text-foreground"
+            >
+              <Search className="size-4" aria-hidden="true" />
+              <span className="hidden sm:inline">Find</span>
+              <kbd className="hidden rounded border border-border/80 bg-muted/80 px-1.5 py-0.5 font-sans text-[10px] font-medium text-muted-foreground sm:inline-block">
+                ⌘K
+              </kbd>
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="bottom">Find nodes (⌘K)</TooltipContent>
+        </Tooltip>
+
+        <ActionMenu
+          label="Add to graph"
+          title="Add"
+          variant="outline"
+          icon={<Plus className="size-3.5" aria-hidden="true" />}
         >
-          <Undo2 size={17} aria-hidden="true" />
-        </Button>
-      )}
-      <Button
-        size="icon"
-        variant="ghost"
-        title="Find nodes"
-        aria-label="Find nodes"
-        onClick={onShowNodeList}
-      >
-        <Search size={17} aria-hidden="true" />
-      </Button>
-      <ActionMenu label="Add to graph" title="Add" icon={<Plus size={16} aria-hidden="true" />}>
-        <ActionMenuItem onSelect={onAddNode}><Plus size={15} aria-hidden="true" /> Add node</ActionMenuItem>
-        <ActionMenuItem onSelect={onAddLink}>
-          <Link2 size={15} aria-hidden="true" /> {canLink ? "Link nodes" : "Link type"}
-        </ActionMenuItem>
-        <ActionMenuItem onSelect={onGenerateQuestions}>
-          <Sparkles size={15} aria-hidden="true" /> {centeredOnTopic ? "Generate questions" : "Expand question"}
-        </ActionMenuItem>
-      </ActionMenu>
+          <ActionMenuItem onSelect={onAddNode}>
+            <Plus className="size-4 text-muted-foreground" aria-hidden="true" /> Add node
+          </ActionMenuItem>
+          <ActionMenuItem onSelect={onAddLink}>
+            <Link2 className="size-4 text-muted-foreground" aria-hidden="true" /> {canLink ? "Link nodes" : "Link type"}
+          </ActionMenuItem>
+          <ActionMenuItem onSelect={onGenerateQuestions}>
+            <Sparkles className="size-4 text-primary" aria-hidden="true" />{" "}
+            {centeredOnTopic ? "Generate questions" : "Expand question"}
+          </ActionMenuItem>
+        </ActionMenu>
+      </div>
     </header>
   );
 }

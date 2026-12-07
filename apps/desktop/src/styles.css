@@ -1,74 +1,183 @@
 @import "tailwindcss";
+@import "tw-animate-css";
 
 :root {
   color-scheme: light;
+  --radius: 0.75rem;
+
+  /* Core warm botanical surfaces */
   --background: #f7f7f0;
   --foreground: #202b22;
   --card: #fffefb;
+  --card-foreground: #202b22;
+  --popover: #fffefb;
+  --popover-foreground: #202b22;
+
+  /* Brand & interactive accents */
   --primary: #2b4733;
-  --primary-hover: #3a5b44;
+  --primary-hover: #385a42;
   --primary-foreground: #f7faef;
+  --secondary: #ecf0e5;
+  --secondary-foreground: #202b22;
   --muted: #eff1e8;
-  --muted-foreground: #535d51;
+  --muted-foreground: #566154;
   --accent: #e5eddd;
-  --border: #dcdfd3;
-  --input: #aeb7a8;
+  --accent-foreground: #1e3525;
+
+  /* Borders, inputs, focus & status */
+  --border: #dfe2d7;
+  --input: #c3cabd;
+  --ring: #2b4733;
   --destructive: #9a3027;
+  --destructive-foreground: #fff9f8;
+
+  /* Persistent sidebar tokens (shadcn inset layout) */
+  --sidebar: #eff1e8;
+  --sidebar-foreground: #202b22;
+  --sidebar-primary: #2b4733;
+  --sidebar-primary-foreground: #f7faef;
+  --sidebar-accent: #e4ecdb;
+  --sidebar-accent-foreground: #1e3525;
+  --sidebar-border: #dcdfd3;
+  --sidebar-ring: #2b4733;
+
+  /* Mastery palette (shared across canvas, command palette & dialogs) */
+  --mastery-0-tint: #fffefb;
+  --mastery-0-accent: #5d6859;
+  --mastery-1-tint: #fff6e0;
+  --mastery-1-accent: #8a5c18;
+  --mastery-2-tint: #ebf4fe;
+  --mastery-2-accent: #2f5b8c;
+  --mastery-3-tint: #e8f5e7;
+  --mastery-3-accent: #2f6644;
+  --mastery-4-tint: #f5ecfb;
+  --mastery-4-accent: #6e4887;
 }
 
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+
+  --font-sans: "DM Sans Variable", system-ui, sans-serif;
+  --font-display: "Instrument Serif", Georgia, serif;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/40;
+  }
+
+  body {
+    @apply min-h-screen bg-background font-sans text-foreground antialiased selection:bg-accent selection:text-primary;
+  }
+
+  a:focus-visible {
+    @apply outline-2 outline-offset-2 outline-ring/60;
+  }
+}
+
+/* React Flow canvas & node cards */
 .react-flow.arbor-canvas {
   color-scheme: light;
   --xy-background-color: var(--background);
-  --xy-background-pattern-dots-color: #c6cbbf;
-  --xy-edge-stroke: #6b786a;
-  --xy-edge-stroke-width: 1.45;
+  --xy-background-pattern-dots-color: #c7ccc0;
+  --xy-edge-stroke: #728070;
+  --xy-edge-stroke-width: 1.5;
   --xy-edge-stroke-selected: var(--primary);
   --xy-handle-background-color: var(--primary);
   --xy-handle-border-color: var(--card);
 }
 
 .arbor-question-card {
-  --mastery-tint: var(--card);
-  --mastery-accent: #65705f;
+  --mastery-tint: var(--mastery-0-tint);
+  --mastery-accent: var(--mastery-0-accent);
   position: relative;
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 3px;
+  gap: 5px;
   width: 100%;
   height: 100%;
-  padding: 8px 12px;
-  border: 1px solid var(--input);
-  border-radius: 8px;
+  padding: 10px 13px;
+  border: 1px solid color-mix(in srgb, var(--mastery-accent) 26%, var(--border));
+  border-radius: 12px;
   background: var(--mastery-tint);
-  box-shadow: inset 3px 0 var(--mastery-accent);
+  box-shadow:
+    inset 3.5px 0 0 var(--mastery-accent),
+    0 1px 2px rgb(32 43 34 / 0.05),
+    0 2px 6px rgb(32 43 34 / 0.03);
   color: var(--foreground);
-  font: 500 14px/1.35 var(--font-sans);
+  font: 500 13.5px/1.35 var(--font-sans);
   text-align: left;
+  transition:
+    transform 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 160ms ease,
+    background-color 160ms ease;
+}
+
+.react-flow__node:hover .arbor-question-card {
+  border-color: color-mix(in srgb, var(--mastery-accent) 52%, var(--border));
+  box-shadow:
+    inset 3.5px 0 0 var(--mastery-accent),
+    0 4px 12px rgb(32 43 34 / 0.09),
+    0 1px 3px rgb(32 43 34 / 0.05);
 }
 
 .arbor-question-card[data-mastery="1"] {
-  --mastery-tint: #fff5de;
-  --mastery-accent: #865a18;
+  --mastery-tint: var(--mastery-1-tint);
+  --mastery-accent: var(--mastery-1-accent);
 }
 
 .arbor-question-card[data-mastery="2"] {
-  --mastery-tint: #eaf3fe;
-  --mastery-accent: #345d8e;
+  --mastery-tint: var(--mastery-2-tint);
+  --mastery-accent: var(--mastery-2-accent);
 }
 
 .arbor-question-card[data-mastery="3"] {
-  --mastery-tint: #e7f4e6;
-  --mastery-accent: #356747;
+  --mastery-tint: var(--mastery-3-tint);
+  --mastery-accent: var(--mastery-3-accent);
 }
 
 .arbor-question-card[data-mastery="4"] {
-  --mastery-tint: #f4ebfa;
-  --mastery-accent: #704a88;
+  --mastery-tint: var(--mastery-4-tint);
+  --mastery-accent: var(--mastery-4-accent);
 }
 
 .arbor-question-card.arbor-center-node {
-  border-color: var(--mastery-accent);
+  border-color: color-mix(in srgb, var(--mastery-accent) 70%, var(--primary));
   font-weight: 600;
 }
 
@@ -78,19 +187,23 @@
   gap: 5px;
   color: var(--mastery-accent);
   font: 600 11px/1.2 var(--font-sans);
+  letter-spacing: 0.01em;
 }
 
 .arbor-question-card.arbor-selected-node,
 .react-flow__node:focus-visible .arbor-question-card {
   border-color: var(--primary);
-  outline: 2px solid var(--primary);
-  outline-offset: 1px;
+  box-shadow:
+    inset 3.5px 0 0 var(--mastery-accent),
+    0 0 0 2.5px color-mix(in srgb, var(--primary) 28%, transparent),
+    0 6px 16px rgb(32 43 34 / 0.1);
 }
 
 .arbor-question-card .react-flow__handle {
   width: 9px;
   height: 9px;
-  opacity: 0.32;
+  opacity: 0.25;
+  transition: opacity 150ms ease, transform 150ms ease;
 }
 
 .react-flow__node:hover .react-flow__handle,
@@ -99,8 +212,12 @@
   opacity: 1;
 }
 
+.arbor-canvas .react-flow__edge-path {
+  transition: stroke 160ms ease, opacity 160ms ease;
+}
+
 .arbor-muted-edge .react-flow__edge-path {
-  opacity: 0.38;
+  opacity: 0.34;
 }
 
 .arbor-related-edge .react-flow__edge-path {
@@ -119,21 +236,28 @@
 
 .arbor-canvas .react-flow__controls {
   overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--card);
-  box-shadow: 0 1px 4px #202b2212;
+  border: 1px solid color-mix(in srgb, var(--border) 85%, transparent);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--card) 92%, transparent);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 2px 10px rgb(32 43 34 / 0.07);
 }
 
 .arbor-canvas .react-flow__controls-button {
-  width: 30px;
-  height: 30px;
+  width: 32px;
+  height: 32px;
   border-bottom: 0;
-  background: var(--card);
+  background: transparent;
   color: var(--foreground);
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.arbor-canvas .react-flow__controls-button:hover {
+  background: var(--muted);
 }
 
 .arbor-canvas .react-flow__controls-button:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--primary) 50%, transparent);
   outline-offset: -3px;
 }
 
@@ -150,60 +274,109 @@
 
 @container (max-width: 260px) {
   .arbor-canvas .react-flow__controls-button {
-    width: 24px;
+    width: 26px;
     min-width: 0;
     padding-inline: 4px;
   }
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-card: var(--card);
-  --color-primary: var(--primary);
-  --color-primary-hover: var(--primary-hover);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-muted: var(--muted);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-accent: var(--accent);
-  --color-border: var(--border);
-  --color-input: var(--input);
-  --color-destructive: var(--destructive);
-  --font-sans: "DM Sans Variable", system-ui, sans-serif;
-  --font-display: "Instrument Serif", Georgia, serif;
+/* Mastery badge utility classes */
+.mastery-badge-0 {
+  background: var(--mastery-0-tint);
+  color: var(--mastery-0-accent);
+  border-color: color-mix(in srgb, var(--mastery-0-accent) 28%, transparent);
+}
+.mastery-badge-1 {
+  background: var(--mastery-1-tint);
+  color: var(--mastery-1-accent);
+  border-color: color-mix(in srgb, var(--mastery-1-accent) 28%, transparent);
+}
+.mastery-badge-2 {
+  background: var(--mastery-2-tint);
+  color: var(--mastery-2-accent);
+  border-color: color-mix(in srgb, var(--mastery-2-accent) 28%, transparent);
+}
+.mastery-badge-3 {
+  background: var(--mastery-3-tint);
+  color: var(--mastery-3-accent);
+  border-color: color-mix(in srgb, var(--mastery-3-accent) 28%, transparent);
+}
+.mastery-badge-4 {
+  background: var(--mastery-4-tint);
+  color: var(--mastery-4-accent);
+  border-color: color-mix(in srgb, var(--mastery-4-accent) 28%, transparent);
 }
 
-@layer base {
-  body {
-    @apply min-h-screen bg-background font-sans text-foreground antialiased;
-  }
-
-  :is(a, button, input, textarea):focus-visible {
-    outline: 2px solid var(--primary);
-    outline-offset: 3px;
-  }
-}
-
+/* Smooth motion utilities */
 @media (prefers-reduced-motion: no-preference) {
-  .setup-enter {
-    animation: setup-appear 220ms ease-out both;
+  .setup-enter,
+  .page-enter {
+    animation: arbor-appear 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
   }
 
   .setup-question {
-    animation: setup-appear 240ms ease-out both;
+    animation: arbor-appear 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
   }
 
   .setup-progress > div {
     animation: setup-progress 1.45s ease-in-out infinite alternate;
   }
 
-  @keyframes setup-appear {
-    from { opacity: 0.55; transform: translateY(6px); }
-    to { opacity: 1; transform: translateY(0); }
+  .arbor-collapsible[data-state="open"] {
+    animation: collapsible-down 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .arbor-collapsible[data-state="closed"] {
+    animation: collapsible-up 170ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  @keyframes arbor-appear {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
   }
 
   @keyframes setup-progress {
-    from { transform: translateX(-70%); }
-    to { transform: translateX(180%); }
+    from {
+      transform: translateX(-70%);
+    }
+    to {
+      transform: translateX(180%);
+    }
   }
+
+  @keyframes collapsible-down {
+    from {
+      height: 0;
+      opacity: 0;
+    }
+    to {
+      height: var(--radix-collapsible-content-height);
+      opacity: 1;
+    }
+  }
+
+  @keyframes collapsible-up {
+    from {
+      height: var(--radix-collapsible-content-height);
+      opacity: 1;
+    }
+    to {
+      height: 0;
+      opacity: 0;
+    }
+  }
+}
+
+html[data-reduced-motion="true"] *,
+html[data-reduced-motion="true"] *::before,
+html[data-reduced-motion="true"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
 }

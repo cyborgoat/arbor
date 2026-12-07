@@ -1,8 +1,21 @@
 import { useEffect, useRef, useState, type Ref } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download, FileText, Image, MoreHorizontal, Paperclip, Trash2, X } from "lucide-react";
-import { ActionMenu, ActionMenuItem } from "@/components/ui/action-menu";
-import { Button } from "@/components/ui/button";
+import { toast } from "sonner";
+import { ActionMenu, ActionMenuItem, ActionMenuSeparator } from "@/components/ui/action-menu";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Badge } from "@/components/ui/badge";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { attachments } from "@/lib/attachments-ipc";
 import type { Attachment, AttachmentNode } from "@/lib/attachments.gen";
 
@@ -12,6 +25,7 @@ export function NodeAttachments({ projectId, nodeId, headingRef }: AttachmentNod
   const queryKey = ["node-attachments", nodeId, projectId];
   const list = useQuery({ queryKey, queryFn: () => attachments.list(node) });
   const [previewId, setPreviewId] = useState<string>();
+  const [pendingRemove, setPendingRemove] = useState<Attachment | null>(null);
   const invalidate = () => client.invalidateQueries({ queryKey: ["node-attachments", nodeId] });
   const add = useMutation({
     mutationFn: () => attachments.add(node),
@@ -24,9 +38,13 @@ export function NodeAttachments({ projectId, nodeId, headingRef }: AttachmentNod
       await attachments.remove(item);
       return "";
     },
-    onSuccess: async (_, { file, type }) => {
+    onSuccess: async (message, { file, type }) => {
+      if (type === "save" && message) {
+        toast.success(message);
+      }
       if (type === "remove") {
         setPreviewId((current) => current === file.id ? undefined : current);
+        toast.success(`Removed “${file.filename}”.`);
         await invalidate();
       }
     },
@@ -34,80 +52,140 @@ export function NodeAttachments({ projectId, nodeId, headingRef }: AttachmentNod
   const preview = list.data?.find((file) => file.id === previewId);
 
   return (
-    <section aria-labelledby="node-attachments-title" className="space-y-2">
+    <section aria-labelledby="node-attachments-title" className="space-y-3">
       <div className="flex items-center justify-between gap-2">
-        <h3 ref={headingRef} tabIndex={-1} id="node-attachments-title" className="text-sm font-semibold text-muted-foreground">
+        <h3 ref={headingRef} tabIndex={-1} id="node-attachments-title" className="text-sm font-semibold text-foreground outline-none">
           Attachments
         </h3>
         <Button
           size="compact"
-          variant="ghost"
+          variant="outline"
           disabled={add.isPending || action.isPending}
           onClick={() => {
             action.reset();
             add.mutate();
           }}
         >
-          <Paperclip size={14} aria-hidden="true" /> {add.isPending ? "Attaching…" : "Attach file"}
+          <Paperclip className="size-3.5" aria-hidden="true" /> {add.isPending ? "Attaching…" : "Attach file"}
         </Button>
       </div>
-      {list.isPending && <p role="status" className="text-xs text-muted-foreground">Loading attachments…</p>}
-      {list.isError && (
-        <div className="flex flex-wrap items-center gap-2">
-          <p role="alert" className="text-sm text-destructive">{list.error.message}</p>
-          <Button size="compact" variant="ghost" onClick={() => void list.refetch()}>Try again</Button>
+
+      {list.isPending && (
+        <div role="status" aria-label="Loading attachments" className="space-y-2">
+          <Skeleton className="h-10 w-full rounded-xl" />
+          <Skeleton className="h-10 w-full rounded-xl" />
         </div>
       )}
-      {list.data?.length === 0 && <p className="text-xs text-muted-foreground">Text, images, and PDFs up to 10 MiB.</p>}
-      <ul className="divide-y divide-border">
-        {list.data?.map((file) => {
-          const isImage = file.mime.startsWith("image/");
-          return (
-            <li key={file.id} className="flex min-w-0 items-center gap-2 py-1.5">
-              {isImage ? <Image size={15} aria-hidden="true" /> : <FileText size={15} aria-hidden="true" />}
-              {file.mime === "application/pdf" ? (
-                <span className="min-w-0 flex-1 truncate text-sm" title={file.filename}>{file.filename}</span>
-              ) : (
-                <button
-                  type="button"
-                  className="min-w-0 flex-1 truncate rounded text-left text-sm hover:underline"
-                  aria-expanded={file.id === previewId}
-                  aria-label={`Preview ${file.filename}`}
-                  title={file.filename}
-                  onClick={() => setPreviewId((current) => current === file.id ? undefined : file.id)}
-                >
-                  {file.filename}
-                </button>
-              )}
-              {file.mime === "application/pdf" && <span className="text-xs text-muted-foreground">PDF</span>}
-              <ActionMenu
-                label={`Actions for ${file.filename}`}
-                icon={<MoreHorizontal size={16} aria-hidden="true" />}
-                iconOnly
-                disabled={action.isPending || add.isPending}
+
+      {list.isError && (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-destructive/20 bg-destructive/5 p-3">
+          <p role="alert" className="text-xs font-medium text-destructive">{list.error.message}</p>
+          <Button size="compact" variant="outline" onClick={() => void list.refetch()}>Try again</Button>
+        </div>
+      )}
+
+      {list.data?.length === 0 && (
+        <div className="rounded-xl border border-dashed border-input/90 bg-muted/25 px-4 py-6 text-center text-xs text-muted-foreground">
+          Attach local text, Markdown, images, or PDFs up to 10 MiB. Files stay on this device.
+        </div>
+      )}
+
+      {list.data && list.data.length > 0 && (
+        <ul className="divide-y divide-border/75 overflow-hidden rounded-xl border border-border/85 bg-card">
+          {list.data.map((file) => {
+            const isImage = file.mime.startsWith("image/");
+            const isPdf = file.mime === "application/pdf";
+            const isPreviewing = file.id === previewId;
+            return (
+              <li
+                key={file.id}
+                className={`flex min-w-0 items-center gap-2.5 px-3 py-2 transition-colors ${isPreviewing ? "bg-accent/55" : "hover:bg-muted/45"}`}
               >
-                <ActionMenuItem onSelect={() => {
-                  add.reset();
-                  action.mutate({ file, type: "save" });
-                }}>
-                  <Download size={15} aria-hidden="true" /> Save a copy
-                </ActionMenuItem>
-                <ActionMenuItem className="text-destructive" onSelect={() => {
-                  if (window.confirm(`Remove “${file.filename}” from this node?`)) {
-                    add.reset();
-                    action.mutate({ file, type: "remove" });
-                  }
-                }}>
-                  <Trash2 size={15} aria-hidden="true" /> Remove attachment
-                </ActionMenuItem>
-              </ActionMenu>
-            </li>
-          );
-        })}
-      </ul>
-      {(add.error ?? action.error) && <p role="alert" className="text-sm text-destructive">{(add.error ?? action.error)?.message}</p>}
-      {action.data && <p role="status" className="text-xs text-muted-foreground">{action.data}</p>}
-      {preview && <AttachmentPreview key={preview.id} file={preview} node={node} onClose={() => setPreviewId(undefined)} />}
+                <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground">
+                  {isImage ? <Image className="size-3.5" aria-hidden="true" /> : <FileText className="size-3.5" aria-hidden="true" />}
+                </span>
+                {isPdf ? (
+                  <span className="min-w-0 flex-1 truncate text-sm font-medium" title={file.filename}>
+                    {file.filename}
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    className="min-w-0 flex-1 truncate rounded text-left text-sm font-medium hover:text-primary hover:underline"
+                    aria-expanded={isPreviewing}
+                    aria-label={`Preview ${file.filename}`}
+                    title={file.filename}
+                    onClick={() => setPreviewId((current) => current === file.id ? undefined : file.id)}
+                  >
+                    {file.filename}
+                  </button>
+                )}
+                <Badge variant="muted" className="px-2 py-0 text-[10px]">
+                  {isPdf ? "PDF" : isImage ? "Image" : "Text"}
+                </Badge>
+                <ActionMenu
+                  label={`Actions for ${file.filename}`}
+                  icon={<MoreHorizontal className="size-4" aria-hidden="true" />}
+                  iconOnly
+                  disabled={action.isPending || add.isPending}
+                >
+                  <ActionMenuItem
+                    onSelect={() => {
+                      add.reset();
+                      action.mutate({ file, type: "save" });
+                    }}
+                  >
+                    <Download className="size-4 text-muted-foreground" aria-hidden="true" /> Save a copy
+                  </ActionMenuItem>
+                  <ActionMenuSeparator />
+                  <ActionMenuItem
+                    className="text-destructive data-highlighted:bg-destructive/10 data-highlighted:text-destructive"
+                    onSelect={() => setPendingRemove(file)}
+                  >
+                    <Trash2 className="size-4" aria-hidden="true" /> Remove attachment
+                  </ActionMenuItem>
+                </ActionMenu>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
+      {(add.error ?? action.error) && (
+        <p role="alert" className="text-xs font-medium text-destructive">{(add.error ?? action.error)?.message}</p>
+      )}
+
+      {preview && (
+        <AttachmentPreview key={preview.id} file={preview} node={node} onClose={() => setPreviewId(undefined)} />
+      )}
+
+      <AlertDialog open={Boolean(pendingRemove)} onOpenChange={(open) => { if (!open) setPendingRemove(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Remove attachment?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {pendingRemove
+                ? `Remove “${pendingRemove.filename}” from this node?`
+                : "Remove this attachment from this node?"}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              className={buttonVariants({ variant: "destructive" })}
+              onClick={() => {
+                if (!pendingRemove) return;
+                const file = pendingRemove;
+                setPendingRemove(null);
+                add.reset();
+                action.mutate({ file, type: "remove" });
+              }}
+            >
+              Remove
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </section>
   );
 }
@@ -139,22 +217,31 @@ function AttachmentPreview({ file, node, onClose }: { file: Attachment; node: At
   }, [image]);
 
   return (
-    <div className="overflow-hidden rounded-lg border border-border bg-background">
-      <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-1">
+    <div className="animate-in fade-in-0 slide-in-from-top-1 overflow-hidden rounded-xl border border-border/85 bg-background duration-150">
+      <div className="flex items-center justify-between gap-2 border-b border-border/75 bg-muted/40 px-3 py-1.5">
         <span className="truncate text-xs font-semibold">{file.filename}</span>
-        <Button size="icon" variant="ghost" title="Close preview" aria-label="Close attachment preview" onClick={onClose}>
-          <X size={15} aria-hidden="true" />
+        <Button size="icon-sm" variant="ghost" title="Close preview" aria-label="Close attachment preview" onClick={onClose}>
+          <X className="size-3.5" aria-hidden="true" />
         </Button>
       </div>
-      <div className="max-h-72 overflow-auto p-3">
-        {query.isPending && <p role="status" className="text-sm text-muted-foreground">Loading preview…</p>}
+      <div className="max-h-72 overflow-auto p-3.5">
+        {query.isPending && <Skeleton className="h-24 w-full rounded-lg" />}
         {query.error && <p role="alert" className="text-sm text-destructive">{query.error.message}</p>}
         {brokenImage && <p role="alert" className="text-sm text-destructive">This image couldn’t be displayed.</p>}
-        {image && !brokenImage && <img ref={imageElement} alt={file.filename} onError={() => setBrokenImage(true)} className="mx-auto max-h-64 max-w-full object-contain" />}
+        {image && !brokenImage && (
+          <img
+            ref={imageElement}
+            alt={file.filename}
+            onError={() => setBrokenImage(true)}
+            className="mx-auto max-h-64 max-w-full rounded-lg object-contain"
+          />
+        )}
         {text !== undefined && (
           <>
-            <pre className="text-xs whitespace-pre-wrap wrap-anywhere">{text.slice(0, textPreviewLength)}</pre>
-            {text.length > textPreviewLength && <p className="mt-2 text-xs text-muted-foreground">Save a copy to read the full file.</p>}
+            <pre className="font-mono text-xs leading-relaxed whitespace-pre-wrap wrap-anywhere">{text.slice(0, textPreviewLength)}</pre>
+            {text.length > textPreviewLength && (
+              <p className="mt-2 text-xs text-muted-foreground">Save a copy to read the full file.</p>
+            )}
           </>
         )}
       </div>

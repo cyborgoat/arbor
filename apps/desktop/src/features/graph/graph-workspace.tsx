@@ -1,8 +1,20 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useIsMutating, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Button } from "@/components/ui/button";
+import { toast } from "sonner";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { nodeAnswerKey } from "@/features/learning/queries";
-import { ProjectNavigation, ProjectSidebar } from "@/features/projects/project-sidebar";
+import { ProjectNavigation } from "@/features/projects/project-sidebar";
 import { projectDetails } from "@/features/projects/queries";
 import type { EdgeType, Node as ProjectNode, ProjectGraph } from "@/lib/graph.gen";
 import { graphPositionKey, graphQuery, nodeNoteKey, useCreateEdge, useDeleteNode, useSaveGraphLayout } from "./queries";
@@ -20,37 +32,55 @@ export function GraphWorkspace({ projectId }: { projectId: string }) {
   const client = useQueryClient();
   const [selection, setSelection] = useState<{ nodeId: string; section?: "attachments" } | null>(null);
   const [showNodeList, setShowNodeList] = useState(false);
-  const [projectsOpen, setProjectsOpen] = useState(false);
   const [editor, setEditor] = useState<"add" | "link" | null>(null);
   const [edgeType, setEdgeType] = useState<EdgeType>("prerequisite");
   const [proposalTarget, setProposalTarget] = useState<ProjectNode | null>(null);
-  const [addedPrerequisites, setAddedPrerequisites] = useState<number | null>(null);
+  const [pendingDeleteNodeId, setPendingDeleteNodeId] = useState<string | null>(null);
   const createEdge = useCreateEdge(projectId);
   const deleteNode = useDeleteNode(projectId, nodeDeleted);
   const arrangement = useSaveGraphLayout(projectId);
   const [fitRequest, setFitRequest] = useState<{ centerNodeId: string; positions: ProjectGraph["positions"] } | null>(null);
   const savingPosition = useIsMutating({ mutationKey: graphPositionKey(projectId) }) > 0;
 
+  useEffect(() => {
+    function handleKeyDown(event: KeyboardEvent) {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setShowNodeList((open) => !open);
+      }
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, []);
+
   if (!graph.data || !project.data) {
     const error = graph.error ?? project.error;
     return (
-      <main className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-4">
-        <ProjectNavigation />
+      <main className="flex min-h-0 flex-1 flex-col items-center justify-center gap-4 p-6">
         {error ? (
           <>
-            <p role="alert" className="text-destructive">{error.message}</p>
-            <Button
-              variant="outline"
-              disabled={graph.isFetching || project.isFetching}
-              onClick={() => {
-                void graph.refetch();
-                void project.refetch();
-              }}
-            >
-              Try again
-            </Button>
+            <p role="alert" className="text-sm text-destructive">{error.message}</p>
+            <div className="flex items-center gap-2">
+              <Button
+                variant="outline"
+                size="compact"
+                disabled={graph.isFetching || project.isFetching}
+                onClick={() => {
+                  void graph.refetch();
+                  void project.refetch();
+                }}
+              >
+                Try again
+              </Button>
+              <ProjectNavigation />
+            </div>
           </>
-        ) : <p role="status" className="text-muted-foreground">Opening project…</p>}
+        ) : (
+          <div role="status" className="flex flex-col items-center gap-3">
+            <Skeleton className="h-5 w-44" />
+            <p className="text-sm text-muted-foreground">Opening project…</p>
+          </div>
+        )}
       </main>
     );
   }
@@ -58,6 +88,7 @@ export function GraphWorkspace({ projectId }: { projectId: string }) {
   const currentGraph = graph.data;
   const selectedNodeId = selection?.nodeId ?? null;
   const selectedNode = currentGraph.nodes.find((node) => node.id === selectedNodeId);
+  const pendingDeleteNode = currentGraph.nodes.find((node) => node.id === pendingDeleteNodeId) ?? null;
   const rootId = project.data.root.id;
   const centerId = currentGraph.centerNodeId;
   const center = currentGraph.nodes.find((node) => node.id === centerId);
@@ -68,13 +99,7 @@ export function GraphWorkspace({ projectId }: { projectId: string }) {
     ?? (!selectedNode ? arrangement.error : null)
     ?? (deleteNode.variables?.nodeId !== selectedNodeId ? deleteNode.error : null);
 
-  function closeProjects() {
-    setProjectsOpen(false);
-    document.getElementById("project-sidebar-toggle")?.focus();
-  }
-
   function openProposal(node: ProjectNode) {
-    setAddedPrerequisites(null);
     setProposalTarget(node);
   }
 
@@ -103,37 +128,37 @@ export function GraphWorkspace({ projectId }: { projectId: string }) {
       && client.isMutating({ mutationKey: nodeAnswerKey(nodeId) }) === 0;
   }
 
-  function deleteQuestion(nodeId: string) {
-    if (canDeleteQuestion(nodeId) && window.confirm("Delete this node and its edges?")) {
+  function requestDeleteQuestion(nodeId: string) {
+    if (canDeleteQuestion(nodeId)) {
+      setPendingDeleteNodeId(nodeId);
+    }
+  }
+
+  function confirmDeleteQuestion() {
+    if (!pendingDeleteNodeId) return;
+    const nodeId = pendingDeleteNodeId;
+    setPendingDeleteNodeId(null);
+    if (canDeleteQuestion(nodeId)) {
       deleteNode.mutate({ nodeId });
     }
   }
 
   function nodeDeleted(nodeId: string) {
     setSelection((current) => current?.nodeId === nodeId ? null : current);
+    toast.success("Node deleted.");
     if (nodeId !== centerId) return;
     const updatedGraph = client.getQueryData(graphQuery(projectId).queryKey);
     if (updatedGraph?.centerNodeId === rootId) arrange(rootId, updatedGraph);
   }
 
   return (
-    <main
-      className="flex min-h-0 flex-1 flex-col"
-      aria-labelledby="project-title"
-      onKeyDown={(event) => {
-        if (event.key === "Escape" && !event.defaultPrevented && projectsOpen && !selectedNode && !showNodeList && !proposalTarget && !editor) {
-          closeProjects();
-        }
-      }}
-    >
+    <main className="flex min-h-0 flex-1 flex-col" aria-labelledby="project-title">
       <GraphToolbar
         projectTitle={project.data.title}
         centerQuestion={center?.question ?? project.data.root.question}
         centeredOnTopic={centerId === rootId}
-        projectsOpen={projectsOpen}
         canResetCenter={canArrange}
         canLink={currentGraph.nodes.length > 1}
-        onToggleProjects={() => setProjectsOpen((open) => !open)}
         onShowNodeList={() => setShowNodeList(true)}
         onResetCenter={() => arrange(rootId)}
         onAddNode={() => setEditor("add")}
@@ -144,17 +169,11 @@ export function GraphWorkspace({ projectId }: { projectId: string }) {
         onGenerateQuestions={() => { if (center) openProposal(center); }}
       />
       {error && (
-        <p role="alert" className="border-b border-border bg-card px-4 py-2 text-sm text-destructive">
+        <p role="alert" className="border-b border-destructive/20 bg-destructive/5 px-4 py-2 text-xs font-medium text-destructive">
           {error.message}
         </p>
       )}
-      {addedPrerequisites !== null && (
-        <p role="status" className="border-b border-border bg-card px-4 py-2 text-sm text-muted-foreground">
-          Added {addedPrerequisites} {addedPrerequisites === 1 ? "prerequisite" : "prerequisites"}.
-        </p>
-      )}
       <div className="relative flex min-h-0 flex-1 overflow-hidden">
-        <ProjectSidebar goal={project.data.goal} open={projectsOpen} onClose={closeProjects} showNavigation />
         <div className="min-w-0 flex-1">
           <nodeContextActions.Provider value={{
             openDetails,
@@ -165,14 +184,14 @@ export function GraphWorkspace({ projectId }: { projectId: string }) {
               if (node) openProposal(node);
             },
             canDelete: canDeleteQuestion,
-            delete: deleteQuestion,
+            delete: requestDeleteQuestion,
           }}>
             <GraphCanvas
               projectId={projectId}
               rootId={rootId}
               graph={currentGraph}
               selectedNodeId={selectedNodeId}
-              dialogOpen={Boolean(selectedNode || showNodeList || proposalTarget || editor)}
+              dialogOpen={Boolean(selectedNode || showNodeList || proposalTarget || editor || pendingDeleteNodeId)}
               canArrange={canArrange}
               arranging={arrangement.isPending}
               fitRequest={fitRequest}
@@ -183,6 +202,7 @@ export function GraphWorkspace({ projectId }: { projectId: string }) {
           </nodeContextActions.Provider>
         </div>
       </div>
+
       {selectedNode && (
         <NodeDetailsDialog
           key={selectedNode.id}
@@ -197,7 +217,7 @@ export function GraphWorkspace({ projectId }: { projectId: string }) {
           deleting={deleteNode.isPending && deleteNode.variables?.nodeId === selectedNode.id}
           deleteError={deleteNode.variables?.nodeId === selectedNode.id ? deleteNode.error : null}
           onSetCenter={() => arrange(selectedNode.id)}
-          onDelete={() => deleteQuestion(selectedNode.id)}
+          onDelete={() => requestDeleteQuestion(selectedNode.id)}
           onClose={() => setSelection(null)}
           onExpand={() => openProposal(selectedNode)}
         />
@@ -239,11 +259,32 @@ export function GraphWorkspace({ projectId }: { projectId: string }) {
           nodes={currentGraph.nodes}
           onClose={() => setProposalTarget(null)}
           onAccepted={(count) => {
-            setAddedPrerequisites(count);
+            toast.success(`Added ${count} ${count === 1 ? "prerequisite" : "prerequisites"}.`);
             setProposalTarget(null);
           }}
         />
       )}
+      <AlertDialog open={Boolean(pendingDeleteNode)} onOpenChange={(open) => { if (!open) setPendingDeleteNodeId(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete this node?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {pendingDeleteNode
+                ? `“${pendingDeleteNode.question}” and its edges in this project will be removed. Shared knowledge in other projects is preserved.`
+                : "This node and its edges in this project will be removed."}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              className={buttonVariants({ variant: "destructive" })}
+              onClick={confirmDeleteQuestion}
+            >
+              Delete node
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </main>
   );
 }

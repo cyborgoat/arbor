@@ -9,17 +9,22 @@ import type {
 
 interface ProviderCommands {
   get_provider_settings: { args: undefined; result: ProviderSettings | null };
+  list_provider_profiles: { args: undefined; result: ProviderSettings[] };
   save_provider_settings: { args: { input: SaveProviderInput }; result: ProviderSettings };
-  start_provider_test: { args: { onEvent: Channel<ConnectionEvent> }; result: string };
+  activate_provider_profile: { args: { profileId: string }; result: ProviderSettings };
+  delete_provider_profile: { args: { profileId: string }; result: void };
+  start_provider_test: { args: { profileId: string | null; onEvent: Channel<ConnectionEvent> }; result: string };
   cancel_provider_test: { args: { runId: string }; result: void };
 }
 
 export const providerErrorMessages: Record<ProviderError, string> = {
+  invalidName: "Enter a profile name with up to 80 characters.",
   invalidUrl: "Enter an HTTP or HTTPS API base URL without credentials, query parameters, or a fragment.",
   invalidModel: "Enter a model ID with up to 256 characters.",
   invalidLimits: "Check the token limits, timeout, and temperature.",
   invalidKey: "Enter a valid API key without spaces.",
   keyEndpointChanged: "Enter a key for the new endpoint or remove the saved API key.",
+  notFound: "That provider profile no longer exists.",
   credentialStore: "Arbor couldn’t access the system credential store.",
   credentialMissing: "The saved API key is unavailable. Re-enter it or remove it in settings.",
   storage: "Arbor couldn’t access your provider settings.",
@@ -57,8 +62,11 @@ async function call<Command extends keyof ProviderCommands>(
 
 export const providers = {
   get: () => call("get_provider_settings", undefined),
+  list: () => call("list_provider_profiles", undefined),
   save: (input: SaveProviderInput) => call("save_provider_settings", { input }),
-  startTest: (onEvent: (event: ConnectionEvent) => void) =>
-    call("start_provider_test", { onEvent: new Channel(onEvent) }),
+  activate: (profileId: string) => call("activate_provider_profile", { profileId }),
+  remove: (profileId: string) => call("delete_provider_profile", { profileId }),
+  startTest: (onEvent: (event: ConnectionEvent) => void, profileId: string | null = null) =>
+    call("start_provider_test", { profileId, onEvent: new Channel(onEvent) }),
   cancelTest: (runId: string) => call("cancel_provider_test", { runId }),
 };

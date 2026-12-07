@@ -1,0 +1,20 @@
+import { Toaster as Sonner, type ToasterProps } from "sonner";
+
+export function Toaster(props: ToasterProps) {
+  return (
+    <Sonner
+      theme="light"
+      className="toaster group"
+      toastOptions={{
+        classNames: {
+          toast:
+            "group toast rounded-xl border border-border/90 bg-card/95 text-card-foreground shadow-lg backdrop-blur-md font-sans text-sm",
+          description: "text-muted-foreground text-xs",
+          actionButton: "bg-primary text-primary-foreground rounded-lg text-xs font-medium",
+          cancelButton: "bg-muted text-muted-foreground rounded-lg text-xs font-medium",
+        },
+      }}
+      {...props}
+    />
+  );
+}

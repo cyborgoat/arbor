@@ -12,9 +12,10 @@ import {
   type ReactFlowInstance,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import { Orbit } from "lucide-react";
+import { Orbit, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { useAppPreferences } from "@/features/settings/preferences";
 import type { NodePosition, ProjectGraph } from "@/lib/graph.gen";
 import { graphEdgeTypes, graphNodeTypes, toFlowEdges, toFlowNodes, type GraphEdge, type QuestionNode } from "./graph-elements";
 import { GraphExpansionControls } from "./graph-expansion-controls";
@@ -51,6 +52,7 @@ export function GraphCanvas({
   onArrange, onNodeSelect, onCreateEdge,
 }: GraphCanvasProps) {
   const depths = useMemo(() => getGraphDepths(graph), [graph]);
+  const { showCanvasGrid } = useAppPreferences();
   const [savedView, setView] = useState(() => ({ ...fullGraphView, centerNodeId: graph.centerNodeId }));
   const depth = clampGraphDepth(savedView.depth, depths);
   let view = savedView;
@@ -199,7 +201,7 @@ export function GraphCanvas({
         minZoom={0.15}
         className="arbor-canvas"
       >
-        <Background gap={24} size={1} />
+        {showCanvasGrid && <Background gap={24} size={1} />}
         <Controls orientation="horizontal" aria-label="Graph view controls" fitViewOptions={{ includeHiddenNodes: false, padding: 32 }}>
           <ControlButton
             type="button"
@@ -221,13 +223,26 @@ export function GraphCanvas({
         />
       </ReactFlow>
       {(selectedEdgeIds.length > 0 || error) && (
-        <div className="absolute top-3 right-3 z-10 max-w-[calc(100%-1.5rem)] space-y-2">
+        <div className="animate-in fade-in-0 slide-in-from-top-1 absolute top-3 right-3 z-10 flex max-w-[calc(100%-1.5rem)] flex-col items-end gap-2 duration-150">
           {selectedEdgeIds.length > 0 && (
-            <Button size="compact" variant="outline" disabled={deleteEdges.isPending} onClick={() => removeEdges(selectedEdgeIds)}>
-              {selectedEdgeIds.length === 1 ? "Remove link" : "Remove links"}
-            </Button>
+            <div className="rounded-xl border border-border/85 bg-card/92 p-1 shadow-md backdrop-blur-md">
+              <Button
+                size="compact"
+                variant="ghost"
+                className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                disabled={deleteEdges.isPending}
+                onClick={() => removeEdges(selectedEdgeIds)}
+              >
+                <Trash2 className="size-3.5" aria-hidden="true" />
+                {selectedEdgeIds.length === 1 ? "Remove link" : `Remove ${selectedEdgeIds.length} links`}
+              </Button>
+            </div>
           )}
-          {error && <p role="alert" className="rounded-md border border-border bg-card p-2 text-sm text-destructive">{error.message}</p>}
+          {error && (
+            <p role="alert" className="rounded-xl border border-destructive/25 bg-card/95 px-3 py-2 text-xs font-medium text-destructive shadow-md backdrop-blur-md">
+              {error.message}
+            </p>
+          )}
         </div>
       )}
     </div>

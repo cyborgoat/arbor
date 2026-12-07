@@ -1,13 +1,37 @@
-import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
+import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Check, ChevronDown, KeyRound, Plus, Trash2 } from "lucide-react";
 import { type FormEvent, useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
 
-import { Button } from "@/components/ui/button";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Badge } from "@/components/ui/badge";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Switch } from "@/components/ui/switch";
 import type { ConnectionEvent, ConnectionMode, ProviderSettings } from "@/lib/provider.gen";
 import { providerErrorMessages, providers } from "@/lib/provider-ipc";
 
 const providerQueryKey = ["provider-settings"] as const;
+const providerProfilesKey = ["provider-profiles"] as const;
 export const providerSettingsQuery = queryOptions({ queryKey: providerQueryKey, queryFn: providers.get });
+export const providerProfilesQuery = queryOptions({ queryKey: providerProfilesKey, queryFn: providers.list });
+
+const CUSTOM_PRESET = "__custom__";
 const presets = [
   { name: "OpenAI", url: "https://api.openai.com/v1" },
   { name: "OpenRouter", url: "https://openrouter.ai/api/v1" },
@@ -16,12 +40,14 @@ const presets = [
   { name: "vLLM", url: "http://localhost:8000/v1" },
 ];
 
-function initialDraft(config?: ProviderSettings["config"]) {
+function initialDraft(profile?: ProviderSettings | null) {
+  const config = profile?.config;
   return {
+    name: profile?.name ?? "",
     baseUrl: config?.baseUrl ?? "",
     model: config?.model ?? "",
     contextTokens: String(config?.contextTokens ?? ""),
-    outputTokens: String(config?.outputTokens ?? 1024),
+    outputTokens: String(config?.outputTokens ?? 8192),
     timeoutSeconds: String(config?.timeoutSeconds ?? 30),
     temperature: String(config?.temperature ?? ""),
     streaming: config?.streaming ?? true,
@@ -41,6 +67,14 @@ function isRemoteHttp(value: string) {
   }
 }
 
+function endpointHost(baseUrl: string) {
+  try {
+    return new URL(baseUrl).host;
+  } catch {
+    return baseUrl;
+  }
+}
+
 type Feedback = { text: string; error?: boolean };
 type ActiveTest = { id?: string; abandoned?: boolean };
 
@@ -51,22 +85,208 @@ const connected: Record<ConnectionMode, string> = {
 };
 
 export function ProviderSettingsPanel({ onSaved }: { onSaved?: () => void }) {
-  const query = useQuery(providerSettingsQuery);
-  if (query.isPending) return <p role="status">Loading provider settings…</p>;
-  if (query.isError) {
+  const queryClient = useQueryClient();
+  const query = useQuery(providerProfilesQuery);
+  const [selectedId, setSelectedId] = useState<string | "new" | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<ProviderSettings | null>(null);
+
+  const activate = useMutation({
+    mutationFn: (profileId: string) => providers.activate(profileId),
+    onSuccess: async (activated) => {
+      queryClient.setQueryData(providerQueryKey, activated);
+      await queryClient.invalidateQueries({ queryKey: providerProfilesKey });
+      toast.success(`Switched active provider to “${activated.name}”.`);
+    },
+    onError: (error) => {
+      toast.error(error.message);
+    },
+  });
+
+  const remove = useMutation({
+    mutationFn: (profileId: string) => providers.remove(profileId),
+    onSuccess: async (_, deletedId) => {
+      if (selectedId === deletedId) setSelectedId(null);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: providerProfilesKey }),
+        queryClient.invalidateQueries({ queryKey: providerQueryKey }),
+      ]);
+      toast.success("Provider profile deleted.");
+    },
+    onError: (error) => {
+      toast.error(error.message);
+    },
+  });
+
+  if (query.isPending) {
     return (
-      <div className="grid justify-items-start gap-3">
-        <p role="alert" className="text-destructive">{query.error.message}</p>
-        <Button variant="outline" onClick={() => void query.refetch()}>Retry</Button>
+      <div role="status" aria-label="Loading provider settings" className="space-y-4">
+        <Card>
+          <CardContent className="space-y-3 pt-6">
+            <Skeleton className="h-14 w-full rounded-xl" />
+            <Skeleton className="h-14 w-full rounded-xl" />
+          </CardContent>
+        </Card>
       </div>
     );
   }
-  return <ProviderForm settings={query.data} onSaved={onSaved} />;
+  if (query.isError) {
+    return (
+      <Card>
+        <CardContent className="grid justify-items-start gap-3 pt-6">
+          <p role="alert" className="text-sm text-destructive">{query.error.message}</p>
+          <Button variant="outline" size="compact" onClick={() => void query.refetch()}>Retry</Button>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  const profiles = query.data;
+  const activeProfile = profiles.find((p) => p.isActive) ?? profiles[0] ?? null;
+  const effectiveSelection = selectedId === "new"
+    ? null
+    : profiles.find((p) => p.id === selectedId) ?? activeProfile;
+  const isCreating = selectedId === "new" || profiles.length === 0;
+
+  return (
+    <div className="space-y-5">
+      {profiles.length > 0 && (
+        <Card>
+          <CardHeader className="flex-row flex-wrap items-center justify-between gap-2 pb-3">
+            <div>
+              <CardTitle>Saved profiles</CardTitle>
+              <CardDescription>Switch between saved models and providers at any time.</CardDescription>
+            </div>
+            <Button
+              size="compact"
+              variant={isCreating ? "secondary" : "outline"}
+              onClick={() => setSelectedId("new")}
+            >
+              <Plus className="size-3.5" aria-hidden="true" /> Add profile
+            </Button>
+          </CardHeader>
+          <CardContent>
+            <ul className="divide-y divide-border/75 overflow-hidden rounded-xl border border-border/85">
+              {profiles.map((profile) => {
+                const isSelected = !isCreating && effectiveSelection?.id === profile.id;
+                return (
+                  <li
+                    key={profile.id}
+                    className={`flex flex-wrap items-center justify-between gap-3 px-3.5 py-3 transition-colors ${
+                      isSelected ? "bg-accent/45" : "bg-card hover:bg-muted/45"
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setSelectedId(profile.id)}
+                      className="min-w-0 flex-1 text-left outline-none"
+                    >
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="truncate text-sm font-semibold text-foreground">{profile.name}</span>
+                        {profile.isActive && (
+                          <Badge variant="default" className="gap-1 px-2 py-0 text-[10px]">
+                            <Check className="size-2.5" aria-hidden="true" /> Active
+                          </Badge>
+                        )}
+                        {profile.hasApiKey && (
+                          <Badge variant="muted" className="gap-1 px-2 py-0 text-[10px]">
+                            <KeyRound className="size-2.5" aria-hidden="true" /> Key saved
+                          </Badge>
+                        )}
+                      </div>
+                      <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                        {profile.config.model} · {endpointHost(profile.config.baseUrl)}
+                      </p>
+                    </button>
+
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      {!profile.isActive && (
+                        <Button
+                          size="compact"
+                          variant="outline"
+                          disabled={activate.isPending}
+                          onClick={() => activate.mutate(profile.id)}
+                        >
+                          Use
+                        </Button>
+                      )}
+                      <Button
+                        size="icon-sm"
+                        variant="ghost"
+                        aria-label={`Delete ${profile.name}`}
+                        title={`Delete ${profile.name}`}
+                        disabled={remove.isPending}
+                        className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                        onClick={() => setPendingDelete(profile)}
+                      >
+                        <Trash2 className="size-3.5" aria-hidden="true" />
+                      </Button>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </CardContent>
+        </Card>
+      )}
+
+      <ProviderForm
+        key={isCreating ? "new" : effectiveSelection?.id ?? "new"}
+        profile={isCreating ? null : effectiveSelection}
+        canCancelNew={isCreating && profiles.length > 0}
+        onCancelNew={() => setSelectedId(activeProfile?.id ?? null)}
+        onSaved={(saved) => {
+          setSelectedId(saved.id);
+          onSaved?.();
+        }}
+        activateOnSave={Boolean(onSaved) || isCreating}
+      />
+
+      <AlertDialog open={Boolean(pendingDelete)} onOpenChange={(open) => { if (!open) setPendingDelete(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete provider profile?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {pendingDelete
+                ? `“${pendingDelete.name}” and its saved API key (if any) will be permanently removed.`
+                : "This provider profile will be permanently removed."}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              className={buttonVariants({ variant: "destructive" })}
+              onClick={() => {
+                if (!pendingDelete) return;
+                const id = pendingDelete.id;
+                setPendingDelete(null);
+                remove.mutate(id);
+              }}
+            >
+              Delete profile
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  );
 }
 
-function ProviderForm({ settings, onSaved }: { settings: ProviderSettings | null; onSaved?: () => void }) {
+function ProviderForm({
+  profile,
+  canCancelNew,
+  onCancelNew,
+  onSaved,
+  activateOnSave,
+}: {
+  profile: ProviderSettings | null;
+  canCancelNew: boolean;
+  onCancelNew: () => void;
+  onSaved?: (saved: ProviderSettings) => void;
+  activateOnSave: boolean;
+}) {
   const queryClient = useQueryClient();
-  const [draft, setDraft] = useState(() => initialDraft(settings?.config));
+  const [draft, setDraft] = useState(() => initialDraft(profile));
+  const [advancedOpen, setAdvancedOpen] = useState(false);
   const [keyEntered, setKeyEntered] = useState(false);
   const [removeKey, setRemoveKey] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -91,7 +311,7 @@ function ProviderForm({ settings, onSaved }: { settings: ProviderSettings | null
   }
 
   const dirty = keyEntered || removeKey ||
-    JSON.stringify(draft) !== JSON.stringify(initialDraft(settings?.config));
+    JSON.stringify(draft) !== JSON.stringify(initialDraft(profile));
   const busy = saving || testing;
 
   async function save(event: FormEvent<HTMLFormElement>) {
@@ -103,23 +323,35 @@ function ProviderForm({ settings, onSaved }: { settings: ProviderSettings | null
     setSaving(true);
     setFeedback(null);
     try {
+      const name = draft.name.trim() || draft.model.trim() || "Custom provider";
       // Keep the key out of React state and TanStack Query mutation variables.
       const result = await providers.save({
+        id: profile?.id ?? null,
+        name,
+        activate: activateOnSave || Boolean(profile?.isActive),
         config: {
-          ...draft,
+          baseUrl: draft.baseUrl,
+          model: draft.model,
           contextTokens: draft.contextTokens ? Number(draft.contextTokens) : null,
           outputTokens: Number(draft.outputTokens),
           timeoutSeconds: Number(draft.timeoutSeconds),
           temperature: draft.temperature ? Number(draft.temperature) : null,
+          streaming: draft.streaming,
+          structuredOutput: draft.structuredOutput,
+          toolCalling: draft.toolCalling,
         },
         apiKey,
         removeApiKey: removeKey,
       });
-      queryClient.setQueryData(providerQueryKey, result);
-      setDraft(initialDraft(result.config));
+      if (result.isActive) {
+        queryClient.setQueryData(providerQueryKey, result);
+      }
+      await queryClient.invalidateQueries({ queryKey: providerProfilesKey });
+      setDraft(initialDraft(result));
       setRemoveKey(false);
-      setFeedback({ text: "Provider settings saved." });
-      onSaved?.();
+      setFeedback({ text: `Saved “${result.name}”.` });
+      toast.success(`Saved “${result.name}”.`);
+      onSaved?.(result);
     } catch (error) {
       setFeedback({ text: (error as Error).message, error: true });
     } finally {
@@ -128,7 +360,7 @@ function ProviderForm({ settings, onSaved }: { settings: ProviderSettings | null
   }
 
   async function test() {
-    if (!settings || dirty || busy || activeTest.current) return;
+    if (!profile || dirty || busy || activeTest.current) return;
     const run: ActiveTest = {};
     activeTest.current = run;
     setTesting(true);
@@ -163,7 +395,7 @@ function ProviderForm({ settings, onSaved }: { settings: ProviderSettings | null
     }
 
     try {
-      run.id = await providers.startTest(onEvent);
+      run.id = await providers.startTest(onEvent, profile.id);
       if (run.abandoned) {
         void providers.cancelTest(run.id).catch(() => {});
       } else if (activeTest.current === run) {
@@ -189,149 +421,241 @@ function ProviderForm({ settings, onSaved }: { settings: ProviderSettings | null
     }
   }
 
+  const presetValue = presets.some(({ url }) => draft.baseUrl === url) ? draft.baseUrl : CUSTOM_PRESET;
+
   return (
-    <form className="grid gap-5" onSubmit={(event) => void save(event)}>
-      <fieldset disabled={busy} className="grid gap-5 rounded-xl border border-border bg-card p-5 sm:p-6">
-        <legend className="px-2 text-sm font-semibold">Connection</legend>
-        <label className="grid gap-1.5 text-sm font-medium">
-          Endpoint preset
-          <select
-            className="w-full rounded-md border border-input bg-background px-3.5 py-2.5 text-base"
-            value={presets.some(({ url }) => draft.baseUrl === url) ? draft.baseUrl : ""}
-            onChange={(event) => update("baseUrl", event.currentTarget.value)}
-          >
-            <option value="">Custom</option>
-            {presets.map(({ name, url }) => <option key={url} value={url}>{name}</option>)}
-          </select>
-        </label>
-        <label className="grid gap-1.5 text-sm font-medium">
-          Base URL
-          <Input
-            type="url" required maxLength={2048} spellCheck={false}
-            placeholder="https://example.com/v1"
-            value={draft.baseUrl}
-            onChange={(event) => update("baseUrl", event.currentTarget.value)}
-          />
-          {isRemoteHttp(draft.baseUrl) && (
-            <span className="text-destructive">
-              Requests and API keys sent to this HTTP endpoint travel without encryption.
-            </span>
+    <form className="grid gap-4" onSubmit={(event) => void save(event)}>
+      <Card>
+        <CardHeader className="flex-row items-center justify-between gap-2">
+          <div>
+            <CardTitle>{profile ? `Edit “${profile.name}”` : "New provider profile"}</CardTitle>
+            <CardDescription>
+              Configure an OpenAI-compatible endpoint and model. API keys are stored in the OS keychain.
+            </CardDescription>
+          </div>
+          {canCancelNew && (
+            <Button variant="ghost" size="compact" onClick={onCancelNew}>Cancel</Button>
           )}
-        </label>
-        <label className="grid gap-1.5 text-sm font-medium">
-          Model ID
-          <Input
-            required maxLength={256} spellCheck={false}
-            placeholder="Enter the model ID from your provider"
-            value={draft.model}
-            onChange={(event) => update("model", event.currentTarget.value)}
-          />
-        </label>
-        <div className="grid gap-2">
-          <label className="grid gap-1.5 text-sm font-medium">
-            API key
-            <Input
-              ref={keyInput} type="password" autoComplete="new-password" maxLength={4096}
-              placeholder={settings?.hasApiKey ? "A key is saved" : "Optional if your provider allows it"}
-              disabled={removeKey}
-              onChange={(event) => {
-                setKeyEntered(Boolean(event.currentTarget.value.trim()));
-                setFeedback(null);
-              }}
-            />
-          </label>
-          {settings?.hasApiKey && (
-            <label className="flex items-center gap-2 text-sm">
-              <input
-                type="checkbox" checked={removeKey}
-                onChange={(event) => {
-                  setRemoveKey(event.currentTarget.checked);
-                  setKeyEntered(false);
-                  if (keyInput.current) keyInput.current.value = "";
+        </CardHeader>
+        <CardContent>
+          <fieldset disabled={busy} className="grid gap-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="provider-name">Profile name</Label>
+              <Input
+                id="provider-name"
+                required
+                maxLength={80}
+                placeholder="e.g. OpenAI GPT-4o or Local Ollama"
+                value={draft.name}
+                onChange={(event) => update("name", event.currentTarget.value)}
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="provider-preset">Endpoint preset</Label>
+              <Select
+                value={presetValue}
+                disabled={busy}
+                onValueChange={(value) => {
+                  const url = value === CUSTOM_PRESET ? "" : value;
+                  const preset = presets.find((p) => p.url === url);
+                  setDraft((previous) => ({
+                    ...previous,
+                    baseUrl: url,
+                    name: previous.name.trim() ? previous.name : preset?.name ?? previous.name,
+                  }));
                   setFeedback(null);
                 }}
-              />
-              Remove saved API key
-            </label>
-          )}
-        </div>
-      </fieldset>
-
-      <fieldset disabled={busy} className="rounded-xl border border-border bg-card px-5 pb-1 sm:px-6">
-        <legend className="sr-only">Advanced settings</legend>
-        <details>
-          <summary className="cursor-pointer py-4 text-sm font-semibold">Advanced settings</summary>
-          <div className="grid gap-4 pb-5 sm:grid-cols-2">
-            <label className="grid gap-1.5 text-sm font-medium">
-              Context token limit
-              <Input
-                type="number" min={1} max={10000000} placeholder="Optional"
-                value={draft.contextTokens}
-                onChange={(event) => update("contextTokens", event.currentTarget.value)}
-              />
-            </label>
-            <label className="grid gap-1.5 text-sm font-medium">
-              Output token limit
-              <Input
-                type="number" required min={1} max={131072}
-                value={draft.outputTokens}
-                onChange={(event) => update("outputTokens", event.currentTarget.value)}
-              />
-            </label>
-            <label className="grid gap-1.5 text-sm font-medium">
-              Timeout in seconds
-              <Input
-                type="number" required min={1} max={300}
-                value={draft.timeoutSeconds}
-                onChange={(event) => update("timeoutSeconds", event.currentTarget.value)}
-              />
-            </label>
-            <label className="grid gap-1.5 text-sm font-medium">
-              Temperature
-              <Input
-                type="number" min={0} max={2} step="any" placeholder="Provider default"
-                value={draft.temperature}
-                onChange={(event) => update("temperature", event.currentTarget.value)}
-              />
-            </label>
-            <div className="grid gap-2 sm:col-span-2">
-              {([
-                ["streaming", "Try streaming replies"],
-                ["structuredOutput", "Use JSON schema output"],
-                ["toolCalling", "Use tool calling"],
-              ] as const).map(([field, label]) => (
-                <label key={field} className="flex items-center gap-2 text-sm">
-                  <input
-                    type="checkbox" checked={draft[field]}
-                    onChange={(event) => update(field, event.currentTarget.checked)}
-                  />
-                  {label}
-                </label>
-              ))}
+              >
+                <SelectTrigger id="provider-preset">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={CUSTOM_PRESET}>Custom</SelectItem>
+                  {presets.map(({ name, url }) => (
+                    <SelectItem key={url} value={url}>{name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
-          </div>
-        </details>
-      </fieldset>
 
-      <div className="flex flex-wrap gap-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="provider-base-url">Base URL</Label>
+              <Input
+                id="provider-base-url"
+                type="url"
+                required
+                maxLength={2048}
+                spellCheck={false}
+                placeholder="https://example.com/v1"
+                value={draft.baseUrl}
+                onChange={(event) => update("baseUrl", event.currentTarget.value)}
+              />
+              {isRemoteHttp(draft.baseUrl) && (
+                <p className="text-xs font-medium text-destructive">
+                  Requests and API keys sent to this HTTP endpoint travel without encryption.
+                </p>
+              )}
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="provider-model">Model ID</Label>
+              <Input
+                id="provider-model"
+                required
+                maxLength={256}
+                spellCheck={false}
+                placeholder="Enter the model ID from your provider"
+                value={draft.model}
+                onChange={(event) => update("model", event.currentTarget.value)}
+              />
+            </div>
+
+            <div className="space-y-2.5">
+              <div className="space-y-1.5">
+                <Label htmlFor="provider-api-key">API key</Label>
+                <Input
+                  id="provider-api-key"
+                  ref={keyInput}
+                  type="password"
+                  autoComplete="new-password"
+                  maxLength={4096}
+                  placeholder={profile?.hasApiKey ? "A key is saved" : "Optional if your provider allows it"}
+                  disabled={removeKey}
+                  onChange={(event) => {
+                    setKeyEntered(Boolean(event.currentTarget.value.trim()));
+                    setFeedback(null);
+                  }}
+                />
+              </div>
+              {profile?.hasApiKey && (
+                <div className="flex items-center gap-2">
+                  <Checkbox
+                    id="remove-api-key"
+                    checked={removeKey}
+                    disabled={busy}
+                    onCheckedChange={(checked) => {
+                      const next = checked === true;
+                      setRemoveKey(next);
+                      setKeyEntered(false);
+                      if (keyInput.current) keyInput.current.value = "";
+                      setFeedback(null);
+                    }}
+                  />
+                  <Label htmlFor="remove-api-key" className="cursor-pointer font-normal text-muted-foreground">
+                    Remove saved API key
+                  </Label>
+                </div>
+              )}
+            </div>
+          </fieldset>
+        </CardContent>
+      </Card>
+
+      <Card className="overflow-hidden">
+        <Collapsible open={advancedOpen} onOpenChange={setAdvancedOpen}>
+          <CollapsibleTrigger className="flex w-full items-center justify-between px-5 py-4 text-left text-sm font-semibold transition-colors hover:bg-muted/45 sm:px-6">
+            <span>Advanced settings</span>
+            <ChevronDown
+              className={`size-4 text-muted-foreground transition-transform duration-200 ${advancedOpen ? "rotate-180" : ""}`}
+              aria-hidden="true"
+            />
+          </CollapsibleTrigger>
+          <CollapsibleContent>
+            <fieldset disabled={busy} className="grid gap-4 border-t border-border/75 px-5 pt-4 pb-5 sm:grid-cols-2 sm:px-6">
+              <div className="space-y-1.5">
+                <Label htmlFor="context-tokens">Context token limit</Label>
+                <Input
+                  id="context-tokens"
+                  type="number"
+                  min={1}
+                  max={10000000}
+                  placeholder="Optional"
+                  value={draft.contextTokens}
+                  onChange={(event) => update("contextTokens", event.currentTarget.value)}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="output-tokens">Output token limit</Label>
+                <Input
+                  id="output-tokens"
+                  type="number"
+                  required
+                  min={1}
+                  max={131072}
+                  value={draft.outputTokens}
+                  onChange={(event) => update("outputTokens", event.currentTarget.value)}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="timeout-seconds">Timeout in seconds</Label>
+                <Input
+                  id="timeout-seconds"
+                  type="number"
+                  required
+                  min={1}
+                  max={300}
+                  value={draft.timeoutSeconds}
+                  onChange={(event) => update("timeoutSeconds", event.currentTarget.value)}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="temperature">Temperature</Label>
+                <Input
+                  id="temperature"
+                  type="number"
+                  min={0}
+                  max={2}
+                  step="any"
+                  placeholder="Provider default"
+                  value={draft.temperature}
+                  onChange={(event) => update("temperature", event.currentTarget.value)}
+                />
+              </div>
+              <div className="space-y-2.5 pt-1 sm:col-span-2">
+                {([
+                  ["streaming", "Try streaming replies"],
+                  ["structuredOutput", "Use JSON schema output"],
+                  ["toolCalling", "Use tool calling"],
+                ] as const).map(([field, label]) => (
+                  <div key={field} className="flex items-center justify-between gap-3 rounded-xl border border-border/75 bg-muted/25 px-3.5 py-2.5">
+                    <Label htmlFor={`cap-${field}`} className="cursor-pointer font-normal">
+                      {label}
+                    </Label>
+                    <Switch
+                      id={`cap-${field}`}
+                      checked={draft[field]}
+                      disabled={busy}
+                      onCheckedChange={(checked) => update(field, checked)}
+                    />
+                  </div>
+                ))}
+              </div>
+            </fieldset>
+          </CollapsibleContent>
+        </Collapsible>
+      </Card>
+
+      <div className="flex flex-wrap items-center gap-2.5">
         <Button type="submit" disabled={busy || !dirty}>
-          {saving ? "Saving…" : onSaved ? "Save and generate questions" : "Save settings"}
+          {saving ? "Saving…" : profile ? "Save changes" : "Save profile"}
         </Button>
         {testing ? (
           <Button variant="outline" disabled={!canCancel} onClick={() => void cancel()}>Cancel test</Button>
         ) : (
-          <Button variant="outline" disabled={busy || dirty || !settings} onClick={() => void test()}>
+          <Button variant="outline" disabled={busy || dirty || !profile} onClick={() => void test()}>
             Test connection
           </Button>
         )}
       </div>
+
       {feedback ? (
-        <p role={feedback.error ? "alert" : "status"} className={feedback.error ? "text-sm text-destructive" : "text-sm text-muted-foreground"}>
+        <p role={feedback.error ? "alert" : "status"} className={feedback.error ? "text-sm font-medium text-destructive" : "text-sm text-muted-foreground"}>
           {feedback.text}
         </p>
       ) : (
-        <p className="text-sm text-muted-foreground">
-          Save your settings before testing. The test sends a fixed prompt to your provider.
+        <p className="text-xs text-muted-foreground">
+          Save your profile before testing. The test sends a fixed prompt to this provider.
         </p>
       )}
     </form>

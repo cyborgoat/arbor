@@ -2,6 +2,7 @@ import { useMutation, useMutationState, useQuery, useQueryClient } from "@tansta
 import { RotateCw, Sparkles } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
 import { projectSetup } from "@/features/projects/queries";
 import { ProviderSettingsPanel, providerSettingsQuery } from "@/features/settings/provider-settings";
 import { proposals, ProposalRequestError } from "@/lib/proposals-ipc";
@@ -70,51 +71,61 @@ export function GenerateQuestions({ project, autoStart, onAutoStart, finishManua
           <ProviderSettingsPanel onSaved={() => { setEditProvider(false); generate(); }} />
         </div>
       ) : (
-        <section className="space-y-5 rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-7">
-          <div className="flex min-w-0 items-start gap-4">
-            <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-accent text-primary">
-              <Sparkles size={21} aria-hidden="true" />
-            </span>
-            <div className="min-w-0">
-              <p className="text-sm font-medium text-muted-foreground">Project topic</p>
-              <p className="mt-1 text-lg font-semibold wrap-anywhere">{project.title}</p>
-              {project.goal && <p className="mt-1 text-sm wrap-anywhere text-muted-foreground">{project.goal}</p>}
-            </div>
-          </div>
-          {activity && (
-            <div className="space-y-2">
-              <div className="setup-progress h-1.5 overflow-hidden rounded-full bg-accent" role="progressbar" aria-label="Generating starter questions">
-                <div className="h-full w-2/5 rounded-full bg-primary" />
+        <Card>
+          <CardContent className="space-y-5 pt-6">
+            <div className="flex min-w-0 items-start gap-4">
+              <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-accent text-primary">
+                <Sparkles className="size-5" aria-hidden="true" />
+              </span>
+              <div className="min-w-0">
+                <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Project topic</p>
+                <p className="mt-1 text-lg font-semibold wrap-anywhere">{project.title}</p>
+                {project.goal && <p className="mt-1 text-sm wrap-anywhere text-muted-foreground">{project.goal}</p>}
               </div>
-              <p role="status" className="text-sm text-muted-foreground">
-                {cancel.isPending || cancel.isSuccess ? "Cancelling generation…" : "Waiting for your provider… You’ll review the questions next."}
-              </p>
             </div>
-          )}
-          {provider.isPending && <p role="status" className="text-sm text-muted-foreground">Checking provider settings…</p>}
-          {wasCancelled && <p role="status" className="text-sm text-muted-foreground">Generation cancelled.</p>}
-          {activity ? (
-            <Button variant="outline" onClick={() => { if (runId) cancel.mutate(runId); }}
-              disabled={!runId || cancel.isPending || cancel.isSuccess}>
-              Cancel generation
-            </Button>
-          ) : (
-            <div className="flex flex-wrap gap-2">
-              {provider.data && (
-                <>
-                  <Button onClick={generate} disabled={finishing}>
-                    <RotateCw size={16} aria-hidden="true" />
-                    {failure ? "Try again" : "Resume generation"}
-                  </Button>
-                  <Button variant="outline" onClick={() => setEditProvider(true)} disabled={finishing}>Edit provider</Button>
-                </>
-              )}
-              {provider.error && <Button onClick={() => void provider.refetch()}>Retry provider settings</Button>}
-            </div>
-          )}
-        </section>
+
+            {activity && (
+              <div className="space-y-2.5">
+                <div className="setup-progress h-1.5 overflow-hidden rounded-full bg-accent" role="progressbar" aria-label="Generating starter questions">
+                  <div className="h-full w-2/5 rounded-full bg-primary" />
+                </div>
+                <p role="status" className="text-sm text-muted-foreground">
+                  {cancel.isPending || cancel.isSuccess ? "Cancelling generation…" : "Waiting for your provider… You’ll review the questions next."}
+                </p>
+              </div>
+            )}
+
+            {provider.isPending && <p role="status" className="text-sm text-muted-foreground">Checking provider settings…</p>}
+            {wasCancelled && <p role="status" className="text-sm text-muted-foreground">Generation cancelled.</p>}
+
+            {activity ? (
+              <Button
+                variant="outline"
+                onClick={() => { if (runId) cancel.mutate(runId); }}
+                disabled={!runId || cancel.isPending || cancel.isSuccess}
+              >
+                Cancel generation
+              </Button>
+            ) : (
+              <div className="flex flex-wrap gap-2">
+                {provider.data && (
+                  <>
+                    <Button onClick={generate} disabled={finishing}>
+                      <RotateCw className="size-4" aria-hidden="true" />
+                      {failure ? "Try again" : "Resume generation"}
+                    </Button>
+                    <Button variant="outline" onClick={() => setEditProvider(true)} disabled={finishing}>
+                      Edit provider
+                    </Button>
+                  </>
+                )}
+                {provider.error && <Button onClick={() => void provider.refetch()}>Retry provider settings</Button>}
+              </div>
+            )}
+          </CardContent>
+        </Card>
       )}
-      {failureMessage && <p role="alert" className="mt-3 text-sm text-destructive">{failureMessage.message}</p>}
+      {failureMessage && <p role="alert" className="mt-3 text-sm font-medium text-destructive">{failureMessage.message}</p>}
       {!activity && (
         <Button variant="outline" className="mt-4" onClick={finishManual} disabled={finishing}>
           {finishing ? "Opening project…" : "Continue manually"}

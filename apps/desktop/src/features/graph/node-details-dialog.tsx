@@ -1,15 +1,19 @@
 import { useRef, useState } from "react";
-import { useIsMutating, useMutationState } from "@tanstack/react-query";
+import { useIsMutating, useMutationState, useQuery } from "@tanstack/react-query";
+import { BookOpen, CircleDot, FileText, MoreHorizontal, Paperclip, Sparkles, Trash2, X } from "lucide-react";
 import type { Node } from "@/lib/graph.gen";
-import { Textarea } from "@/components/ui/textarea";
-import { ActionMenu, ActionMenuItem } from "@/components/ui/action-menu";
+import { attachments } from "@/lib/attachments-ipc";
+import { ActionMenu, ActionMenuItem, ActionMenuSeparator } from "@/components/ui/action-menu";
+import { Badge, masteryBadgeClass } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Textarea } from "@/components/ui/textarea";
+import { masteryLabel } from "@/features/learning/mastery";
 import { NodeLearning } from "@/features/learning/node-learning";
 import { nodeAnswerKey } from "@/features/learning/queries";
 import { nodeNoteKey, useSaveNodeNotes } from "./queries";
 import { NodeAttachments } from "./node-attachments";
-import { CircleDot, MoreHorizontal, X, Sparkles, Trash2 } from "lucide-react";
 
 interface NodeDetailsDialogProps {
   projectId: string;
@@ -32,6 +36,9 @@ export function NodeDetailsDialog({
   projectId, node, isRoot, isCenter, canSetCenter, arranging, arrangementError, section,
   deleting, deleteError, onSetCenter, onDelete, onClose, onExpand,
 }: NodeDetailsDialogProps) {
+  const [activeTab, setActiveTab] = useState<"learning" | "notes" | "attachments">(
+    section === "attachments" ? "attachments" : "learning",
+  );
   const latestSave = useMutationState({
     filters: { mutationKey: nodeNoteKey(node.id), exact: true },
     select: (mutation) => mutation.state,
@@ -45,6 +52,12 @@ export function NodeDetailsDialog({
   const isSavingAnswer = useIsMutating({ mutationKey: nodeAnswerKey(node.id) }) > 0;
   const saveError = latestSave?.status === "error" ? latestSave.error : null;
 
+  const attachmentList = useQuery({
+    queryKey: ["node-attachments", node.id, projectId],
+    queryFn: () => attachments.list({ projectId, nodeId: node.id }),
+  });
+  const attachmentCount = attachmentList.data?.length ?? 0;
+
   const handleNotesChange = (value: string) => {
     setLocalNotes(value);
     saveNotes.mutate(value);
@@ -53,35 +66,58 @@ export function NodeDetailsDialog({
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent
+        className="max-h-[86dvh] max-w-2xl"
         onOpenAutoFocus={(event) => {
           const heading = section === "attachments" ? attachmentsRef.current : questionRef.current;
           if (!heading) return;
           event.preventDefault();
           heading.focus({ preventScroll: true });
-          if (section === "attachments") heading.scrollIntoView({ block: "start" });
         }}
       >
-        <header className="flex shrink-0 items-center justify-between gap-3 border-b border-border px-5 py-1.5">
-          <DialogTitle className="text-sm font-semibold text-muted-foreground">{isRoot ? "Project topic" : "Node details"}</DialogTitle>
-          <div className="flex items-center gap-1">
+        <header className="flex shrink-0 items-start justify-between gap-3 border-b border-border/80 bg-muted/20 px-5 py-4">
+          <div className="min-w-0 flex-1 space-y-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <DialogTitle className="sr-only">{isRoot ? "Project topic" : "Node details"}</DialogTitle>
+              <Badge variant="muted" className="text-[11px]">
+                {isRoot ? "Project topic" : "Question"}
+              </Badge>
+              {isCenter && (
+                <Badge variant="secondary" className="gap-1 text-[11px] text-primary">
+                  <CircleDot className="size-3" aria-hidden="true" /> Graph center
+                </Badge>
+              )}
+              <Badge variant="outline" className={`text-[11px] ${masteryBadgeClass(node.masteryLevel)}`}>
+                {masteryLabel(node.masteryLevel)}
+              </Badge>
+            </div>
+            <h3 ref={questionRef} tabIndex={-1} className="text-lg font-semibold leading-snug tracking-tight wrap-anywhere text-foreground outline-none">
+              {node.question}
+            </h3>
+            {arranging && <p role="status" className="text-xs text-muted-foreground">Arranging graph…</p>}
+            {arrangementError && <p role="alert" className="text-xs font-medium text-destructive">{arrangementError.message}</p>}
+            {deleteError && <p role="alert" className="text-xs font-medium text-destructive">{deleteError.message}</p>}
+          </div>
+
+          <div className="flex shrink-0 items-center gap-1">
             {(!isCenter || !isRoot) && (
-              <ActionMenu label="Node actions" icon={<MoreHorizontal size={17} aria-hidden="true" />} iconOnly>
+              <ActionMenu label="Node actions" icon={<MoreHorizontal className="size-4" aria-hidden="true" />} iconOnly>
                 {!isCenter && (
                   <ActionMenuItem onSelect={onSetCenter} disabled={!canSetCenter || deleting}>
-                    <CircleDot size={15} aria-hidden="true" /> Set as graph center
+                    <CircleDot className="size-4 text-muted-foreground" aria-hidden="true" /> Set as graph center
                   </ActionMenuItem>
                 )}
                 {!isRoot && (
                   <>
                     <ActionMenuItem onSelect={onExpand} disabled={deleting}>
-                      <Sparkles size={15} aria-hidden="true" /> Expand question
+                      <Sparkles className="size-4 text-primary" aria-hidden="true" /> Expand question
                     </ActionMenuItem>
+                    <ActionMenuSeparator />
                     <ActionMenuItem
-                      className="text-destructive"
+                      className="text-destructive data-highlighted:bg-destructive/10 data-highlighted:text-destructive"
                       onSelect={onDelete}
                       disabled={arranging || isSaving || isSavingAnswer || deleting}
                     >
-                      <Trash2 size={15} aria-hidden="true" /> Delete node
+                      <Trash2 className="size-4" aria-hidden="true" /> Delete node
                     </ActionMenuItem>
                   </>
                 )}
@@ -89,51 +125,77 @@ export function NodeDetailsDialog({
             )}
             <DialogClose asChild>
               <Button variant="ghost" size="icon" aria-label="Close node details" title="Close node details">
-                <X size={16} aria-hidden="true" />
+                <X className="size-4" aria-hidden="true" />
               </Button>
             </DialogClose>
           </div>
         </header>
-        <div className="min-h-0 space-y-5 overflow-y-auto overscroll-contain px-5 py-4">
-          <div>
-            {isCenter && (
-              <p className="mb-1 flex items-center gap-1 text-xs font-medium text-muted-foreground">
-                <CircleDot size={13} aria-hidden="true" /> Graph center
-              </p>
-            )}
-            <h3 ref={questionRef} tabIndex={-1} className="text-xl font-semibold wrap-anywhere">{node.question}</h3>
-            {arranging && <p role="status" className="mt-1 text-xs text-muted-foreground">Arranging graph…</p>}
-            {arrangementError && <p role="alert" className="mt-1 text-sm text-destructive">{arrangementError.message}</p>}
-          </div>
-          <NodeLearning nodeId={node.id} />
-          <NodeAttachments projectId={projectId} nodeId={node.id} headingRef={attachmentsRef} />
-          <div>
-            <div className="flex items-center justify-between">
-              <label htmlFor="notes" className="text-sm font-semibold text-muted-foreground">
+
+        <Tabs
+          value={activeTab}
+          onValueChange={(value) => setActiveTab(value as "learning" | "notes" | "attachments")}
+          className="flex min-h-0 flex-1 flex-col gap-0"
+        >
+          <div className="shrink-0 border-b border-border/75 bg-card px-5 py-2.5">
+            <TabsList className="w-full sm:w-auto">
+              <TabsTrigger value="learning">
+                <BookOpen className="size-3.5" aria-hidden="true" />
+                Answer & Mastery
+              </TabsTrigger>
+              <TabsTrigger value="notes">
+                <FileText className="size-3.5" aria-hidden="true" />
                 Notes
-              </label>
-              <span role="status" className="text-xs text-muted-foreground">
-                {isSaving ? "Saving…" : latestSave?.status === "success" ? "Saved" : ""}
-              </span>
-            </div>
-            <Textarea
-              id="notes"
-              aria-invalid={!!saveError}
-              aria-describedby={saveError ? "note-save-error" : undefined}
-              value={localNotes}
-              onChange={(e) => handleNotesChange(e.target.value)}
-              placeholder="Add your notes here…"
-              className="mt-1 min-h-28 resize-y"
-            />
-            {saveError && (
-              <div className="mt-2 space-y-2">
-                <p id="note-save-error" role="alert" className="text-sm text-destructive">{saveError.message}</p>
-                <Button variant="outline" onClick={() => saveNotes.mutate(localNotes)}>Retry save</Button>
-              </div>
-            )}
+              </TabsTrigger>
+              <TabsTrigger value="attachments">
+                <Paperclip className="size-3.5" aria-hidden="true" />
+                Attachments
+                {attachmentCount > 0 && (
+                  <span className="ml-0.5 rounded-full bg-accent px-1.5 py-0 text-[10px] font-semibold text-primary">
+                    {attachmentCount}
+                  </span>
+                )}
+              </TabsTrigger>
+            </TabsList>
           </div>
-          {deleteError && <p role="alert" className="text-sm text-destructive">{deleteError.message}</p>}
-        </div>
+
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4">
+            <TabsContent value="learning" className="mt-0">
+              <NodeLearning nodeId={node.id} />
+            </TabsContent>
+
+            <TabsContent value="notes" className="mt-0 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <label htmlFor="notes" className="text-sm font-semibold text-foreground">
+                  Notes
+                </label>
+                <span role="status" className="text-xs font-medium text-muted-foreground">
+                  {isSaving ? "Saving…" : latestSave?.status === "success" ? "Saved" : ""}
+                </span>
+              </div>
+              <Textarea
+                id="notes"
+                aria-invalid={!!saveError}
+                aria-describedby={saveError ? "note-save-error" : undefined}
+                value={localNotes}
+                onChange={(e) => handleNotesChange(e.target.value)}
+                placeholder="Add your personal notes, references, or rough thoughts here…"
+                className="min-h-56 resize-y"
+              />
+              {saveError && (
+                <div className="space-y-2">
+                  <p id="note-save-error" role="alert" className="text-sm text-destructive">{saveError.message}</p>
+                  <Button variant="outline" size="compact" onClick={() => saveNotes.mutate(localNotes)}>
+                    Retry save
+                  </Button>
+                </div>
+              )}
+            </TabsContent>
+
+            <TabsContent value="attachments" className="mt-0">
+              <NodeAttachments projectId={projectId} nodeId={node.id} headingRef={attachmentsRef} />
+            </TabsContent>
+          </div>
+        </Tabs>
       </DialogContent>
     </Dialog>
   );

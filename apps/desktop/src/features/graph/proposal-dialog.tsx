@@ -1,11 +1,14 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-import { X } from "lucide-react";
+import { Sparkles, X } from "lucide-react";
 
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { Node } from "@/lib/graph.gen";
 import type { GraphProposal, ProposalDecision } from "@/lib/proposals.gen";
 import { ProposalRequestError, proposals } from "@/lib/proposals-ipc";
@@ -173,33 +176,51 @@ export function ProposalDialog({ projectId, target, hasGoal, isRoot, nodes, onCl
   return (
     <Dialog open onOpenChange={(open) => { if (!open) close(); }}>
       <DialogContent onInteractOutside={(event) => event.preventDefault()}>
-        <header className="flex items-center justify-between gap-3 border-b border-border px-5 py-4">
-          <DialogTitle className="font-display text-3xl text-primary">
-            {isRoot ? "Generate questions" : "Expand question"}
-          </DialogTitle>
-          <Button variant="outline" onClick={close} disabled={accept.isPending} aria-label="Close proposal" className="size-8 px-0">
-            <X size={16} aria-hidden="true" />
+        <DialogHeader className="flex-row items-center justify-between gap-3 space-y-0 bg-muted/20">
+          <div className="flex items-center gap-2.5">
+            <span className="grid size-8 place-items-center rounded-lg bg-accent text-primary">
+              <Sparkles className="size-4" aria-hidden="true" />
+            </span>
+            <DialogTitle className="font-display text-2xl font-normal tracking-tight text-primary">
+              {isRoot ? "Generate questions" : "Expand question"}
+            </DialogTitle>
+          </div>
+          <Button variant="ghost" size="icon-sm" onClick={close} disabled={accept.isPending} aria-label="Close proposal">
+            <X className="size-4" aria-hidden="true" />
           </Button>
-        </header>
+        </DialogHeader>
 
-        <div className="min-h-0 overflow-y-auto px-5 py-4">
-          <p className="font-medium wrap-anywhere">{target.question}</p>
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+          <p className="rounded-xl border border-border/80 bg-muted/40 px-3.5 py-2.5 text-sm font-medium wrap-anywhere text-foreground">
+            {target.question}
+          </p>
+
           {!proposal && !running && (
-            <p className="mt-2 text-sm text-muted-foreground">
+            <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
               Arbor sends this question{hasGoal ? " and the project’s learning goal" : ""} to your configured AI provider.
               You can review the suggested prerequisites before adding them.
             </p>
           )}
+
           {running && (
-            <p role="status" className="mt-3 text-sm text-muted-foreground">
-              {cancelling ? "Cancelling generation…" : "Generating prerequisites…"}
-            </p>
+            <div className="mt-4 space-y-2.5">
+              <div className="setup-progress h-1.5 overflow-hidden rounded-full bg-accent" role="progressbar" aria-label="Generating prerequisites">
+                <div className="h-full w-2/5 rounded-full bg-primary" />
+              </div>
+              <p role="status" className="text-sm text-muted-foreground">
+                {cancelling ? "Cancelling generation…" : "Generating prerequisites…"}
+              </p>
+            </div>
           )}
+
           {cancelled && <p role="status" className="mt-3 text-sm text-muted-foreground">Generation cancelled.</p>}
+
           {proposal && (
             <>
-              <p className="mt-2 text-sm text-muted-foreground">Review the suggested prerequisites and choose which to add.</p>
-              <ul className="mt-4 space-y-3">
+              <p className="mt-3 text-xs font-medium text-muted-foreground">
+                Review the suggested prerequisites and choose which to add.
+              </p>
+              <ul className="mt-3 space-y-3">
                 {proposal.suggestions.map((suggestion, index) => {
                   const draft = drafts[index];
                   if (!draft) return null;
@@ -207,7 +228,10 @@ export function ProposalDialog({ projectId, target, hasGoal, isRoot, nodes, onCl
                     normalizeQuestion(node.question) === normalizeQuestion(draft.question));
                   const hasCandidates = suggestion.candidates.length > 0;
                   return (
-                    <li key={suggestion.id} className="grid gap-2 rounded-lg border border-border p-3">
+                    <li
+                      key={suggestion.id}
+                      className={`grid gap-2.5 rounded-xl border border-border/85 p-3.5 transition-colors ${draft.choice === "skip" ? "bg-muted/45 opacity-75" : "bg-card"}`}
+                    >
                       <Input
                         aria-label={`Suggested question ${index + 1}`}
                         aria-invalid={draft.choice === "create" && (sameQuestion || !normalizeQuestion(draft.question))}
@@ -216,50 +240,66 @@ export function ProposalDialog({ projectId, target, hasGoal, isRoot, nodes, onCl
                         disabled={accept.isPending || (draft.choice !== "create" && draft.choice !== "skip")}
                         onChange={(event) => changeDraft(index, { question: event.currentTarget.value })}
                       />
-                      <p className="text-sm text-muted-foreground wrap-anywhere">{suggestion.rationale}</p>
+                      <p className="text-xs leading-relaxed text-muted-foreground wrap-anywhere">{suggestion.rationale}</p>
                       {draft.choice === "create" && sameQuestion && (
-                        <p className="text-sm text-destructive">This question already exists in the project.</p>
+                        <p className="text-xs font-medium text-destructive">This question already exists in the project.</p>
                       )}
                       {hasCandidates && (
-                        <ul className="grid gap-1 text-sm text-muted-foreground">
+                        <ul className="space-y-1 rounded-lg bg-muted/60 px-2.5 py-2 text-xs text-muted-foreground">
                           {suggestion.candidates.map((candidate) => (
-                            <li key={candidate.nodeId} className="wrap-anywhere">
-                              <span className="font-medium">{candidate.exact ? "Existing match" : "Similar question"}</span>
-                              {" · "}{candidate.question}
-                              {!candidate.canReuse && " · Reuse unavailable"}
+                            <li key={candidate.nodeId} className="flex flex-wrap items-center gap-1.5 wrap-anywhere">
+                              <Badge variant={candidate.exact ? "destructive" : "muted"} className="px-2 py-0 text-[10px]">
+                                {candidate.exact ? "Existing match" : "Similar"}
+                              </Badge>
+                              <span>{candidate.question}</span>
+                              {!candidate.canReuse && <span className="text-muted-foreground/80">· Reuse unavailable</span>}
                             </li>
                           ))}
                         </ul>
                       )}
-                      <label className="flex items-center gap-2 text-sm font-medium">
-                        Action
-                        <select
-                          aria-label={`Action for suggested question ${index + 1}`}
-                          className="min-w-0 flex-1 rounded-md border border-input bg-background px-2 py-1.5"
+                      <div className="flex items-center gap-2.5 pt-0.5">
+                        <Label className="shrink-0 text-xs text-muted-foreground">Action</Label>
+                        <Select
                           value={draft.choice}
                           disabled={accept.isPending}
-                          onChange={(event) => changeDraft(index, { choice: event.currentTarget.value })}
+                          onValueChange={(value) => changeDraft(index, { choice: value })}
                         >
-                          <option value="create">Add new question</option>
-                          {suggestion.candidates.filter((candidate) => candidate.canReuse).map((candidate) => (
-                            <option key={candidate.nodeId} value={candidate.nodeId}>Reuse {candidate.question}</option>
-                          ))}
-                          <option value="skip">Skip</option>
-                        </select>
-                      </label>
+                          <SelectTrigger
+                            aria-label={`Action for suggested question ${index + 1}`}
+                            className="h-8 flex-1 text-xs"
+                          >
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="create">Add new question</SelectItem>
+                            {suggestion.candidates.filter((candidate) => candidate.canReuse).map((candidate) => (
+                              <SelectItem key={candidate.nodeId} value={candidate.nodeId}>
+                                Reuse: {candidate.question}
+                              </SelectItem>
+                            ))}
+                            <SelectItem value="skip">Skip</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
                     </li>
                   );
                 })}
               </ul>
-              {invalid && <p role="status" className="mt-2 text-sm text-destructive">Review empty questions, duplicates, or nodes chosen more than once.</p>}
+              {invalid && (
+                <p role="status" className="mt-2.5 text-xs font-medium text-destructive">
+                  Review empty questions, duplicates, or nodes chosen more than once.
+                </p>
+              )}
             </>
           )}
           {shownError && <p role="alert" className="mt-3 text-sm text-destructive">{shownError.message}</p>}
         </div>
 
-        <footer className="flex flex-wrap justify-end gap-2 border-t border-border px-5 py-4">
+        <DialogFooter>
           {running ? (
-            <Button variant="outline" onClick={() => void cancel()} disabled={!canCancel || cancelling}>Cancel generation</Button>
+            <Button variant="outline" onClick={() => void cancel()} disabled={!canCancel || cancelling}>
+              Cancel generation
+            </Button>
           ) : proposal ? (
             <>
               <Button variant="outline" onClick={close} disabled={accept.isPending}>Discard</Button>
@@ -273,11 +313,15 @@ export function ProposalDialog({ projectId, target, hasGoal, isRoot, nodes, onCl
             </>
           ) : (
             <>
-              {needsSettings && <Link to="/settings" className="self-center rounded-sm px-2 text-sm font-semibold text-primary underline">Provider settings</Link>}
+              {needsSettings && (
+                <Button asChild variant="link" size="compact">
+                  <Link to="/settings">Provider settings</Link>
+                </Button>
+              )}
               <Button onClick={() => void generate()}>{error || cancelled ? "Try again" : "Generate"}</Button>
             </>
           )}
-        </footer>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

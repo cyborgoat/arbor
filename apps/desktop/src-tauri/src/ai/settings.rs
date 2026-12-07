@@ -71,18 +71,33 @@ impl ProviderConfig {
     }
 }
 
+pub fn validate_profile_name(name: &str) -> Result<String, ProviderError> {
+    let trimmed = name.trim();
+    if trimmed.is_empty() || trimmed.chars().count() > 80 || trimmed.chars().any(char::is_control) {
+        return Err(ProviderError::InvalidName);
+    }
+    Ok(trimmed.to_owned())
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[cfg_attr(test, derive(TS))]
 #[serde(rename_all = "camelCase")]
 pub struct ProviderSettings {
+    pub id: String,
+    pub name: String,
+    pub is_active: bool,
     pub config: ProviderConfig,
     pub has_api_key: bool,
+    pub updated_at: String,
 }
 
 #[derive(Deserialize)]
 #[cfg_attr(test, derive(TS))]
 #[serde(rename_all = "camelCase")]
 pub struct SaveProviderInput {
+    pub id: Option<String>,
+    pub name: String,
+    pub activate: bool,
     pub config: ProviderConfig,
     pub api_key: Option<String>,
     pub remove_api_key: bool,
@@ -102,11 +117,13 @@ pub fn bearer_header(key: &str) -> Result<HeaderValue, ProviderError> {
 #[cfg_attr(test, derive(TS))]
 #[serde(rename_all = "camelCase")]
 pub enum ProviderError {
+    InvalidName,
     InvalidUrl,
     InvalidModel,
     InvalidLimits,
     InvalidKey,
     KeyEndpointChanged,
+    NotFound,
     CredentialStore,
     CredentialMissing,
     Storage,
@@ -186,5 +203,10 @@ mod tests {
         }
         assert!(bearer_header("test-key").unwrap().is_sensitive());
         assert_eq!(bearer_header("key\r\n"), Err(ProviderError::InvalidKey));
+        assert_eq!(validate_profile_name("  "), Err(ProviderError::InvalidName));
+        assert_eq!(
+            validate_profile_name("OpenAI GPT-4o").unwrap(),
+            "OpenAI GPT-4o"
+        );
     }
 }

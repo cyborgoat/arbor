@@ -38,6 +38,16 @@ pub(crate) fn get_provider_settings(
 }
 
 #[tauri::command]
+pub(crate) fn list_provider_profiles(
+    state: State<'_, AppState>,
+) -> Result<Vec<ProviderSettings>, ProviderError> {
+    state
+        .lock()
+        .map_err(|_| ProviderError::Storage)?
+        .list_provider_profiles()
+}
+
+#[tauri::command]
 pub(crate) async fn save_provider_settings(
     app: AppHandle,
     input: SaveProviderInput,
@@ -53,9 +63,36 @@ pub(crate) async fn save_provider_settings(
 }
 
 #[tauri::command]
+pub(crate) fn activate_provider_profile(
+    state: State<'_, AppState>,
+    profile_id: String,
+) -> Result<ProviderSettings, ProviderError> {
+    state
+        .lock()
+        .map_err(|_| ProviderError::Storage)?
+        .activate_provider_profile(&profile_id)
+}
+
+#[tauri::command]
+pub(crate) async fn delete_provider_profile(
+    app: AppHandle,
+    profile_id: String,
+) -> Result<(), ProviderError> {
+    async_runtime::spawn_blocking(move || {
+        app.state::<AppState>()
+            .lock()
+            .map_err(|_| ProviderError::Storage)?
+            .delete_provider_profile(&profile_id, &Keychain)
+    })
+    .await
+    .map_err(|_| ProviderError::Storage)?
+}
+
+#[tauri::command]
 pub(crate) fn start_provider_test(
     app: AppHandle,
     tests: State<'_, ProviderRuntime>,
+    profile_id: Option<String>,
     on_event: Channel<ConnectionEvent>,
 ) -> Result<String, ProviderError> {
     let mut active = tests.active.lock().map_err(|_| ProviderError::Storage)?;
@@ -73,10 +110,12 @@ pub(crate) fn start_provider_test(
 
             let app = app.clone();
             let configuration = async_runtime::spawn_blocking(move || {
-                app.state::<AppState>()
-                    .lock()
-                    .map_err(|_| ProviderError::Storage)?
-                    .provider_connection(&Keychain)
+                let store = app.state::<AppState>();
+                let store = store.lock().map_err(|_| ProviderError::Storage)?;
+                match profile_id.as_deref() {
+                    Some(target_id) => store.provider_connection_for_id(target_id, &Keychain),
+                    None => store.provider_connection(&Keychain),
+                }
             });
             let (config, authorization) = cancel
                 .run_until_cancelled(configuration)

@@ -11,7 +11,7 @@ export function ContextMenuContent({ className, ...props }: ComponentProps<typeo
       <ContextMenuPrimitive.Content
         collisionPadding={8}
         className={cn(
-          "z-60 max-h-(--radix-context-menu-content-available-height) min-w-44 overflow-y-auto rounded-lg border border-border bg-card p-1 text-foreground shadow-md",
+          "z-60 max-h-(--radix-context-menu-content-available-height) min-w-48 overflow-y-auto rounded-xl border border-border/85 bg-popover/98 p-1.5 text-popover-foreground shadow-lg backdrop-blur-md duration-150 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95",
           className,
         )}
         {...props}
@@ -24,7 +24,7 @@ export function ContextMenuItem({ className, ...props }: ComponentProps<typeof C
   return (
     <ContextMenuPrimitive.Item
       className={cn(
-        "flex cursor-default items-center gap-2 rounded px-2.5 py-2 text-sm outline-none data-highlighted:bg-muted data-disabled:opacity-50",
+        "flex cursor-default items-center gap-2 rounded-lg px-2.5 py-2 text-sm transition-colors duration-100 outline-none select-none data-highlighted:bg-muted data-disabled:pointer-events-none data-disabled:opacity-50",
         className,
       )}
       {...props}
@@ -33,5 +33,5 @@ export function ContextMenuItem({ className, ...props }: ComponentProps<typeof C
 }
 
 export function ContextMenuSeparator() {
-  return <ContextMenuPrimitive.Separator className="mx-1 my-1 h-px bg-border" />;
+  return <ContextMenuPrimitive.Separator className="mx-1 my-1 h-px bg-border/80" />;
 }
