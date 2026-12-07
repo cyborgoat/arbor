@@ -143,25 +143,17 @@ pub(crate) fn save_copy(path: &Path, bytes: &[u8]) -> Result<(), AttachmentError
 #[cfg(test)]
 #[test]
 fn ipc_contracts_match() {
-    use std::{env, path::Path};
-    use ts_rs::Config;
-
-    let config = Config::default();
-    let mut generated = String::from("// Generated from Rust IPC types. See AGENTS.md.\n");
-    for declaration in [
-        AttachmentNode::decl(&config),
-        AttachmentRef::decl(&config),
-        Attachment::decl(&config),
-        AttachmentError::decl(&config),
-    ] {
-        generated.push_str(&format!("\nexport {declaration}\n"));
-    }
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../src/lib/attachments.gen.ts");
-    if env::var_os("ARBOR_UPDATE_CONTRACTS").is_some() {
-        fs::write(path, generated).unwrap();
-    } else {
-        assert_eq!(fs::read_to_string(path).unwrap(), generated);
-    }
+    let config = ts_rs::Config::default();
+    crate::ipc_contracts::check(
+        "attachments.gen.ts",
+        &[],
+        &[
+            AttachmentNode::decl(&config),
+            AttachmentRef::decl(&config),
+            Attachment::decl(&config),
+            AttachmentError::decl(&config),
+        ],
+    );
 }
 
 #[cfg(test)]

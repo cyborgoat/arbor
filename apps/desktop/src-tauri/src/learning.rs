@@ -196,34 +196,20 @@ impl From<rusqlite::Error> for LearningError {
 #[cfg(test)]
 #[test]
 fn ipc_contracts_match() {
-    use std::{env, fs, path::Path};
-
     let config = ts_rs::Config::default();
-    let declarations = [
-        SaveAnswerInput::decl(&config),
-        AssessAnswerInput::decl(&config),
-        ReviewAssessmentInput::decl(&config),
-        AnswerState::decl(&config),
-        NodeLearning::decl(&config),
-        Assessment::decl(&config),
-        AssessmentFeedback::decl(&config),
-        RubricScores::decl(&config),
-        LearningError::decl(&config),
-    ];
-    let mut generated = String::from(
-        "// Generated from Rust IPC types. See AGENTS.md.\n\nimport type { ProviderError } from \"./provider.gen\";\n",
+    crate::ipc_contracts::check(
+        "learning.gen.ts",
+        &["import type { ProviderError } from \"./provider.gen\";"],
+        &[
+            SaveAnswerInput::decl(&config),
+            AssessAnswerInput::decl(&config),
+            ReviewAssessmentInput::decl(&config),
+            AnswerState::decl(&config),
+            NodeLearning::decl(&config),
+            Assessment::decl(&config),
+            AssessmentFeedback::decl(&config),
+            RubricScores::decl(&config),
+            LearningError::decl(&config),
+        ],
     );
-    for declaration in declarations {
-        generated.push_str(&format!("\nexport {declaration}\n"));
-    }
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../src/lib/learning.gen.ts");
-    if env::var_os("ARBOR_UPDATE_CONTRACTS").is_some() {
-        fs::write(path, generated).unwrap();
-    } else {
-        assert_eq!(
-            fs::read_to_string(path).unwrap(),
-            generated,
-            "Run the contract generation command in AGENTS.md"
-        );
-    }
 }

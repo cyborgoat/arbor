@@ -77,33 +77,20 @@ pub enum ProjectError {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::{env, fs, path::Path};
-    use ts_rs::Config;
 
     #[test]
     fn ipc_contracts_match() {
-        let config = Config::default();
-        let declarations = [
-            CreateProjectInput::decl(&config),
-            ProjectSummary::decl(&config),
-            RootNode::decl(&config),
-            Project::decl(&config),
-            ProjectError::decl(&config),
-        ];
-        let mut generated = String::from("// Generated from Rust IPC types. See AGENTS.md.\n");
-        for declaration in declarations {
-            generated.push_str(&format!("\nexport {declaration}\n"));
-        }
-
-        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../src/lib/projects.gen.ts");
-        if env::var_os("ARBOR_UPDATE_CONTRACTS").is_some() {
-            fs::write(path, generated).unwrap();
-        } else {
-            assert_eq!(
-                fs::read_to_string(path).unwrap(),
-                generated,
-                "Run the contract generation command in AGENTS.md"
-            );
-        }
+        let config = ts_rs::Config::default();
+        crate::ipc_contracts::check(
+            "projects.gen.ts",
+            &[],
+            &[
+                CreateProjectInput::decl(&config),
+                ProjectSummary::decl(&config),
+                RootNode::decl(&config),
+                Project::decl(&config),
+                ProjectError::decl(&config),
+            ],
+        );
     }
 }

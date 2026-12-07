@@ -1,9 +1,8 @@
 import { useEffect, useRef } from "react";
-import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { projectList } from "./queries";
+import { RecentProjectList } from "./recent-projects";
 
 interface ProjectSidebarProps {
   goal?: string | null;
@@ -23,7 +22,6 @@ export function ProjectNavigation() {
 }
 
 export function ProjectSidebar({ goal, open, showNavigation, onClose, onProjectOpen }: ProjectSidebarProps) {
-  const recent = useQuery({ ...projectList, enabled: open });
   const sidebar = useRef<HTMLElement>(null);
   const wasOpen = useRef(open);
 
@@ -64,34 +62,7 @@ export function ProjectSidebar({ goal, open, showNavigation, onClose, onProjectO
           </div>
         )}
         <nav aria-label="Recent projects" className="mt-2">
-          {recent.isPending && <p role="status" className="px-1 text-sm text-muted-foreground">Loading projects…</p>}
-          {recent.isError && (
-            <>
-              <p role="alert" className="px-1 text-sm text-destructive">{recent.error.message}</p>
-              <Button size="compact" variant="ghost" disabled={recent.isFetching} onClick={() => void recent.refetch()} className="mt-2">
-                Try again
-              </Button>
-            </>
-          )}
-          {recent.data?.length === 0 && <p className="px-1 text-sm text-muted-foreground">Your projects will appear here.</p>}
-          {recent.data && recent.data.length > 0 && (
-            <ul className="space-y-1">
-              {recent.data.map((entry) => (
-                <li key={entry.id}>
-                  <Link
-                    to="/projects/$projectId"
-                    params={{ projectId: entry.id }}
-                    title={entry.title}
-                    onClick={onProjectOpen}
-                    className="block rounded-md px-2 py-1.5 text-sm hover:bg-muted aria-[current=page]:bg-accent aria-[current=page]:font-semibold"
-                  >
-                    <span className="block truncate">{entry.title}</span>
-                    {entry.setupPending && <span className="block text-xs font-medium text-primary">Continue setup</span>}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
+          <RecentProjectList compact enabled={open} onProjectOpen={onProjectOpen} />
         </nav>
         {showNavigation && <div className="mt-3 border-t border-border pt-2"><ProjectNavigation /></div>}
       </aside>

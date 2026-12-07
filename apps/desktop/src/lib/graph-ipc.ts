@@ -78,5 +78,3 @@ export async function deleteEdge(
 ): Promise<void> {
   return call<void>("delete_edge", { projectId, edgeId });
 }
-
-export type { GraphError };

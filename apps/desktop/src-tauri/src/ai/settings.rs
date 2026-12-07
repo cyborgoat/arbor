@@ -147,34 +147,22 @@ pub enum ConnectionEvent {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::{env, fs, path::Path};
 
     #[test]
     fn ipc_contracts_match() {
         let config = ts_rs::Config::default();
-        let declarations = [
-            ProviderConfig::decl(&config),
-            ProviderSettings::decl(&config),
-            SaveProviderInput::decl(&config),
-            ProviderError::decl(&config),
-            ConnectionMode::decl(&config),
-            ConnectionEvent::decl(&config),
-        ];
-        let mut generated = String::from("// Generated from Rust IPC types. See AGENTS.md.\n");
-        for declaration in declarations {
-            generated.push_str(&format!("\nexport {declaration}\n"));
-        }
-
-        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../src/lib/provider.gen.ts");
-        if env::var_os("ARBOR_UPDATE_CONTRACTS").is_some() {
-            fs::write(path, generated).unwrap();
-        } else {
-            assert_eq!(
-                fs::read_to_string(path).unwrap(),
-                generated,
-                "Run the contract generation command in AGENTS.md"
-            );
-        }
+        crate::ipc_contracts::check(
+            "provider.gen.ts",
+            &[],
+            &[
+                ProviderConfig::decl(&config),
+                ProviderSettings::decl(&config),
+                SaveProviderInput::decl(&config),
+                ProviderError::decl(&config),
+                ConnectionMode::decl(&config),
+                ConnectionEvent::decl(&config),
+            ],
+        );
     }
 
     #[test]

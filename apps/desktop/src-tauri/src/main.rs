@@ -5,6 +5,8 @@ mod attachment_commands;
 mod attachments;
 mod commands;
 mod graph;
+#[cfg(test)]
+mod ipc_contracts;
 mod learning;
 mod learning_commands;
 mod projects;

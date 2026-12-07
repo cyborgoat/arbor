@@ -1,6 +1,6 @@
 import { createContext } from "react";
 
-export interface NodeContextActions {
+interface NodeContextActions {
   openDetails: (nodeId: string, section?: "attachments") => void;
   canArrange: boolean;
   setCenter: (nodeId: string) => void;

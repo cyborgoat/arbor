@@ -1,17 +1,19 @@
 # Working on Arbor
 
-Use [the project brief](arbor-project-brief.md) for scope and acceptance criteria. Milestone 1 established the offline project library. Milestone 2 covers the graph workspace. Record material architecture decisions in [specs/adr](specs/adr).
+Use the [project brief](arbor-project-brief.md) for scope and acceptance criteria and the [README](README.md) for setup and current features. Record material architecture decisions in [specs/adr](specs/adr).
 
 ## Conventions
 
-- Keep React routes in `apps/desktop/src/routes`, feature logic under `src/features`, and shadcn/ui primitives under `src/components/ui`. Use typed navigation and TanStack Query for IPC reads and cache invalidation. Local queries and mutations must run when the network is unavailable.
-- Keep Tauri commands thin. Validate input and enforce invariants in Rust, and use parameterized SQL. Rust owns persistence, file access, and future provider secrets. Scope command permissions to the windows that need them.
-- Keep project membership and layout separate from canonical nodes. Create the project, root node, and membership in one transaction. A project deletion must preserve any nodes shared by other projects. Prerequisite edges must remain acyclic when graph editing is added.
+- Keep React routes in `apps/desktop/src/routes`, feature logic in `apps/desktop/src/features`, and shadcn/ui primitives in `apps/desktop/src/components/ui`. Use typed navigation and TanStack Query for IPC reads and cache invalidation. Local queries and mutations must run when the network is unavailable.
+- Keep Tauri commands thin. Validate input and enforce invariants in Rust, and use parameterized SQL. Rust owns persistence, file access, and provider credentials. Scope command permissions to the windows that need them.
+- Keep project membership, graph center, and layout separate from canonical nodes. Create the project, root node, and membership in one transaction. Deletion must preserve nodes shared by other projects. Prerequisite edges must remain acyclic.
 - Add forward-only SQL migrations under `apps/desktop/src-tauri/migrations` and register them in order. Enable foreign keys on every connection. Use UUIDs and UTC timestamps.
-- Rust IPC DTOs are the source for generated TypeScript types. Update `project-ipc.ts` when command signatures change. Regenerate and commit the declarations after changing a DTO.
-- Keep user data on-device by default. When AI workflows are added, use mock providers in automated tests, and require explicit acceptance for staged graph or mastery changes.
+- Rust IPC DTOs are the source for generated TypeScript types. Update the corresponding `*-ipc.ts` client when a command signature changes. Regenerate and commit the `*.gen.ts` declarations after changing a DTO.
+- Keep user data on-device by default. Use mock providers in automated tests and require explicit acceptance for staged graph or mastery changes.
 
 ## Checks
+
+Run the applicable checks from the repository root. Rust provider fixtures use a loopback HTTP server.
 
 ```sh
 pnpm lint

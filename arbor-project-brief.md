@@ -1,30 +1,26 @@
 # Arbor — Product and Engineering Specification v3
 
-Status: Milestone 5 is in progress. Arbor now saves node answers offline, keeps revision-linked assessment history, and records mastery after the learner explicitly reviews a proposed level. Guided recommendations and bounded tutoring are the remaining Milestone 5 work. Updated December 4, 2026.
+Milestone 5 is in progress. Offline answers, revision-linked assessments, and learner-reviewed mastery levels are implemented. Guided next-question recommendations and bounded tutoring remain planned. Local node attachments are the first part of Milestone 6. See the [README](README.md) for current features and setup.
 
 ## 1. Product vision
 Arbor is a local-first, graph-first learning environment. Start with a concept, question, URL or file; discover the questions you must answer to understand it; build and retain your own explanations and evidence. The graph is the learning map, each node is a learning workspace, and AI is the navigator. Measure understanding, not content consumed.
 
 ## 2. User experience
-- Home: start with a topic or question and an optional learning goal. Guided setup is the default and manual creation is available offline. Show recent projects separately and resume unfinished setup from the library.
-- Initialization: create the project and root, connect a provider if needed, then automatically generate 4–6 questions on a dedicated progress page. Offer cancellation and retry. Learners review and approve the questions they keep, then save an answer to each before opening the graph. See [ADR 0005](specs/adr/0005-guided-project-setup.md).
-- Learning workspace: collapsible project sidebar; central React Flow canvas with pan, zoom, fit, search and selection; modal dialog for selected node details. Use shadcn/ui and Tailwind CSS v4, restrained typography, neutral surfaces and accessible state indicators. Preserve canvas position when opening nodes.
-- Node panel: question, user-authored answer (rich text), materials, AI feedback, assessment history and contextual tutor chat. Keep AI suggestions distinct from the user's own notes. Support manual edits, creation and linking.
-- Exploration mode: freely select nodes. Guided mode: recommend an unmastered prerequisite or the next meaningful question; explain why; allow skip.
-- Progressive expansion: expand only on explicit request or accepted AI suggestion, not on every click. Default to a focused neighborhood, with collapsed branches and search as graphs grow.
-- Mastery: display levels 0–4 (defined in section 7), with a separate assessment freshness indicator (unassessed, current, stale, review due). Show labels/icons in addition to color. User may override a suggested level, with provenance. No claim of objectively verified mastery.
+- Home opens with a topic or question and an optional learning goal. Guided setup is the default, and manual creation works offline. The collapsible sidebar and inline list both provide access to **Recent projects**, including unfinished setup.
+- Guided setup creates the project and root, prompts for a provider if needed, then generates 4–6 starter questions on a dedicated progress page with cancellation and retry. Learners review the questions they keep and save an answer to each before opening the graph. [Guided setup decision](specs/adr/0005-guided-project-setup.md)
+- The workspace has a collapsible project sidebar, a React Flow canvas with pan, zoom, fit and selection, and a searchable node list. It starts in full view, with controls for prerequisite depth and branch direction. Learners can arrange the graph around any node and return to the project topic. [Graph center decision](specs/adr/0007-graph-centers-and-node-attachments.md)
+- Node details open in a dialog and include a plain-text answer, separate notes, attachments, and assessment history. Graph creation and linking are available without AI. AI expansion requires an explicit request and approval.
+- Mastery levels 0–4 use labels as well as color. The learner can revise the AI proposal before recording a level. Freshness is shown separately as unassessed, current, or stale. See [Mastery and learning](#7-mastery-and-learning).
+- Guided next-question recommendations, contextual tutor chat, rich-text answers, and a review-due state are planned. A recommendation should explain its relevance and allow the learner to skip it.
 
 ## 3. Stack and architecture
-Desktop first: Tauri 2, Rust native host, Vite + React + TypeScript, pnpm workspace (proposed default). TanStack Router for typed navigation, Query for local IPC/server-state caching and invalidation, Form for structured forms. shadcn/ui + Tailwind CSS v4; React Flow (@xyflow/react) for graph; Tiptap for node documents. SQLite for persistence, FTS5 when available for search. No graph database or cloud service required. No SSR/TanStack Start for MVP.
+The app uses a Tauri 2 and Rust native host with a Vite, React, and TypeScript frontend in a pnpm workspace. TanStack Router handles typed navigation, Query caches native reads and invalidates them after writes, and Form handles structured forms. The UI uses shadcn/ui, Tailwind CSS v4, and React Flow. SQLite persists user data and FTS5 finds lexical duplicate candidates within a project. Tiptap remains a candidate for future rich-text answers.
 
-Architecture:
-- React UI -> typed Tauri commands -> Rust application services -> SQLite and managed attachments.
-- Rust host owns persistence, migrations, file access and secret storage. UI never directly accesses database or provider credentials.
-- AI gateway exposes generateStructured, streamChat, capabilities and cancellation. Provider adapter implements OpenAI-compatible chat completions initially. Keep domain prompts independent of provider transport.
-- For MVP, implement gateway in Rust (HTTP client, SSE parsing) and a bounded single-agent tool loop behind the same application service interface. This avoids shipping a Node runtime solely for AI. Pi is an optional future adapter: if adopting TypeScript Pi, run it in a packaged sidecar with authenticated local IPC and restricted domain tools; verify packaging and compatibility first. Do not embed the full coding agent or grant shell access. Never maintain two competing AI runtimes without a reason.
-- AI never executes raw SQL or writes graph state directly. It returns typed proposals; services validate and commit accepted changes in transactions. Stream progress events to UI with run IDs.
+React reaches SQLite through typed Tauri commands and Rust services. Rust owns migrations, file access, and credentials. The native AI gateway uses OpenAI-compatible Chat Completions for connection testing and structured generation. Rust validates proposals and commits accepted changes in transactions.
 
-### Software architecture
+### Target architecture for tutoring
+
+The planned bounded tutor loop uses the same Rust service layer and restricts tool calls to permitted domain operations. Pi remains an optional future adapter, subject to packaging and compatibility checks. Any sidecar would require authenticated local IPC and restricted domain tools.
 
 ```mermaid
 flowchart TD
@@ -37,8 +33,7 @@ flowchart TD
   QUERY --> IPC[Tauri commands]
   IPC --> APP[Rust application services]
   APP --> DOMAIN[Graph and learning domain]
-  APP --> DB[(SQLite and FTS5)]
-  APP --> FILES[Managed attachments]
+  APP --> DB[(SQLite, FTS5, and attachment bytes)]
   APP --> AI[AI gateway]
   AI --> DIRECT[Structured LLM workflows]
   AI --> AGENT[Bounded tutor agent]
@@ -52,35 +47,20 @@ flowchart TD
 
 The agent tool path re-enters only permitted application service methods; it never invokes arbitrary commands or recursively starts another tutor run. Provider credentials stay native.
 
-Suggested repository:
-```
-apps/desktop/                 # Vite React + src-tauri
-  src/features/{projects,graph,node,materials,learning,settings}
-  src/routes/
-  src-tauri/src/{commands,domain,storage,ai,materials}
-packages/contracts/           # shared schemas/generated IPC types
-packages/ui/                  # optional shared shadcn components
-specs/                        # this spec, ADRs, test fixtures
-```
-Keep modular boundaries; avoid splitting into packages until useful. Use generated or tested shared contracts to prevent Rust/TS schema drift.
+The desktop app lives in [apps/desktop](apps/desktop). React routes and features live under `src`, alongside the IPC clients and generated TypeScript declarations in `src/lib`. Rust services and migrations live under `src-tauri`. [Conventions and contract checks](AGENTS.md)
 
 ## 4. Data model
-Use UUID identifiers, UTC timestamps, schema migrations and foreign keys. Suggested tables:
+Use UUID identifiers, UTC timestamps, forward-only migrations, and foreign keys. The [SQL migrations](apps/desktop/src-tauri/migrations) define the schema.
 
-| Table | Principal fields |
+| Tables | Data |
 |---|---|
-| projects | id, title, goal, root_node_id, created_at, updated_at |
-| nodes | id, question, canonical_label, answer_doc_json, mastery_level, assessment_status, revision, timestamps |
-| project_nodes | project_id, node_id, canvas_x, canvas_y, visibility |
-| edges | id, from_node_id, to_node_id, relation, provenance |
-| project_edges | project_id, edge_id |
-| materials | id, kind, title, source_url, managed_path, sha256, mime, extraction_state |
-| node_materials | node_id, material_id |
-| material_chunks | id, material_id, text, locator, ordinal |
-| assessments | id, node_id, answer_revision, proposed_level, rubric_version, rubric_json, feedback_json, evidence_json, model, created_at |
-| conversations/messages | node_id, role, content, run_id, timestamps |
-| ai_runs/proposals | id, task, status, model, input_revision, payload_json, error, timestamps |
-| provider_profiles | id, name, base_url, model, capabilities_json, limits_json, secret_ref |
+| `projects`, `project_setup_questions` | Project topic, optional goal, graph revision, and guided setup checklist |
+| `nodes`, `node_questions` | Canonical questions, notes, answers, mastery and revision data, plus the FTS5 question index |
+| `project_nodes`, `project_graph_centers`, `project_layout_routes` | Project membership, canvas positions, selected center, and saved prerequisite routes |
+| `edges`, `project_edges` | Canonical prerequisite and related links and their project memberships |
+| `graph_proposals`, `assessments` | Staged graph changes and revision-linked answer feedback with the learner’s accepted level |
+| `materials`, `node_materials` | Content-addressed attachment bytes and each node’s attachment filenames |
+| `provider_profiles` | Active endpoint, model, limits, capability settings, and saved-key indicator |
 
 Graph semantics: prerequisite edge A -> B means learn A before B; reject self-links, duplicates and prerequisite cycles. Related links may contain cycles; distinguish them from prerequisite arrows. Root is a topic node; questions are nodes with stable IDs. Projects can share canonical nodes via membership; MVP may limit reuse UI to manual linking. Keep project-specific layout separate. Deleting project membership must not delete shared knowledge. Use optimistic revision checks for async edits. Maintain indexes on memberships, edges and material hashes.
 
@@ -102,10 +82,10 @@ flowchart BT
 Arrows mean prerequisite to dependent, not navigation order; dotted lines are related links. This is an illustrative expanded graph, not a requirement to generate every node initially. Shared prerequisites have one canonical identity and can appear in multiple projects.
 
 ## 5. AI provider configuration
-Allow user-defined base URL, API key (optional for local servers), model ID, context/output limits, temperature where supported, timeouts and optional capability overrides. Provide presets for OpenAI, OpenRouter, Ollama, LM Studio and vLLM but make none mandatory. Test connection with explicit user action. Model listing is optional; accept manual IDs. Store secrets in OS credential store, not SQLite, logs or frontend state. Validate URLs; allow explicitly configured loopback/local endpoints; warn on insecure remote HTTP. Never forward credentials to redirected hosts. Support streaming and nonstreaming fallback, tool calling and structured output capability differences. Validate JSON against schemas; use bounded repair/retry; surface failures without corrupting data. Allow task-specific model profiles later.
+Settings provide one active OpenAI-compatible profile with a base URL, manually entered model ID, optional API key, limits, timeout, temperature, and capability settings. Presets cover OpenAI, OpenRouter, Ollama, LM Studio, and vLLM. **Test connection** uses a fixed prompt and can probe streaming, structured outputs, and tool calls. The native gateway validates responses and keeps keys in macOS Keychain. Model listing and task-specific profiles remain future options. [Native provider gateway](specs/adr/0002-native-provider-gateway.md)
 
 ## 6. Hybrid AI workflows
-Direct structured calls for root decomposition, node expansion proposals, answer assessment, material summaries and duplicate candidate comparison. Use a bounded tutor agent only for interactive node chat. All tools are domain-specific and typed:
+The current app uses structured calls for starter questions, graph expansion, and answer assessment. Duplicate suggestions use exact and lexical matching within the current project. Material summaries and model-assisted duplicate comparison remain planned. A future bounded tutor handles interactive node chat through typed domain tools.
 - get_node, list_neighbors, search_nodes, search_material_chunks (read-only)
 - propose_nodes, propose_edges, propose_assessment (staged changes only)
 - recommend_next_question (read-only recommendation)
@@ -115,7 +95,7 @@ Agent context: user goal, selected node, relevant neighbors, current answer, rec
 
 Initial graph flow: create root -> generate bounded structured proposal -> validate -> preview -> accept -> persist -> layout. Expansion follows same pipeline. Deduplication: normalized exact match then FTS candidate search, optional LLM comparison; suggest reuse or merge, never silently merge semantic matches. Preserve user notes and attachments during any explicit merge.
 
-### Hybrid AI execution workflow
+### Target workflow with tutoring
 
 ```mermaid
 flowchart TD
@@ -154,9 +134,9 @@ Ask users to explain in their own words before revealing answers where practical
 
 Evaluate correctness, completeness, reasoning, application and misconceptions using a configurable 0–3 rubric per dimension (absent, partial, adequate, strong). This rubric is separate from the ordinal 0–4 mastery level; do not mechanically average rubric scores into mastery. Use evidence appropriate to the proposed level: explanation for level 2, representative application for level 3, novel transfer for level 4. A counterexample can help expose misconceptions. Do not require every intermediate assessment if the user already demonstrates higher-level evidence. Do not grade confidence, verbosity or writing fluency as knowledge. Allow self-assessment and corrections; distinguish user overrides from AI suggestions.
 
-Persist mastery_level as integer 0–4, default 0; assessment_status separately tracks unassessed/current/stale/review due. Persist proposed level, evidence, model, rubric version and answer revision in assessment history. Mark evidence stale on answer edits without silently resetting the last demonstrated level. Review may lead to a lower or higher accepted level. Report progress by counts per level and relevant prerequisite coverage, not a misleading average across unrelated concepts. Guided next node prioritizes unmet prerequisites relevant to the goal. Spaced repetition and cross-project mastery reuse are later features; schema should permit both.
+Arbor persists mastery as a level from 0 to 4, with a default of 0. The current answer revision and the last reviewed revision determine freshness. Assessment history records the proposal, evidence, model, rubric version, and answer revision. A learner can accept a lower or higher mastery level than proposed. The last reviewed level remains visible after an edit makes it stale. Future progress summaries should report counts by level and prerequisite coverage. Guided recommendations should prioritize unmet prerequisites relevant to the goal. [Revision-linked assessment decision](specs/adr/0004-revision-linked-assessments.md)
 
-### Learning lifecycle
+### Target learning lifecycle
 
 ```mermaid
 flowchart TD
@@ -191,6 +171,10 @@ flowchart LR
 This is a conceptual progression, not a mandatory state machine. Assessments can skip levels or revise them downward when evidence warrants. Review freshness is orthogonal to level.
 
 ## 8. Materials and retrieval
+
+Arbor stores supported local text, Markdown, image, and PDF attachments up to 10 MiB per file. Attachments belong to canonical nodes, and duplicate content shares the same stored bytes. The app previews text and images and can save a copy of any supported file. Attachment bytes stay local during AI requests. [Node attachment decision](specs/adr/0007-graph-centers-and-node-attachments.md)
+
+The remaining materials work covers extraction, retrieval, citations, URL capture, export, and backup.
 Support local text/Markdown and PDF extraction in MVP, URL capture and image/file attachments. Use a vetted local PDF extractor; scanned PDFs can remain attached with an explicit unsupported extraction state until OCR is added. For URLs, store metadata and user-approved extracted text when available; respect access restrictions, timeouts, size limits and redirect checks; do not bypass paywalls. For image understanding, require a compatible model and explicit consent to upload. Copy attachments into app-managed storage, hash for deduplication, sanitize filenames and avoid path traversal. Track source locators (page, section, URL) and extraction errors. Chunk and index text for FTS retrieval; embeddings/vector search optional later. Cite retrieved excerpts in tutor responses. Before sending private content to external providers, clearly disclose what will be transmitted and allow user control. Provide local export and deletion controls.
 
 ## 9. Reliability, security and accessibility
@@ -198,16 +182,8 @@ Offline manual graph editing, notes and attachments must work without AI. Transa
 
 ## 10. Implementation milestones and acceptance criteria
 
-Milestone 1 shipped the Tauri and React scaffold, typed project IPC, and the initial SQLite migration. The native macOS app created a project and reopened it after relaunch with its goal and root node intact. Frontend lint, type checking, build, Rust formatting, Clippy, and all six tests passed locally. The macOS CI workflow is in place. See [README.md](README.md) for setup and [ADR 0001](specs/adr/0001-desktop-and-local-storage.md) for the storage and IPC decisions.
-
-Milestone 3 added one active provider profile, macOS Keychain integration, and the native Chat Completions gateway. The bundled macOS app saved settings and streamed a reply from a mock provider. The Rust tests covered fallback, cancellation, timeout, invalid responses, unsupported capabilities, and credential isolation using fixtures. Run the checks in [AGENTS.md](AGENTS.md) with loopback access for the mock HTTP server. Live services and the system Keychain were outside the smoke test. See [ADR 0002](specs/adr/0002-native-provider-gateway.md).
-
-Milestone 4 added approved prerequisite proposals for root and existing nodes. In the macOS smoke test, a mock provider proposed four questions, an edited question was accepted, and the project reopened from Recent projects with all four prerequisite links after relaunch. Rust tests also covered stale and malformed proposals, duplicate suggestions, cycle rejection, transaction rollback, and repeat approval. Duplicate suggestions use exact and lexical matching within the current project. See [ADR 0003](specs/adr/0003-reviewed-graph-proposals.md).
-
-Milestone 5 starts with offline answers and reviewed assessments. See [ADR 0004](specs/adr/0004-revision-linked-assessments.md) for the revision and review rules.
-
 1. Scaffold: Tauri + Vite React, shadcn/Tailwind, TanStack Router/Query/Form, lint/typecheck/test scripts, SQLite migration and typed IPC. Acceptance: launch app, create/list/reopen project offline; CI runs checks.
-2. Graph workspace: root, manual nodes/edges, selection, right panel, notes autosave, layout, zoom, project persistence. Acceptance: graph survives restart; invalid prerequisite cycles rejected; keyboard-accessible node list.
+2. Graph workspace: root, manual nodes and links, node details dialog, notes autosave, layout, zoom, and persistence. Acceptance: the graph survives restart, prerequisite cycles are rejected, and the node list works by keyboard.
 3. Provider layer: settings, credential store, connection test, mock provider, streaming/cancellation. Acceptance: fixture tests for success, malformed output, timeout and unsupported capability; no secrets in logs.
 4. AI graph generation/expansion: structured proposals, preview, validation, commit, dedup suggestions. Acceptance: invalid output cannot mutate graph; accepted proposals survive restart.
 5. Learning loop: answer editor, rubric assessment, feedback history, guided next recommendation, bounded tutor tools. Acceptance: tutor retrieves relevant nodes and proposes changes; user approval required to write graph; assessment linked to answer revision; tests distinguish all five mastery levels, support evidence-based jumps and corrections, and mark stale assessments without erasing history.
@@ -216,11 +192,6 @@ Milestone 5 starts with offline answers and reviewed assessments. See [ADR 0004]
 
 MVP excludes cloud sync, collaboration, autonomous multi-agent orchestration, full web crawling, sophisticated semantic merging, OCR, and spaced repetition scheduling. Do not block initial delivery on these.
 
-## 11. Instructions for Codex
-Read this document as the product and architecture brief. Inspect the repository and [AGENTS.md](AGENTS.md) before implementing the requested milestone. Add ADRs for material decisions. Verify current dependency compatibility against official documentation and pin compatible versions. Use mock providers in automated tests for AI features and keep paid API credentials out of the test workflow. Implement vertical slices, maintain migrations, and run lint, type checking, unit tests and applicable Rust checks before reporting completion. Document commands, actual outcomes, limitations and the next milestone. Keep user data local and AI writes staged.
+## 11. Open decisions
 
-Suggested prompt for milestone 2:
-> Read arbor-project-brief.md and AGENTS.md. Implement milestone 2 using the existing project and root-node persistence. Verify the graph survives a restart, invalid prerequisite cycles are rejected, and the node list works with a keyboard. Keep the work within milestone 2.
-
-## 12. Open decisions and assumptions
-Version 3 revises version 2 in place: restores the original five mastery levels, separates assessment freshness from mastery, and adds five embedded Mermaid diagrams. Diagrams are illustrative architectural guidance, not verified runtime behavior. Desktop/local-first, Rust-owned storage, pnpm, bounded native agent loop, explicit graph approval, initial rubric and manual-first reuse are proposed defaults. Pi remains optional pending runtime/package evaluation; provider-specific capabilities and dependency versions are not verified here. Arbor name availability is unverified. Validate these choices during scaffolding; defer nonblocking decisions rather than overengineering.
+Evaluate a rich-text editor and a local PDF extractor when those features enter scope. Verify any provider-specific capability against the configured endpoint. Distribution targets beyond macOS, external name availability, and whether a sidecar would benefit tutoring remain open. Follow the repository’s [engineering conventions and checks](AGENTS.md).

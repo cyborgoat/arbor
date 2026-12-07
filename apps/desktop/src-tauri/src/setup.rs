@@ -23,20 +23,12 @@ pub(crate) struct SetupQuestion {
 #[cfg(test)]
 #[test]
 fn ipc_contracts_match() {
-    use std::{env, fs, path::Path};
-    use ts_rs::{Config, TS};
+    use ts_rs::TS;
 
-    let config = Config::default();
-    let mut generated = String::from(
-        "// Generated from Rust IPC types. See AGENTS.md.\n\nimport type { GraphProposal } from \"./proposals.gen\";\n",
+    let config = ts_rs::Config::default();
+    crate::ipc_contracts::check(
+        "setup.gen.ts",
+        &["import type { GraphProposal } from \"./proposals.gen\";"],
+        &[ProjectSetup::decl(&config), SetupQuestion::decl(&config)],
     );
-    for declaration in [ProjectSetup::decl(&config), SetupQuestion::decl(&config)] {
-        generated.push_str(&format!("\nexport {declaration}\n"));
-    }
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../src/lib/setup.gen.ts");
-    if env::var_os("ARBOR_UPDATE_CONTRACTS").is_some() {
-        fs::write(path, generated).unwrap();
-    } else {
-        assert_eq!(fs::read_to_string(path).unwrap(), generated);
-    }
 }
