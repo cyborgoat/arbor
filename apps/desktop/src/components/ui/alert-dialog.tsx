@@ -54,7 +54,7 @@ export function AlertDialogTitle({ className, ...props }: ComponentProps<typeof 
   return (
     <AlertDialogPrimitive.Title
       data-slot="alert-dialog-title"
-      className={cn("text-base font-semibold tracking-tight", className)}
+      className={cn("text-base font-semibold tracking-[-0.015em]", className)}
       {...props}
     />
   );

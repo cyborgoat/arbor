@@ -30,8 +30,8 @@ const shortcuts = [
 export function SettingsPage() {
   return (
     <main className="page-enter mx-auto w-full max-w-[46rem] px-5 pt-8 pb-14 sm:px-8 sm:pt-10">
-      <h1 className="font-display text-5xl tracking-tight text-primary">Settings</h1>
-      <p className="mt-2 mb-6 text-base text-muted-foreground">
+      <h1 className="arbor-heading-page text-primary">Settings</h1>
+      <p className="mt-1.5 mb-6 text-[15px] leading-relaxed text-muted-foreground">
         Manage AI provider profiles, workspace preferences, and local data.
       </p>
 
@@ -198,7 +198,7 @@ function DataAndAboutTab() {
               <div key={keys} className="flex items-center justify-between gap-4 px-3.5 py-2.5 text-sm">
                 <dt className="text-foreground/90">{label}</dt>
                 <dd>
-                  <kbd className="rounded-md border border-border bg-muted px-2 py-0.5 font-sans text-xs font-medium text-muted-foreground">
+                  <kbd className="rounded-md border border-border bg-muted px-2 py-0.5 font-mono text-[11px] font-medium text-muted-foreground">
                     {keys}
                   </kbd>
                 </dd>

@@ -37,7 +37,7 @@ export function GraphToolbar({
       <div className="min-w-0 flex-1">
         <h1
           id="project-title"
-          className="truncate font-display text-[1.35rem] leading-none tracking-tight text-primary"
+          className="truncate font-sans text-sm leading-snug font-semibold tracking-[-0.01em] text-foreground"
           title={projectTitle}
         >
           {projectTitle}
@@ -82,7 +82,7 @@ export function GraphToolbar({
             >
               <Search className="size-4" aria-hidden="true" />
               <span className="hidden sm:inline">Find</span>
-              <kbd className="hidden rounded border border-border/80 bg-muted/80 px-1.5 py-0.5 font-sans text-[10px] font-medium text-muted-foreground sm:inline-block">
+              <kbd className="hidden rounded border border-border/80 bg-muted/80 px-1.5 py-0.5 font-mono text-[10.5px] font-medium text-muted-foreground sm:inline-block">
                 ⌘K
               </kbd>
             </Button>

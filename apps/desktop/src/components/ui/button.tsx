@@ -16,9 +16,9 @@ export const buttonVariants = cva(
         link: "text-primary underline-offset-4 hover:underline active:scale-100",
       },
       size: {
-        default: "h-9 px-4 py-2",
-        sm: "h-8 gap-1.5 px-3 text-xs",
-        compact: "h-8 gap-1.5 px-2.5 text-xs font-semibold",
+        default: "h-9 px-4 py-2 text-sm",
+        sm: "h-8 gap-1.5 px-3 text-[13px]",
+        compact: "h-8 gap-1.5 px-2.5 text-[13px]",
         icon: "size-8",
         "icon-sm": "size-7",
       },

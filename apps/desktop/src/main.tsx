@@ -1,5 +1,6 @@
-import "@fontsource-variable/dm-sans/wght.css";
-import "@fontsource/instrument-serif/latin-400.css";
+import "@fontsource-variable/inter/opsz.css";
+import "@fontsource-variable/newsreader/opsz.css";
+import "@fontsource-variable/jetbrains-mono/wght.css";
 import "./styles.css";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";

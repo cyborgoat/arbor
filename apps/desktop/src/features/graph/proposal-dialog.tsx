@@ -181,7 +181,7 @@ export function ProposalDialog({ projectId, target, hasGoal, isRoot, nodes, onCl
             <span className="grid size-8 place-items-center rounded-lg bg-accent text-primary">
               <Sparkles className="size-4" aria-hidden="true" />
             </span>
-            <DialogTitle className="font-display text-2xl font-normal tracking-tight text-primary">
+            <DialogTitle>
               {isRoot ? "Generate questions" : "Expand question"}
             </DialogTitle>
           </div>

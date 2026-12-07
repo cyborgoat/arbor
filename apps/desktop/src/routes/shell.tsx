@@ -5,10 +5,17 @@ import { AppSidebar } from "@/features/projects/project-sidebar";
 
 export function Shell() {
   const workspace = useMatch({ from: "/projects/$projectId", shouldThrow: false });
+  const isProjects = Boolean(useMatch({ from: "/projects", shouldThrow: false }));
   const isSettings = Boolean(useMatch({ from: "/settings", shouldThrow: false }));
   const isSetup = Boolean(useMatch({ from: "/projects/$projectId/setup", shouldThrow: false }));
 
-  const pageLabel = isSettings ? "Settings" : isSetup ? "Project setup" : "New project";
+  const pageLabel = isSettings
+    ? "Settings"
+    : isProjects
+      ? "Projects"
+      : isSetup
+        ? "Project setup"
+        : "New project";
 
   return (
     <SidebarProvider>

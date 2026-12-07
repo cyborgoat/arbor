@@ -193,7 +193,7 @@ export function ProviderSettingsPanel({ onSaved }: { onSaved?: () => void }) {
                           </Badge>
                         )}
                       </div>
-                      <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                      <p className="mt-0.5 truncate font-mono text-xs text-muted-foreground">
                         {profile.config.model} · {endpointHost(profile.config.baseUrl)}
                       </p>
                     </button>
@@ -488,6 +488,7 @@ function ProviderForm({
                 maxLength={2048}
                 spellCheck={false}
                 placeholder="https://example.com/v1"
+                className="font-mono text-[13px]"
                 value={draft.baseUrl}
                 onChange={(event) => update("baseUrl", event.currentTarget.value)}
               />
@@ -506,6 +507,7 @@ function ProviderForm({
                 maxLength={256}
                 spellCheck={false}
                 placeholder="Enter the model ID from your provider"
+                className="font-mono text-[13px]"
                 value={draft.model}
                 onChange={(event) => update("model", event.currentTarget.value)}
               />

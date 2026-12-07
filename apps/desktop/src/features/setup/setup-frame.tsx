@@ -70,11 +70,11 @@ export function SetupFrame({ project, step, title, description, children }: {
             ref={heading}
             tabIndex={-1}
             id="setup-heading"
-            className="font-display text-[clamp(2.5rem,6.5vw,4rem)] leading-[0.98] tracking-tight text-primary outline-none"
+            className="arbor-heading-hero text-primary outline-none"
           >
             {title}
           </h1>
-          <p className="mt-3 max-w-[58ch] text-base leading-relaxed text-muted-foreground">{description}</p>
+          <p className="mt-2.5 max-w-[58ch] text-[15px] leading-relaxed text-muted-foreground">{description}</p>
         </header>
         {children}
       </div>

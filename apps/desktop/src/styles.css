@@ -90,8 +90,9 @@
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
 
-  --font-sans: "DM Sans Variable", system-ui, sans-serif;
-  --font-display: "Instrument Serif", Georgia, serif;
+  --font-sans: "Inter Variable", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --font-display: "Newsreader Variable", Georgia, serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
 @layer base {
@@ -101,11 +102,41 @@
 
   body {
     @apply min-h-screen bg-background font-sans text-foreground antialiased selection:bg-accent selection:text-primary;
+    font-optical-sizing: auto;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    letter-spacing: -0.006em;
+  }
+
+  code,
+  kbd,
+  pre,
+  samp {
+    font-family: var(--font-mono);
+    font-variant-ligatures: none;
   }
 
   a:focus-visible {
     @apply outline-2 outline-offset-2 outline-ring/60;
   }
+}
+
+/* Harmonized editorial page headings (Newsreader Variable) */
+.arbor-heading-hero {
+  font-family: var(--font-display);
+  font-size: clamp(1.95rem, 3.5vw, 2.45rem);
+  font-weight: 500;
+  line-height: 1.14;
+  letter-spacing: -0.02em;
+  font-optical-sizing: auto;
+}
+
+.arbor-heading-page {
+  font-family: var(--font-display);
+  font-size: 2rem;
+  font-weight: 500;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  font-optical-sizing: auto;
 }
 
 /* React Flow canvas & node cards */
@@ -139,7 +170,8 @@
     0 1px 2px rgb(32 43 34 / 0.05),
     0 2px 6px rgb(32 43 34 / 0.03);
   color: var(--foreground);
-  font: 500 13.5px/1.35 var(--font-sans);
+  font: 500 13px/1.38 var(--font-sans);
+  letter-spacing: -0.006em;
   text-align: left;
   transition:
     transform 160ms cubic-bezier(0.22, 1, 0.36, 1),
@@ -186,8 +218,8 @@
   align-items: center;
   gap: 5px;
   color: var(--mastery-accent);
-  font: 600 11px/1.2 var(--font-sans);
-  letter-spacing: 0.01em;
+  font: 500 11px/1.2 var(--font-sans);
+  letter-spacing: 0.005em;
 }
 
 .arbor-question-card.arbor-selected-node,
@@ -278,6 +310,31 @@
     min-width: 0;
     padding-inline: 4px;
   }
+}
+
+/* Sonner toast close button */
+[data-sonner-toaster].toaster [data-sonner-toast][data-styled="true"] [data-close-button].arbor-toast-close {
+  position: absolute;
+  top: 50%;
+  right: 10px;
+  left: auto;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted-foreground);
+  transform: translateY(-50%);
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+[data-sonner-toaster].toaster [data-sonner-toast][data-styled="true"] [data-close-button].arbor-toast-close:hover {
+  background: var(--muted);
+  color: var(--foreground);
+}
+
+[data-sonner-toaster].toaster [data-sonner-toast][data-styled="true"] [data-close-button].arbor-toast-close:focus-visible {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 35%, transparent);
 }
 
 /* Mastery badge utility classes */

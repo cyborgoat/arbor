@@ -8,7 +8,9 @@ use crate::graph::{
     CreateEdgeInput, CreateNodeInput, Edge, EdgeType, GraphError, Node, NodePosition, ProjectGraph,
     UpdateNodeInput, UpdateNodePositionInput,
 };
-use crate::projects::{CreateProjectInput, Project, ProjectError, ProjectSummary, RootNode};
+use crate::projects::{
+    CreateProjectInput, Project, ProjectError, ProjectSummary, RootNode, UpdateProjectInput,
+};
 
 mod attachments;
 mod layout;
@@ -30,6 +32,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0008_graph_centers.sql"),
     include_str!("../migrations/0009_node_attachments.sql"),
     include_str!("../migrations/0010_multiple_provider_profiles.sql"),
+    include_str!("../migrations/0011_project_pinning.sql"),
 ];
 
 #[derive(Debug, thiserror::Error)]
@@ -105,6 +108,7 @@ impl ProjectStore {
             id,
             title,
             goal,
+            pinned: false,
             root,
             created_at: now.clone(),
             updated_at: now,
@@ -115,15 +119,24 @@ impl ProjectStore {
     pub fn list(&self) -> Result<Vec<ProjectSummary>, ProjectError> {
         let mut statement = self
             .0
-            .prepare("SELECT id, title, updated_at, setup_pending FROM projects ORDER BY updated_at DESC, id")
+            .prepare(
+                "SELECT p.id, p.title, p.goal, p.pinned,
+                        (SELECT COUNT(*) FROM project_nodes pn WHERE pn.project_id = p.id),
+                        p.updated_at, p.setup_pending
+                 FROM projects p
+                 ORDER BY p.pinned DESC, p.updated_at DESC, p.id",
+            )
             .map_err(storage_error)?;
         let rows = statement
             .query_map([], |row| {
                 Ok(ProjectSummary {
                     id: row.get(0)?,
                     title: row.get(1)?,
-                    updated_at: row.get(2)?,
-                    setup_pending: row.get(3)?,
+                    goal: row.get(2)?,
+                    pinned: row.get(3)?,
+                    node_count: row.get(4)?,
+                    updated_at: row.get(5)?,
+                    setup_pending: row.get(6)?,
                 })
             })
             .map_err(storage_error)?;
@@ -134,7 +147,7 @@ impl ProjectStore {
         let id = Uuid::parse_str(id).map_err(|_| ProjectError::NotFound)?;
         self.0
             .query_row(
-                "SELECT p.id, p.title, p.goal, n.id, n.question, p.created_at, p.updated_at, p.setup_pending
+                "SELECT p.id, p.title, p.goal, p.pinned, n.id, n.question, p.created_at, p.updated_at, p.setup_pending
                  FROM projects p JOIN nodes n ON n.id = p.root_node_id WHERE p.id = ?1",
                 [id.to_string()],
                 |row| {
@@ -142,19 +155,125 @@ impl ProjectStore {
                         id: row.get(0)?,
                         title: row.get(1)?,
                         goal: row.get(2)?,
+                        pinned: row.get(3)?,
                         root: RootNode {
-                            id: row.get(3)?,
-                            question: row.get(4)?,
+                            id: row.get(4)?,
+                            question: row.get(5)?,
                         },
-                        created_at: row.get(5)?,
-                        updated_at: row.get(6)?,
-                        setup_pending: row.get(7)?,
+                        created_at: row.get(6)?,
+                        updated_at: row.get(7)?,
+                        setup_pending: row.get(8)?,
                     })
                 },
             )
             .optional()
             .map_err(storage_error)?
             .ok_or(ProjectError::NotFound)
+    }
+
+    pub fn update_project(&mut self, input: UpdateProjectInput) -> Result<Project, ProjectError> {
+        let UpdateProjectInput { id, title, goal } = input.validate()?;
+        let id = Uuid::parse_str(&id)
+            .map_err(|_| ProjectError::NotFound)?
+            .to_string();
+        let now = OffsetDateTime::now_utc()
+            .format(format_description!(
+                "[year]-[month]-[day]T[hour]:[minute]:[second].[subsecond digits:3]Z"
+            ))
+            .map_err(|_| ProjectError::Storage)?;
+
+        let updated = self
+            .0
+            .execute(
+                "UPDATE projects SET title = ?2, goal = ?3, updated_at = ?4 WHERE id = ?1",
+                params![id, title, goal, now],
+            )
+            .map_err(storage_error)?;
+        if updated == 0 {
+            return Err(ProjectError::NotFound);
+        }
+        self.get(&id)
+    }
+
+    pub fn set_project_pinned(
+        &mut self,
+        id: &str,
+        pinned: bool,
+    ) -> Result<ProjectSummary, ProjectError> {
+        let id = Uuid::parse_str(id)
+            .map_err(|_| ProjectError::NotFound)?
+            .to_string();
+        let updated = self
+            .0
+            .execute(
+                "UPDATE projects SET pinned = ?2 WHERE id = ?1",
+                params![id, pinned],
+            )
+            .map_err(storage_error)?;
+        if updated == 0 {
+            return Err(ProjectError::NotFound);
+        }
+        self.0
+            .query_row(
+                "SELECT p.id, p.title, p.goal, p.pinned,
+                        (SELECT COUNT(*) FROM project_nodes pn WHERE pn.project_id = p.id),
+                        p.updated_at, p.setup_pending
+                 FROM projects p
+                 WHERE p.id = ?1",
+                [&id],
+                |row| {
+                    Ok(ProjectSummary {
+                        id: row.get(0)?,
+                        title: row.get(1)?,
+                        goal: row.get(2)?,
+                        pinned: row.get(3)?,
+                        node_count: row.get(4)?,
+                        updated_at: row.get(5)?,
+                        setup_pending: row.get(6)?,
+                    })
+                },
+            )
+            .optional()
+            .map_err(storage_error)?
+            .ok_or(ProjectError::NotFound)
+    }
+
+    pub fn delete_project(&mut self, id: &str) -> Result<(), ProjectError> {
+        let id = Uuid::parse_str(id)
+            .map_err(|_| ProjectError::NotFound)?
+            .to_string();
+        let transaction = self
+            .0
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(storage_error)?;
+
+        transaction
+            .execute(
+                "DELETE FROM project_setup_questions WHERE project_id = ?1",
+                [&id],
+            )
+            .map_err(storage_error)?;
+        let deleted = transaction
+            .execute("DELETE FROM projects WHERE id = ?1", [&id])
+            .map_err(storage_error)?;
+        if deleted == 0 {
+            return Err(ProjectError::NotFound);
+        }
+
+        transaction
+            .execute(
+                "DELETE FROM edges WHERE id NOT IN (SELECT edge_id FROM project_edges)",
+                [],
+            )
+            .map_err(storage_error)?;
+        transaction
+            .execute(
+                "DELETE FROM nodes WHERE id NOT IN (SELECT node_id FROM project_nodes)",
+                [],
+            )
+            .map_err(storage_error)?;
+
+        transaction.commit().map_err(storage_error)
     }
 
     pub fn get_graph(&self, project_id: &str) -> Result<ProjectGraph, GraphError> {
@@ -1028,5 +1147,111 @@ mod tests {
             .unwrap();
         assert_eq!(nodes, 0);
         assert_eq!(store.get("unknown"), Err(ProjectError::NotFound));
+    }
+
+    #[test]
+    fn pinning_editing_and_deleting_projects_preserve_shared_nodes() {
+        let mut store = ProjectStore::open(Path::new(":memory:")).unwrap();
+        let first = store
+            .create(
+                CreateProjectInput {
+                    title: "Project One".into(),
+                    goal: Some("Initial goal".into()),
+                },
+                false,
+            )
+            .unwrap();
+        let second = store
+            .create(
+                CreateProjectInput {
+                    title: "Project Two".into(),
+                    goal: None,
+                },
+                true,
+            )
+            .unwrap();
+
+        let shared = store
+            .create_node(CreateNodeInput {
+                project_id: first.id.clone(),
+                question: "Shared canonical node".into(),
+                canvas_x: None,
+                canvas_y: None,
+            })
+            .unwrap();
+        let exclusive = store
+            .create_node(CreateNodeInput {
+                project_id: first.id.clone(),
+                question: "Exclusive node".into(),
+                canvas_x: None,
+                canvas_y: None,
+            })
+            .unwrap();
+        store
+            .create_edge(CreateEdgeInput {
+                project_id: first.id.clone(),
+                from_node_id: shared.id.clone(),
+                to_node_id: exclusive.id.clone(),
+                edge_type: EdgeType::Prerequisite,
+            })
+            .unwrap();
+
+        // Share canonical node with second project + add a setup question reference.
+        store
+            .0
+            .execute(
+                "INSERT INTO project_nodes (project_id, node_id) VALUES (?1, ?2)",
+                params![second.id, shared.id],
+            )
+            .unwrap();
+        store
+            .0
+            .execute(
+                "INSERT INTO project_setup_questions (project_id, node_id, position) VALUES (?1, ?2, 0)",
+                params![first.id, exclusive.id],
+            )
+            .unwrap();
+
+        // Pinning floats `first` above `second` without changing `updated_at`.
+        let pinned = store.set_project_pinned(&first.id, true).unwrap();
+        assert!(pinned.pinned);
+        assert_eq!(pinned.node_count, 3);
+        assert_eq!(pinned.updated_at, first.updated_at);
+        let listed = store.list().unwrap();
+        assert_eq!(listed[0].id, first.id);
+        assert_eq!(listed[1].id, second.id);
+
+        // Editing updates title and goal while preserving canonical root question & shared nodes.
+        let edited = store
+            .update_project(UpdateProjectInput {
+                id: first.id.clone(),
+                title: "  Renamed Project One ".into(),
+                goal: Some("  Updated goal ".into()),
+            })
+            .unwrap();
+        assert_eq!(edited.title, "Renamed Project One");
+        assert_eq!(edited.goal.as_deref(), Some("Updated goal"));
+        assert!(edited.pinned);
+        assert_eq!(edited.root.question, "Project One");
+
+        // Deleting `first` removes exclusive nodes/edges/setup rows and preserves `shared` in `second`.
+        store.delete_project(&first.id).unwrap();
+        assert_eq!(store.get(&first.id), Err(ProjectError::NotFound));
+        assert_eq!(store.delete_project(&first.id), Err(ProjectError::NotFound));
+
+        let remaining = store.list().unwrap();
+        assert_eq!(remaining.len(), 1);
+        assert_eq!(remaining[0].id, second.id);
+        assert_eq!(remaining[0].node_count, 2);
+
+        let second_graph = store.get_graph(&second.id).unwrap();
+        assert!(second_graph.nodes.iter().any(|n| n.id == shared.id));
+        assert!(!second_graph.nodes.iter().any(|n| n.id == exclusive.id));
+
+        let total_nodes: i64 = store
+            .0
+            .query_row("SELECT COUNT(*) FROM nodes", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(total_nodes, 2); // second.root + shared
     }
 }

@@ -1,11 +1,20 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
-import type { CreateProjectInput, Project, ProjectError, ProjectSummary } from "./projects.gen";
+import type {
+  CreateProjectInput,
+  Project,
+  ProjectError,
+  ProjectSummary,
+  UpdateProjectInput,
+} from "./projects.gen";
 import type { ProjectSetup } from "./setup.gen";
 
 interface ProjectCommands {
   create_project: { args: { input: CreateProjectInput; guided?: boolean }; result: Project };
   list_projects: { args: undefined; result: ProjectSummary[] };
   get_project: { args: { id: string }; result: Project };
+  update_project: { args: { input: UpdateProjectInput }; result: Project };
+  set_project_pinned: { args: { id: string; pinned: boolean }; result: ProjectSummary };
+  delete_project: { args: { id: string }; result: void };
   get_project_setup: { args: { projectId: string }; result: ProjectSetup };
   finish_project_setup: { args: { projectId: string; manual: boolean }; result: Project };
 }
@@ -40,6 +49,9 @@ export const projects = {
   create: (input: CreateProjectInput, guided?: boolean) => call("create_project", { input, guided }),
   list: () => call("list_projects", undefined),
   get: (id: string) => call("get_project", { id }),
+  update: (input: UpdateProjectInput) => call("update_project", { input }),
+  setPinned: (id: string, pinned: boolean) => call("set_project_pinned", { id, pinned }),
+  remove: (id: string) => call("delete_project", { id }),
   getSetup: (projectId: string) => call("get_project_setup", { projectId }),
   finishSetup: (projectId: string, manual: boolean) => call("finish_project_setup", { projectId, manual }),
 };

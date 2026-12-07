@@ -7,7 +7,7 @@ use crate::{
         CreateEdgeInput, CreateNodeInput, Edge, GraphError, Node, ProjectGraph,
         SaveGraphLayoutInput, UpdateNodeInput, UpdateNodePositionInput,
     },
-    projects::{CreateProjectInput, Project, ProjectError, ProjectSummary},
+    projects::{CreateProjectInput, Project, ProjectError, ProjectSummary, UpdateProjectInput},
     setup::ProjectSetup,
     storage::ProjectStore,
 };
@@ -35,6 +35,28 @@ pub fn list_projects(state: State<'_, AppState>) -> Result<Vec<ProjectSummary>, 
 #[tauri::command]
 pub fn get_project(state: State<'_, AppState>, id: String) -> Result<Project, ProjectError> {
     lock(&state)?.get(&id)
+}
+
+#[tauri::command]
+pub fn update_project(
+    state: State<'_, AppState>,
+    input: UpdateProjectInput,
+) -> Result<Project, ProjectError> {
+    lock(&state)?.update_project(input)
+}
+
+#[tauri::command]
+pub fn set_project_pinned(
+    state: State<'_, AppState>,
+    id: String,
+    pinned: bool,
+) -> Result<ProjectSummary, ProjectError> {
+    lock(&state)?.set_project_pinned(&id, pinned)
+}
+
+#[tauri::command]
+pub fn delete_project(state: State<'_, AppState>, id: String) -> Result<(), ProjectError> {
+    lock(&state)?.delete_project(&id)
 }
 
 #[tauri::command]

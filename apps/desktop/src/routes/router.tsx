@@ -2,6 +2,7 @@ import { createRootRoute, createRoute, createRouter, Link } from "@tanstack/reac
 import { Home } from "./home";
 import { ProjectPage } from "./project";
 import { ProjectSetupPage } from "./project-setup";
+import { ProjectsPage } from "./projects";
 import { SettingsPage } from "./settings";
 import { Shell } from "./shell";
 
@@ -9,13 +10,20 @@ const rootRoute = createRootRoute({
   component: Shell,
   notFoundComponent: () => (
     <main className="mx-auto max-w-[45rem] px-5 py-12 sm:px-8">
-      <h1 className="font-display text-4xl">Page not found</h1>
-      <Link to="/" className="mt-4 inline-block rounded-sm font-semibold text-primary underline">All projects</Link>
+      <h1 className="arbor-heading-page text-primary">Page not found</h1>
+      <Link to="/projects" className="mt-4 inline-block rounded-sm font-semibold text-primary underline">
+        All projects
+      </Link>
     </main>
   ),
 });
 
 const home = createRoute({ getParentRoute: () => rootRoute, path: "/", component: Home });
+const projectsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/projects",
+  component: ProjectsPage,
+});
 const project = createRoute({
   getParentRoute: () => rootRoute,
   path: "/projects/$projectId",
@@ -36,7 +44,9 @@ const setup = createRoute({
   component: ProjectSetupPage,
 });
 
-export const router = createRouter({ routeTree: rootRoute.addChildren([home, project, setup, settings]) });
+export const router = createRouter({
+  routeTree: rootRoute.addChildren([home, projectsRoute, project, setup, settings]),
+});
 
 declare module "@tanstack/react-router" {
   interface Register {

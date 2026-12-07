@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ArrowUpRight, FolderOpen, Sprout } from "lucide-react";
+import { ArrowUpRight, FolderOpen, Pin, Sprout } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -11,9 +11,17 @@ const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
 export function RecentProjects() {
   return (
     <section className="mt-8" aria-labelledby="recent-title">
-      <h2 id="recent-title" className="mb-3 text-sm font-semibold tracking-wide text-muted-foreground uppercase">
-        Recent projects
-      </h2>
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <h2 id="recent-title" className="text-sm font-semibold tracking-wide text-muted-foreground uppercase">
+          Recent projects
+        </h2>
+        <Link
+          to="/projects"
+          className="rounded text-xs font-medium text-muted-foreground transition-colors hover:text-primary"
+        >
+          Manage projects
+        </Link>
+      </div>
       <RecentProjectList />
     </section>
   );
@@ -63,7 +71,11 @@ export function RecentProjectList({ enabled = true, onProjectOpen }: {
                   className="group flex items-center gap-3 px-4 py-3.5 transition-colors duration-150 hover:bg-muted/65 focus-visible:outline-offset-[-3px]"
                 >
                   <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-accent text-primary transition-colors group-hover:bg-primary group-hover:text-primary-foreground">
-                    <Sprout className="size-4" aria-hidden="true" />
+                    {project.pinned ? (
+                      <Pin className="size-4" aria-hidden="true" />
+                    ) : (
+                      <Sprout className="size-4" aria-hidden="true" />
+                    )}
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block text-sm font-semibold wrap-anywhere text-foreground">{project.title}</span>

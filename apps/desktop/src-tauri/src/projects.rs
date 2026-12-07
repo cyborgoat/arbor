@@ -2,6 +2,28 @@ use serde::{Deserialize, Serialize};
 #[cfg(test)]
 use ts_rs::TS;
 
+fn validate_title_and_goal(
+    title: String,
+    goal: Option<String>,
+) -> Result<(String, Option<String>), ProjectError> {
+    let title = title.trim().to_owned();
+    if title.is_empty() || title.chars().count() > 160 {
+        return Err(ProjectError::InvalidTitle);
+    }
+
+    let goal = goal
+        .map(|value| value.trim().to_owned())
+        .filter(|value| !value.is_empty());
+    if goal
+        .as_ref()
+        .is_some_and(|value| value.chars().count() > 1000)
+    {
+        return Err(ProjectError::InvalidGoal);
+    }
+
+    Ok((title, goal))
+}
+
 #[derive(Debug, Deserialize)]
 #[cfg_attr(test, derive(TS))]
 #[serde(rename_all = "camelCase")]
@@ -12,23 +34,28 @@ pub struct CreateProjectInput {
 
 impl CreateProjectInput {
     pub fn validate(self) -> Result<Self, ProjectError> {
-        let title = self.title.trim().to_owned();
-        if title.is_empty() || title.chars().count() > 160 {
-            return Err(ProjectError::InvalidTitle);
-        }
-
-        let goal = self
-            .goal
-            .map(|value| value.trim().to_owned())
-            .filter(|value| !value.is_empty());
-        if goal
-            .as_ref()
-            .is_some_and(|value| value.chars().count() > 1000)
-        {
-            return Err(ProjectError::InvalidGoal);
-        }
-
+        let (title, goal) = validate_title_and_goal(self.title, self.goal)?;
         Ok(Self { title, goal })
+    }
+}
+
+#[derive(Debug, Deserialize)]
+#[cfg_attr(test, derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateProjectInput {
+    pub id: String,
+    pub title: String,
+    pub goal: Option<String>,
+}
+
+impl UpdateProjectInput {
+    pub fn validate(self) -> Result<Self, ProjectError> {
+        let (title, goal) = validate_title_and_goal(self.title, self.goal)?;
+        Ok(Self {
+            id: self.id,
+            title,
+            goal,
+        })
     }
 }
 
@@ -38,6 +65,9 @@ impl CreateProjectInput {
 pub struct ProjectSummary {
     pub id: String,
     pub title: String,
+    pub goal: Option<String>,
+    pub pinned: bool,
+    pub node_count: u32,
     pub updated_at: String,
     pub setup_pending: bool,
 }
@@ -49,6 +79,7 @@ pub struct Project {
     pub id: String,
     pub title: String,
     pub goal: Option<String>,
+    pub pinned: bool,
     pub root: RootNode,
     pub created_at: String,
     pub updated_at: String,
@@ -86,6 +117,7 @@ mod tests {
             &[],
             &[
                 CreateProjectInput::decl(&config),
+                UpdateProjectInput::decl(&config),
                 ProjectSummary::decl(&config),
                 RootNode::decl(&config),
                 Project::decl(&config),
