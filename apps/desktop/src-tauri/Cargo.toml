@@ -9,12 +9,16 @@ publish = false
 tauri-build = { version = "=2.7.3", features = [] }
 
 [dependencies]
+infer = "=0.22.0"
 reqwest = { version = "=0.13.5", default-features = false, features = ["json", "rustls-no-provider"] }
 rusqlite = { version = "=0.43.0", features = ["bundled"] }
 rustls = { version = "=0.23.46", default-features = false, features = ["ring"] }
 serde = { version = "=1.0.229", features = ["derive"] }
 serde_json = "=1.0.154"
+sha2 = "=0.11.2"
 tauri = { version = "=2.12.4", features = [] }
+tauri-plugin-dialog = "=2.8.3"
+tempfile = "=3.27.0"
 thiserror = "=2.0.21"
 time = { version = "=0.3.55", features = ["formatting", "macros"] }
 tokio = { version = "=1.54.1", features = ["macros", "time"] }
@@ -25,5 +29,4 @@ uuid = { version = "=1.28.0", features = ["v4"] }
 security-framework = "=3.7.0"
 
 [dev-dependencies]
-tempfile = "=3.27.0"
 ts-rs = "=12.0.1"

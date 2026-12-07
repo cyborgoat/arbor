@@ -4,6 +4,7 @@ import {
   Controls,
   ReactFlow,
   getNodesBounds,
+  getViewportForBounds,
   useEdgesState,
   useNodesState,
   type OnBeforeDelete,
@@ -11,14 +12,15 @@ import {
   type ReactFlowInstance,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import { useIsMutating } from "@tanstack/react-query";
 import { Orbit } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import type { ProjectGraph } from "@/lib/graph.gen";
+import type { NodePosition, ProjectGraph } from "@/lib/graph.gen";
 import { graphEdgeTypes, graphNodeTypes, toFlowEdges, toFlowNodes, type GraphEdge, type QuestionNode } from "./graph-elements";
+import { GraphExpansionControls } from "./graph-expansion-controls";
 import { graphCardSize } from "./graph-layout";
-import { graphPositionKey, useDeleteEdge, useSaveGraphLayout, useUpdateNodePosition } from "./queries";
+import { clampGraphDepth, fullGraphView, getGraphDepths, getVisibleNodeIds } from "./graph-visibility";
+import { useDeleteEdge, useUpdateNodePosition } from "./queries";
 
 interface GraphCanvasProps {
   projectId: string;
@@ -26,25 +28,59 @@ interface GraphCanvasProps {
   graph: ProjectGraph;
   selectedNodeId: string | null;
   dialogOpen: boolean;
+  canArrange: boolean;
+  arranging: boolean;
+  fitRequest: { centerNodeId: string; positions: NodePosition[] } | null;
+  onArrange: () => void;
   onNodeSelect: (nodeId: string | null) => void;
   onCreateEdge: (from: string, to: string) => void;
 }
 
+function openNodeContextMenu(trigger: HTMLElement, clientX: number, clientY: number) {
+  trigger.dispatchEvent(new MouseEvent("contextmenu", {
+    bubbles: true,
+    cancelable: true,
+    button: 2,
+    clientX,
+    clientY,
+  }));
+}
+
 export function GraphCanvas({
-  projectId, rootId, graph, selectedNodeId, dialogOpen, onNodeSelect, onCreateEdge,
+  projectId, rootId, graph, selectedNodeId, dialogOpen, canArrange, arranging, fitRequest,
+  onArrange, onNodeSelect, onCreateEdge,
 }: GraphCanvasProps) {
+  const depths = useMemo(() => getGraphDepths(graph), [graph]);
+  const [savedView, setView] = useState(() => ({ ...fullGraphView, centerNodeId: graph.centerNodeId }));
+  const depth = clampGraphDepth(savedView.depth, depths);
+  let view = savedView;
+  if (savedView.centerNodeId !== graph.centerNodeId) {
+    view = { ...fullGraphView, centerNodeId: graph.centerNodeId };
+    setView(view);
+  } else if (depth !== savedView.depth) {
+    view = { ...savedView, depth };
+    setView(view);
+  }
+  const visibleNodeIds = useMemo(() => getVisibleNodeIds(graph, depths, view), [graph, depths, view]);
+  const visibleEdgeIds = useMemo(() => new Set(graph.edges
+    .filter(({ fromNodeId, toNodeId }) => visibleNodeIds.has(fromNodeId) && visibleNodeIds.has(toNodeId))
+    .map(({ id }) => id)), [graph.edges, visibleNodeIds]);
+
   const graphNodes = useMemo(() => toFlowNodes(graph, rootId), [graph, rootId]);
   const [nodes, setNodes, onNodesChange] = useNodesState(graphNodes);
+  const canvasNodes = useMemo(() => nodes.map((node) =>
+    visibleNodeIds.has(node.id) ? node : { ...node, hidden: true, selected: false }), [nodes, visibleNodeIds]);
   const dragging = nodes.some((node) => node.dragging);
   const graphEdges = useMemo(() => toFlowEdges(graph, selectedNodeId, dragging), [graph, selectedNodeId, dragging]);
   const [edges, setEdges, onEdgesChange] = useEdgesState(graphEdges);
+  const canvasEdges = useMemo(() => edges.map((edge) =>
+    visibleEdgeIds.has(edge.id) ? edge : { ...edge, hidden: true, selected: false }), [edges, visibleEdgeIds]);
   const [flow, setFlow] = useState<ReactFlowInstance<QuestionNode, GraphEdge>>();
+  const lastFit = useRef<typeof fitRequest | undefined>(undefined);
+  const canvas = useRef<HTMLDivElement>(null);
   const updatePosition = useUpdateNodePosition(projectId);
-  const savingPosition = useIsMutating({ mutationKey: graphPositionKey(projectId) }) > 0;
-  const arrangement = useSaveGraphLayout(projectId, rootId);
   const deleteEdges = useDeleteEdge(projectId);
-  const selectedEdgeIds = edges.filter((edge) => edge.selected).map((edge) => edge.id);
-  const canArrange = flow && graph.nodes.length > 1 && !dragging && !savingPosition && !arrangement.isPending;
+  const selectedEdgeIds = canvasEdges.filter((edge) => edge.selected).map((edge) => edge.id);
 
   useEffect(() => {
     setNodes((current) => {
@@ -64,18 +100,18 @@ export function GraphCanvas({
   useEffect(() => {
     setEdges((current) => {
       const selection = new Set(current.filter((edge) => edge.selected).map((edge) => edge.id));
-      return graphEdges.map((edge) => ({ ...edge, selected: selection.has(edge.id) }));
+      return graphEdges.map((edge) => ({ ...edge, selected: visibleEdgeIds.has(edge.id) && selection.has(edge.id) }));
     });
-  }, [graphEdges, setEdges]);
+  }, [graphEdges, setEdges, visibleEdgeIds]);
 
   const removeEdges = useCallback((ids: string[]) => {
     if (ids.length && !deleteEdges.isPending) deleteEdges.mutate(ids);
   }, [deleteEdges]);
 
   const handleBeforeDelete: OnBeforeDelete<QuestionNode, GraphEdge> = useCallback(async ({ edges }) => {
-    removeEdges(edges.map((edge) => edge.id));
+    removeEdges(edges.filter((edge) => visibleEdgeIds.has(edge.id)).map((edge) => edge.id));
     return false;
-  }, [removeEdges]);
+  }, [removeEdges, visibleEdgeIds]);
 
   const handleNodesChange: OnNodesChange<QuestionNode> = (changes) => {
     onNodesChange(changes);
@@ -88,43 +124,57 @@ export function GraphCanvas({
     }
   };
 
-  function handleArrange() {
-    if (!canArrange || !flow) return;
-    arrangement.mutate(graph, {
-      onSuccess: (positions) => {
-        const bounds = getNodesBounds(positions.map(({ nodeId, canvasX, canvasY }) => ({
-          id: nodeId,
-          ...graphCardSize,
-          position: { x: canvasX, y: canvasY },
-          data: {},
-        })));
-        const halfWidth = Math.max(-bounds.x, bounds.x + bounds.width);
-        const halfHeight = Math.max(-bounds.y, bounds.y + bounds.height);
-        void flow.fitBounds(
-          { x: -halfWidth, y: -halfHeight, width: 2 * halfWidth, height: 2 * halfHeight },
-          { padding: 0.2 },
-        );
-      },
-    });
-  }
+  useEffect(() => {
+    if (!flow || !canvas.current || lastFit.current === fitRequest) return;
+    const { centerNodeId, positions } = fitRequest ?? graph;
+    const center = positions.find((position) => position.nodeId === centerNodeId);
+    if (!center) return;
+    lastFit.current = fitRequest;
+    const visiblePositions = positions.filter(({ nodeId }) => visibleNodeIds.has(nodeId));
+    const bounds = getNodesBounds(visiblePositions.map(({ nodeId, canvasX, canvasY }) => ({
+      id: nodeId,
+      ...graphCardSize,
+      position: { x: canvasX, y: canvasY },
+      data: {},
+    })));
+    const x = center.canvasX + graphCardSize.width / 2;
+    const y = center.canvasY + graphCardSize.height / 2;
+    const halfWidth = Math.max(x - bounds.x, bounds.x + bounds.width - x);
+    const halfHeight = Math.max(y - bounds.y, bounds.y + bounds.height - y);
+    const { clientWidth, clientHeight } = canvas.current;
+    void flow.setViewport(getViewportForBounds(
+      { x: x - halfWidth, y: y - halfHeight, width: 2 * halfWidth, height: 2 * halfHeight },
+      clientWidth, clientHeight, 0.15, 1.25, 32,
+    ));
+  }, [fitRequest, flow, graph, visibleNodeIds]);
 
-  const error = arrangement.error ?? deleteEdges.error ?? updatePosition.error;
+  const error = deleteEdges.error ?? updatePosition.error;
 
   return (
     <div
+      ref={canvas}
       className="@container relative h-full w-full"
       onKeyDownCapture={(event) => {
-        if (event.key !== "Enter" && event.key !== " ") return;
         const target = event.target;
         if (!(target instanceof HTMLElement) || target.getAttribute("aria-haspopup") !== "dialog") return;
+        if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
+          const trigger = target.querySelector<HTMLElement>("[data-node-context-trigger]");
+          if (!trigger) return;
+          const bounds = trigger.getBoundingClientRect();
+          event.preventDefault();
+          event.stopPropagation();
+          openNodeContextMenu(trigger, bounds.left + bounds.width / 2, bounds.top + bounds.height / 2);
+          return;
+        }
+        if (event.key !== "Enter" && event.key !== " ") return;
         event.preventDefault();
         event.stopPropagation();
         target.click();
       }}
     >
       <ReactFlow
-        nodes={nodes}
-        edges={edges}
+        nodes={canvasNodes}
+        edges={canvasEdges}
         nodeTypes={graphNodeTypes}
         edgeTypes={graphEdgeTypes}
         onInit={setFlow}
@@ -137,33 +187,43 @@ export function GraphCanvas({
           if (event.currentTarget instanceof HTMLElement) event.currentTarget.focus({ preventScroll: true });
           onNodeSelect(node.id);
         }}
+        onNodeContextMenu={(event) => {
+          if (event.defaultPrevented) return;
+          const trigger = event.currentTarget.querySelector<HTMLElement>("[data-node-context-trigger]");
+          if (!trigger) return;
+          event.preventDefault();
+          openNodeContextMenu(trigger, event.clientX, event.clientY);
+        }}
         onPaneClick={() => onNodeSelect(null)}
-        nodesDraggable={!arrangement.isPending}
+        nodesDraggable={!arranging}
         minZoom={0.15}
-        fitView
-        fitViewOptions={{ maxZoom: 1.25, padding: 0.2 }}
         className="arbor-canvas"
       >
         <Background gap={24} size={1} />
-        <Controls orientation="horizontal" aria-label="Graph view controls">
+        <Controls orientation="horizontal" aria-label="Graph view controls" fitViewOptions={{ includeHiddenNodes: false, padding: 32 }}>
           <ControlButton
             type="button"
             className="arbor-arrange-control"
-            disabled={!canArrange}
-            onClick={handleArrange}
+            disabled={!canArrange || dragging || !flow}
+            onClick={onArrange}
             title="Arrange graph"
-            aria-label={arrangement.isPending ? "Arranging graph" : "Arrange graph"}
-            aria-busy={arrangement.isPending}
+            aria-label={arranging ? "Arranging graph" : "Arrange graph"}
+            aria-busy={arranging}
           >
             <Orbit aria-hidden="true" />
-            <span>{arrangement.isPending ? "Arranging…" : "Arrange graph"}</span>
           </ControlButton>
         </Controls>
+        <GraphExpansionControls
+          maxDepth={depths.maxDepth}
+          sliderMax={depths.sliderMax}
+          view={view}
+          onChange={(options) => setView({ ...options, centerNodeId: graph.centerNodeId })}
+        />
       </ReactFlow>
       {(selectedEdgeIds.length > 0 || error) && (
         <div className="absolute top-3 right-3 z-10 max-w-[calc(100%-1.5rem)] space-y-2">
           {selectedEdgeIds.length > 0 && (
-            <Button variant="outline" disabled={deleteEdges.isPending} onClick={() => removeEdges(selectedEdgeIds)}>
+            <Button size="compact" variant="outline" disabled={deleteEdges.isPending} onClick={() => removeEdges(selectedEdgeIds)}>
               {selectedEdgeIds.length === 1 ? "Remove link" : "Remove links"}
             </Button>
           )}

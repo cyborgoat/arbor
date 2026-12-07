@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import type { Edge, LayoutPoint, ProjectGraph } from "@/lib/graph.gen";
 import { arrangeGraph, graphCardSize } from "./graph-layout";
+import { toFlowNodes } from "./graph-elements";
 
 it("arranges questions in rings around the topic and routes around intervening cards", () => {
   const ids = ["topic", "recursion", "iteration", "base cases", "unlinked", "unlinked detail"];
@@ -13,7 +14,11 @@ it("arranges questions in rings around the topic and routes around intervening c
     { id: "related", fromNodeId: "unlinked", toNodeId: "unlinked detail", edgeType: "related", createdAt: "" },
   ];
   const graph: ProjectGraph = {
-    nodes: ids.map((id) => ({ id, question: id, notes: null, createdAt: "", updatedAt: "" })),
+    centerNodeId: "topic",
+    nodes: ids.map((id, index) => ({
+      id, question: id, notes: null, createdAt: "", updatedAt: "",
+      masteryLevel: index % 5, answerRevision: 2, masteryRevision: index ? 1 : null,
+    })),
     positions: ids.map((nodeId) => ({ nodeId, canvasX: 0, canvasY: 0 })),
     edges,
     layoutRoutes: [],
@@ -57,4 +62,22 @@ it("arranges questions in rings around the topic and routes around intervening c
       }
     }
   }
+
+  const recentered = arrangeGraph(graph, "iteration");
+  expect(recentered.expectedCenterNodeId).toBe("topic");
+  expect(recentered.centerNodeId).toBe("iteration");
+  expect(recentered.positions.find(({ nodeId }) => nodeId === "iteration")).toEqual({
+    nodeId: "iteration", canvasX: -graphCardSize.width / 2, canvasY: -graphCardSize.height / 2,
+  });
+  expect(recentered.positions.map(({ nodeId }) => nodeId).sort()).toEqual([...ids].sort());
+  expect(arrangeGraph({ ...graph, centerNodeId: "iteration" }, "topic").positions).toEqual(positions);
+
+  const cards = toFlowNodes({ ...graph, centerNodeId: "iteration" }, "topic");
+  const mastery = ["Unexplored", "Recognized", "Understood", "Applied", "Transferred"];
+  for (const [level, name] of mastery.entries()) {
+    expect(cards[level].data.masteryLevel).toBe(level);
+    expect(cards[level].ariaLabel).toContain(`Mastery ${level} · ${name}`);
+  }
+  expect(cards[0].ariaLabel).toMatch(/^Project topic: .*Unassessed\.$/);
+  expect(cards[2].ariaLabel).toMatch(/^Graph center: .*Assessment stale\.$/);
 });

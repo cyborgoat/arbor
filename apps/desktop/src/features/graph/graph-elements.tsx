@@ -9,20 +9,91 @@ import {
   type Node,
   type NodeProps,
 } from "@xyflow/react";
+import { CircleDot, Clock3, FileText, Paperclip, Sparkles, Trash2 } from "lucide-react";
+import { useContext } from "react";
+import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu";
+import { masteryFreshness, masteryLabel } from "@/features/learning/mastery";
 import { cn } from "@/lib/utils";
 import type { LayoutPoint, ProjectGraph } from "@/lib/graph.gen";
 import { getCardAnchor, graphCardSize, graphInputHandle, graphOutputHandle } from "./graph-layout";
+import { nodeContextActions } from "./node-context-actions";
 
-export type QuestionNode = Node<{ question: string; isRoot: boolean }, "question">;
+export type QuestionNode = Node<{
+  question: string;
+  isCenter: boolean;
+  isRoot: boolean;
+  masteryLevel: number;
+  freshness: string;
+}, "question">;
 export type GraphEdge = Edge<{ points?: LayoutPoint[] }>;
 
-function QuestionCard({ data, selected }: NodeProps<QuestionNode>) {
-  return (
-    <div className={cn("arbor-question-card", data.isRoot && "arbor-root-node", selected && "arbor-selected-node")}>
+function QuestionCard({ id, data, selected }: NodeProps<QuestionNode>) {
+  const actions = useContext(nodeContextActions);
+  const card = (
+    <div
+      data-node-context-trigger
+      data-mastery={data.masteryLevel}
+      className={cn("arbor-question-card", data.isCenter && "arbor-center-node", selected && "arbor-selected-node")}
+    >
       <Handle id={graphInputHandle} type="target" position={Position.Top} />
-      <span className="line-clamp-3 wrap-anywhere" title={data.question}>{data.question}</span>
+      <span className="line-clamp-2 wrap-anywhere" title={data.question}>{data.question}</span>
+      <span className="arbor-node-meta">
+        {data.isCenter && <span title="Graph center"><CircleDot size={13} aria-hidden="true" /></span>}
+        <span>{masteryLabel(data.masteryLevel)}</span>
+        {data.freshness === "Assessment stale" && (
+          <span title={data.freshness}><Clock3 size={13} aria-hidden="true" /></span>
+        )}
+      </span>
       <Handle id={graphOutputHandle} type="source" position={Position.Bottom} />
     </div>
+  );
+  if (!actions) return card;
+
+  return (
+    <ContextMenu>
+      <ContextMenuTrigger
+        asChild
+        onContextMenu={(event) => {
+          event.currentTarget.closest<HTMLElement>(".react-flow__node")?.focus({ preventScroll: true });
+        }}
+      >
+        {card}
+      </ContextMenuTrigger>
+      <ContextMenuContent
+        aria-label={`Actions for ${data.question}`}
+        onClick={(event) => event.stopPropagation()}
+        onContextMenu={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "Delete" || event.key === "Backspace") event.stopPropagation();
+        }}
+      >
+        <ContextMenuItem onSelect={() => actions.openDetails(id)}>
+          <FileText size={15} aria-hidden="true" /> Open node details
+        </ContextMenuItem>
+        <ContextMenuItem onSelect={() => actions.openDetails(id, "attachments")}>
+          <Paperclip size={15} aria-hidden="true" /> Attachments
+        </ContextMenuItem>
+        {!data.isCenter && (
+          <ContextMenuItem disabled={!actions.canArrange} onSelect={() => actions.setCenter(id)}>
+            <CircleDot size={15} aria-hidden="true" /> Set as graph center
+          </ContextMenuItem>
+        )}
+        <ContextMenuItem onSelect={() => actions.expand(id)}>
+          <Sparkles size={15} aria-hidden="true" /> {data.isRoot ? "Generate questions" : "Expand question"}
+        </ContextMenuItem>
+        {!data.isRoot && (
+          <>
+            <ContextMenuSeparator />
+            <ContextMenuItem disabled={!actions.canDelete(id)} className="text-destructive" onSelect={() => actions.delete(id)}>
+              <Trash2 size={15} aria-hidden="true" /> Delete node
+            </ContextMenuItem>
+          </>
+        )}
+      </ContextMenuContent>
+    </ContextMenu>
   );
 }
 
@@ -54,16 +125,19 @@ export function toFlowNodes(graph: ProjectGraph, rootId: string): QuestionNode[]
   const positions = new Map(graph.positions.map((position) => [position.nodeId, position]));
   return graph.nodes.map((node): QuestionNode => {
     const position = positions.get(node.id);
+    const isCenter = node.id === graph.centerNodeId;
     const isRoot = node.id === rootId;
+    const freshness = masteryFreshness(node.answerRevision, node.masteryRevision);
+    const role = isCenter ? "Graph center: " : isRoot ? "Project topic: " : "";
     return {
       id: node.id,
       type: "question",
       ...graphCardSize,
       position: { x: position?.canvasX ?? 0, y: position?.canvasY ?? 0 },
-      data: { question: node.question, isRoot },
-      ariaLabel: isRoot ? `Root: ${node.question}` : node.question,
+      data: { question: node.question, isCenter, isRoot, masteryLevel: node.masteryLevel, freshness },
+      ariaLabel: `${role}${node.question} · Mastery ${masteryLabel(node.masteryLevel)}. ${freshness}.`,
       ariaRole: "button",
-      domAttributes: { "aria-haspopup": "dialog" },
+      domAttributes: { "aria-haspopup": "dialog", "aria-keyshortcuts": "Shift+F10" },
       deletable: false,
     };
   });

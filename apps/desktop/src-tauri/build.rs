@@ -27,6 +27,11 @@ fn main() {
         "assess_node_answer",
         "cancel_answer_assessment",
         "review_answer_assessment",
+        "list_node_attachments",
+        "attach_node_file",
+        "read_node_attachment",
+        "save_node_attachment",
+        "remove_node_attachment",
     ]);
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(manifest))
         .expect("build Tauri metadata");

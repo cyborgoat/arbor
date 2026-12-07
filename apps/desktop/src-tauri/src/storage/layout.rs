@@ -78,18 +78,31 @@ fn position_map(positions: &[NodePosition]) -> Result<HashMap<&str, &NodePositio
     Ok(result)
 }
 
-fn prerequisite_ids(
+pub(super) fn load_center(connection: &Connection, project_id: &str) -> Result<String, GraphError> {
+    connection
+        .query_row(
+            "SELECT COALESCE(c.node_id, p.root_node_id) FROM projects p
+             LEFT JOIN project_graph_centers c ON c.project_id = p.id WHERE p.id = ?1",
+            [project_id],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(graph_storage_error)?
+        .ok_or(GraphError::ProjectNotFound)
+}
+
+fn edge_types(
     connection: &Connection,
     project_id: &str,
-) -> Result<HashSet<String>, GraphError> {
+) -> Result<HashMap<String, String>, GraphError> {
     let mut statement = connection
         .prepare(
-            "SELECT pe.edge_id FROM project_edges pe JOIN edges e ON e.id = pe.edge_id
-             WHERE pe.project_id = ?1 AND e.edge_type = 'prerequisite'",
+            "SELECT pe.edge_id, e.edge_type FROM project_edges pe JOIN edges e ON e.id = pe.edge_id
+             WHERE pe.project_id = ?1",
         )
         .map_err(graph_storage_error)?;
     statement
-        .query_map([project_id], |row| row.get(0))
+        .query_map([project_id], |row| Ok((row.get(0)?, row.get(1)?)))
         .map_err(graph_storage_error)?
         .collect::<Result<_, _>>()
         .map_err(graph_storage_error)
@@ -107,7 +120,7 @@ impl ProjectStore {
             .to_string();
         let expected = position_map(&input.expected_positions)?;
         let arranged = position_map(&input.positions)?;
-        if expected.is_empty()
+        if !arranged.contains_key(input.center_node_id.as_str())
             || arranged.len() != expected.len()
             || !arranged.keys().all(|id| expected.contains_key(id))
         {
@@ -130,6 +143,9 @@ impl ProjectStore {
             .0
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(graph_storage_error)?;
+        if load_center(&transaction, &project_id)? != input.expected_center_node_id {
+            return Err(GraphError::LayoutChanged);
+        }
         let current = read_node_positions(&transaction, &project_id)?;
         if current.len() != expected.len()
             || !current.iter().all(|position| {
@@ -143,9 +159,21 @@ impl ProjectStore {
         {
             return Err(GraphError::LayoutChanged);
         }
-        let prerequisites = prerequisite_ids(&transaction, &project_id)?;
-        if prerequisites.len() != route_ids.len()
-            || !route_ids.iter().all(|id| prerequisites.contains(*id))
+        let edges = edge_types(&transaction, &project_id)?;
+        let expected_edge_ids: HashSet<_> =
+            input.expected_edge_ids.iter().map(String::as_str).collect();
+        if edges.len() != expected_edge_ids.len()
+            || !edges
+                .keys()
+                .all(|id| expected_edge_ids.contains(id.as_str()))
+            || edges
+                .values()
+                .filter(|kind| *kind == "prerequisite")
+                .count()
+                != route_ids.len()
+            || !route_ids
+                .iter()
+                .all(|id| edges.get(*id).is_some_and(|kind| kind == "prerequisite"))
         {
             return Err(GraphError::LayoutChanged);
         }
@@ -159,6 +187,13 @@ impl ProjectStore {
                 "INSERT INTO project_layout_routes (project_id, routes_json) VALUES (?1, ?2)
                  ON CONFLICT(project_id) DO UPDATE SET routes_json = excluded.routes_json",
                 params![project_id, routes_json],
+            )
+            .map_err(graph_storage_error)?;
+        transaction
+            .execute(
+                "INSERT INTO project_graph_centers (project_id, node_id) VALUES (?1, ?2)
+                 ON CONFLICT(project_id) DO UPDATE SET node_id = excluded.node_id",
+                params![project_id, input.center_node_id],
             )
             .map_err(graph_storage_error)?;
         transaction.commit().map_err(graph_storage_error)
@@ -204,9 +239,13 @@ mod tests {
             })
             .unwrap();
 
-        let layout = |expected_positions: Vec<NodePosition>, offset: f64| SaveGraphLayoutInput {
+        let layout = |graph: crate::graph::ProjectGraph, offset: f64| SaveGraphLayoutInput {
             project_id: project.id.clone(),
-            positions: expected_positions
+            center_node_id: node.id.clone(),
+            expected_center_node_id: graph.center_node_id,
+            expected_edge_ids: graph.edges.into_iter().map(|edge| edge.id).collect(),
+            positions: graph
+                .positions
                 .iter()
                 .map(|position| NodePosition {
                     node_id: position.node_id.clone(),
@@ -214,7 +253,7 @@ mod tests {
                     canvas_y: position.canvas_y + offset,
                 })
                 .collect(),
-            expected_positions,
+            expected_positions: graph.positions,
             routes: vec![LayoutRoute {
                 edge_id: prerequisite.id.clone(),
                 points: vec![
@@ -225,11 +264,11 @@ mod tests {
         };
 
         let original = store.get_graph(&project.id).unwrap();
+        assert_eq!(original.center_node_id, project.root.id);
         assert!(original.layout_routes.is_empty());
-        store
-            .save_graph_layout(layout(original.positions, 12.0))
-            .unwrap();
+        store.save_graph_layout(layout(original, 12.0)).unwrap();
         let arranged = store.get_graph(&project.id).unwrap();
+        assert_eq!(arranged.center_node_id, node.id);
         assert_eq!(arranged.layout_routes[0].points[0].x, 12.0);
 
         store
@@ -241,7 +280,7 @@ mod tests {
             .unwrap();
         let before = store.get_graph(&project.id).unwrap();
         assert_eq!(
-            store.save_graph_layout(layout(before.positions, 20.0)),
+            store.save_graph_layout(layout(before, 20.0)),
             Err(GraphError::Storage)
         );
 
@@ -253,7 +292,7 @@ mod tests {
         store
             .update_node_position(UpdateNodePositionInput {
                 project_id: project.id.clone(),
-                node_id: node.id,
+                node_id: node.id.clone(),
                 canvas_x: 42.0,
                 canvas_y: 30.0,
             })
@@ -261,18 +300,16 @@ mod tests {
         let moved = store.get_graph(&project.id).unwrap();
         assert!(moved.layout_routes.is_empty());
         assert_eq!(
-            store.save_graph_layout(layout(reopened.positions, 20.0)),
+            store.save_graph_layout(layout(reopened, 20.0)),
             Err(GraphError::LayoutChanged)
         );
         assert_eq!(store.get_graph(&project.id).unwrap(), moved);
 
-        store
-            .save_graph_layout(layout(moved.positions, 20.0))
-            .unwrap();
+        store.save_graph_layout(layout(moved, 20.0)).unwrap();
         let before_delete = store.get_graph(&project.id).unwrap();
         store.delete_edge(&project.id, &prerequisite.id).unwrap();
         assert_eq!(
-            store.save_graph_layout(layout(before_delete.positions, 30.0)),
+            store.save_graph_layout(layout(before_delete, 30.0)),
             Err(GraphError::LayoutChanged)
         );
         assert!(
@@ -281,6 +318,26 @@ mod tests {
                 .unwrap()
                 .layout_routes
                 .is_empty()
+        );
+        let before_related_link = store.get_graph(&project.id).unwrap();
+        store
+            .create_edge(CreateEdgeInput {
+                project_id: project.id.clone(),
+                from_node_id: node.id.clone(),
+                to_node_id: project.root.id.clone(),
+                edge_type: EdgeType::Related,
+            })
+            .unwrap();
+        let mut stale = layout(before_related_link, 30.0);
+        stale.routes.clear();
+        assert_eq!(
+            store.save_graph_layout(stale),
+            Err(GraphError::LayoutChanged)
+        );
+        store.delete_node(&project.id, &node.id).unwrap();
+        assert_eq!(
+            store.get_graph(&project.id).unwrap().center_node_id,
+            project.root.id
         );
     }
 }

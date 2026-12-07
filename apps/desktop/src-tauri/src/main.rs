@@ -1,6 +1,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod ai;
+mod attachment_commands;
+mod attachments;
 mod commands;
 mod graph;
 mod learning;
@@ -16,7 +18,7 @@ use std::{fs, sync::Mutex};
 use tauri::Manager;
 
 fn main() {
-    let builder = tauri::Builder::default();
+    let builder = tauri::Builder::default().plugin(tauri_plugin_dialog::init());
     #[cfg(target_os = "macos")]
     let builder = builder
         .menu(|app| {
@@ -80,6 +82,11 @@ fn main() {
             learning_commands::assess_node_answer,
             learning_commands::cancel_answer_assessment,
             learning_commands::review_answer_assessment,
+            attachment_commands::list_node_attachments,
+            attachment_commands::attach_node_file,
+            attachment_commands::read_node_attachment,
+            attachment_commands::save_node_attachment,
+            attachment_commands::remove_node_attachment,
         ])
         .run(tauri::generate_context!())
         .expect("start Arbor");

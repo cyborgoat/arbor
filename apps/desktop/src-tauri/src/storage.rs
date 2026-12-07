@@ -10,13 +10,14 @@ use crate::graph::{
 };
 use crate::projects::{CreateProjectInput, Project, ProjectError, ProjectSummary, RootNode};
 
+mod attachments;
 mod layout;
 mod learning;
 mod proposals;
 mod provider;
 mod setup;
 
-use layout::{load_layout_routes, read_node_positions, write_node_position};
+use layout::{load_center, load_layout_routes, read_node_positions, write_node_position};
 
 const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0001_project_library.sql"),
@@ -26,6 +27,8 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0005_node_learning.sql"),
     include_str!("../migrations/0006_guided_project_setup.sql"),
     include_str!("../migrations/0007_graph_layout.sql"),
+    include_str!("../migrations/0008_graph_centers.sql"),
+    include_str!("../migrations/0009_node_attachments.sql"),
 ];
 
 #[derive(Debug, thiserror::Error)]
@@ -154,23 +157,16 @@ impl ProjectStore {
     }
 
     pub fn get_graph(&self, project_id: &str) -> Result<ProjectGraph, GraphError> {
-        let project_id = Uuid::parse_str(project_id).map_err(|_| GraphError::ProjectNotFound)?;
-        let project_exists: bool = self
-            .0
-            .query_row(
-                "SELECT EXISTS(SELECT 1 FROM projects WHERE id = ?1)",
-                [project_id.to_string()],
-                |row| row.get(0),
-            )
-            .map_err(graph_storage_error)?;
-        if !project_exists {
-            return Err(GraphError::ProjectNotFound);
-        }
+        let project_id = Uuid::parse_str(project_id)
+            .map_err(|_| GraphError::ProjectNotFound)?
+            .to_string();
+        let center_node_id = load_center(&self.0, &project_id)?;
 
         let mut stmt = self
             .0
             .prepare(
-                "SELECT n.id, n.question, n.notes, n.created_at, n.updated_at
+                "SELECT n.id, n.question, n.notes, n.created_at, n.updated_at,
+                        n.mastery_level, n.answer_revision, n.mastery_revision
                  FROM nodes n
                  JOIN project_nodes pn ON pn.node_id = n.id
                  WHERE pn.project_id = ?1
@@ -178,20 +174,12 @@ impl ProjectStore {
             )
             .map_err(graph_storage_error)?;
         let nodes = stmt
-            .query_map([project_id.to_string()], |row| {
-                Ok(Node {
-                    id: row.get(0)?,
-                    question: row.get(1)?,
-                    notes: row.get(2)?,
-                    created_at: row.get(3)?,
-                    updated_at: row.get(4)?,
-                })
-            })
+            .query_map([&project_id], read_graph_node)
             .map_err(graph_storage_error)?
             .collect::<Result<Vec<_>, _>>()
             .map_err(graph_storage_error)?;
 
-        let positions = read_node_positions(&self.0, &project_id.to_string())?;
+        let positions = read_node_positions(&self.0, &project_id)?;
 
         let mut stmt = self
             .0
@@ -204,7 +192,7 @@ impl ProjectStore {
             )
             .map_err(graph_storage_error)?;
         let edges = stmt
-            .query_map([project_id.to_string()], |row| {
+            .query_map([&project_id], |row| {
                 let edge_type_str: String = row.get(3)?;
                 let edge_type = match edge_type_str.as_str() {
                     "prerequisite" => EdgeType::Prerequisite,
@@ -224,10 +212,11 @@ impl ProjectStore {
             .map_err(graph_storage_error)?;
 
         Ok(ProjectGraph {
+            center_node_id,
             nodes,
             positions,
             edges,
-            layout_routes: load_layout_routes(&self.0, &project_id.to_string())?,
+            layout_routes: load_layout_routes(&self.0, &project_id)?,
         })
     }
 
@@ -326,17 +315,10 @@ impl ProjectStore {
 
         let node = transaction
             .query_row(
-                "SELECT id, question, notes, created_at, updated_at FROM nodes WHERE id = ?1",
+                "SELECT id, question, notes, created_at, updated_at,
+                        mastery_level, answer_revision, mastery_revision FROM nodes WHERE id = ?1",
                 [node_id.to_string()],
-                |row| {
-                    Ok(Node {
-                        id: row.get(0)?,
-                        question: row.get(1)?,
-                        notes: row.get(2)?,
-                        created_at: row.get(3)?,
-                        updated_at: row.get(4)?,
-                    })
-                },
+                read_graph_node,
             )
             .map_err(graph_storage_error)?;
 
@@ -480,6 +462,19 @@ impl ProjectStore {
     }
 }
 
+fn read_graph_node(row: &rusqlite::Row<'_>) -> rusqlite::Result<Node> {
+    Ok(Node {
+        id: row.get(0)?,
+        question: row.get(1)?,
+        notes: row.get(2)?,
+        created_at: row.get(3)?,
+        updated_at: row.get(4)?,
+        mastery_level: row.get(5)?,
+        answer_revision: row.get(6)?,
+        mastery_revision: row.get(7)?,
+    })
+}
+
 fn insert_project_node(
     transaction: &rusqlite::Transaction,
     project_id: Uuid,
@@ -505,6 +500,9 @@ fn insert_project_node(
         id: node_id,
         question,
         notes: None,
+        mastery_level: 0,
+        answer_revision: 0,
+        mastery_revision: None,
         created_at: now.to_owned(),
         updated_at: now.to_owned(),
     })

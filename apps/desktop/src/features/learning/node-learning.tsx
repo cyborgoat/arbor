@@ -7,9 +7,8 @@ import type { Assessment, NodeLearning as LearningRecord, ReviewAssessmentInput 
 import {
   nodeAnswerKey, nodeAssessmentKey, nodeLearningQuery, useAssessAnswer, useReviewAssessment, useSaveAnswer,
 } from "./queries";
+import { masteryFreshness, masteryLabel, masteryLevels } from "./mastery";
 
-const levels = ["Unexplored", "Recognized", "Understood", "Applied", "Transferred"];
-const levelLabel = (level: number) => `${level} · ${levels[level]}`;
 const rubricLabels = {
   correctness: "Correctness",
   completeness: "Completeness",
@@ -56,9 +55,7 @@ function AnswerEditor({ nodeId, record }: { nodeId: string; record: LearningReco
   const saveError = latestSave?.status === "error" ? latestSave.error : null;
   const isAssessing = latestAssessment?.status === "pending";
   const runId = (latestAssessment?.variables as { runId: string } | undefined)?.runId;
-  const revisionStatus = answer.masteryRevision === null
-    ? "Unassessed"
-    : answer.masteryRevision === answer.revision ? "Current" : "Assessment stale";
+  const revisionStatus = masteryFreshness(answer.revision, answer.masteryRevision);
   const text = draft ?? answer.text;
   const canReview = !isSaving && !saveError && text === answer.text && !review.isPending;
 
@@ -91,7 +88,7 @@ function AnswerEditor({ nodeId, record }: { nodeId: string; record: LearningReco
         </div>
       )}
       <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
-        <p className="text-sm font-medium">Mastery {levelLabel(answer.masteryLevel)}</p>
+        <p className="text-sm font-medium">Mastery {masteryLabel(answer.masteryLevel)}</p>
         <span role="status" className="text-xs text-muted-foreground">{revisionStatus}</span>
       </div>
       <div className="space-y-2">
@@ -153,7 +150,7 @@ function AssessmentDetails({ assessment, latest, current, canReview, onReview }:
   return (
     <details open={latest} className="rounded-md border border-border text-sm">
       <summary className="cursor-pointer px-3 py-2 font-medium">
-        {pending ? "Proposed" : "Recorded"} {levelLabel(acceptedLevel ?? feedback.proposedLevel)}
+        {pending ? "Proposed" : "Recorded"} {masteryLabel(acceptedLevel ?? feedback.proposedLevel)}
         {!current && <span className="text-muted-foreground"> · Stale</span>}
       </summary>
       <div className="space-y-2 border-t border-border p-3">
@@ -175,7 +172,7 @@ function AssessmentDetails({ assessment, latest, current, canReview, onReview }:
           {date} · Answer revision {assessment.answerRevision} · Rubric v{assessment.rubricVersion} · {assessment.model}
         </p>
         {!pending && acceptedLevel !== feedback.proposedLevel && (
-          <p className="text-xs">Model proposed {levelLabel(feedback.proposedLevel)}.</p>
+          <p className="text-xs">Model proposed {masteryLabel(feedback.proposedLevel)}.</p>
         )}
         {current && pending && (
           <div className="space-y-2 pt-1">
@@ -187,7 +184,7 @@ function AssessmentDetails({ assessment, latest, current, canReview, onReview }:
                 onChange={(event) => setSelectedLevel(Number(event.target.value))}
                 disabled={!canReview}
               >
-                {levels.map((_, index) => <option key={index} value={index}>{levelLabel(index)}</option>)}
+                {masteryLevels.map((_, index) => <option key={index} value={index}>{masteryLabel(index)}</option>)}
               </select>
             </label>
             <Button variant="outline" disabled={!canReview}

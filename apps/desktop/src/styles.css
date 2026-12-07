@@ -28,30 +28,63 @@
 }
 
 .arbor-question-card {
+  --mastery-tint: var(--card);
+  --mastery-accent: #65705f;
   position: relative;
   display: flex;
-  align-items: center;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
   width: 100%;
   height: 100%;
-  padding: 12px 14px;
+  padding: 8px 12px;
   border: 1px solid var(--input);
   border-radius: 8px;
-  background: var(--card);
+  background: var(--mastery-tint);
+  box-shadow: inset 3px 0 var(--mastery-accent);
   color: var(--foreground);
   font: 500 14px/1.35 var(--font-sans);
   text-align: left;
 }
 
-.arbor-question-card.arbor-root-node {
-  border-color: var(--primary-hover);
-  background: var(--accent);
+.arbor-question-card[data-mastery="1"] {
+  --mastery-tint: #fff5de;
+  --mastery-accent: #865a18;
+}
+
+.arbor-question-card[data-mastery="2"] {
+  --mastery-tint: #eaf3fe;
+  --mastery-accent: #345d8e;
+}
+
+.arbor-question-card[data-mastery="3"] {
+  --mastery-tint: #e7f4e6;
+  --mastery-accent: #356747;
+}
+
+.arbor-question-card[data-mastery="4"] {
+  --mastery-tint: #f4ebfa;
+  --mastery-accent: #704a88;
+}
+
+.arbor-question-card.arbor-center-node {
+  border-color: var(--mastery-accent);
   font-weight: 600;
+}
+
+.arbor-node-meta {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--mastery-accent);
+  font: 600 11px/1.2 var(--font-sans);
 }
 
 .arbor-question-card.arbor-selected-node,
 .react-flow__node:focus-visible .arbor-question-card {
   border-color: var(--primary);
-  box-shadow: 0 0 0 2px var(--primary);
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
 }
 
 .arbor-question-card .react-flow__handle {
@@ -105,13 +138,7 @@
 }
 
 .arbor-canvas .arbor-arrange-control {
-  width: auto;
-  min-width: 30px;
-  gap: 6px;
-  padding-inline: 8px;
   border-left: 1px solid var(--border);
-  font-size: 12px;
-  font-weight: 600;
 }
 
 .arbor-canvas .arbor-arrange-control svg {
@@ -122,10 +149,6 @@
 }
 
 @container (max-width: 260px) {
-  .arbor-arrange-control span {
-    display: none;
-  }
-
   .arbor-canvas .react-flow__controls-button {
     width: 24px;
     min-width: 0;

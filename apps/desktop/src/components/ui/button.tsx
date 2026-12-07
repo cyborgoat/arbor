@@ -9,6 +9,11 @@ const buttonVariants = cva(
       variant: {
         default: "bg-primary text-primary-foreground hover:bg-primary-hover",
         outline: "border border-input bg-card text-foreground hover:bg-muted",
+        ghost: "text-muted-foreground hover:bg-muted hover:text-foreground",
+      },
+      size: {
+        compact: "h-8 gap-1.5 px-2.5 py-0 text-xs",
+        icon: "size-8 px-0 py-0",
       },
     },
     defaultVariants: { variant: "default" },
@@ -18,6 +23,7 @@ const buttonVariants = cva(
 export function Button({
   className,
   variant,
+  size,
   type = "button",
   ...props
 }: ComponentProps<"button"> & VariantProps<typeof buttonVariants>) {
@@ -25,7 +31,7 @@ export function Button({
     <button
       data-slot="button"
       type={type}
-      className={cn(buttonVariants({ variant }), className)}
+      className={cn(buttonVariants({ variant, size }), className)}
       {...props}
     />
   );

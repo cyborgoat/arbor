@@ -31,6 +31,11 @@
     "allow-save-node-answer",
     "allow-assess-node-answer",
     "allow-cancel-answer-assessment",
-    "allow-review-answer-assessment"
+    "allow-review-answer-assessment",
+    "allow-list-node-attachments",
+    "allow-attach-node-file",
+    "allow-read-node-attachment",
+    "allow-save-node-attachment",
+    "allow-remove-node-attachment"
   ]
 }

@@ -128,8 +128,8 @@ function routeBetween(
   ];
 }
 
-export function arrangeGraph(graph: ProjectGraph, rootId: string): Arrangement {
-  const placements = placeRings(graphRings(graph, rootId));
+export function arrangeGraph(graph: ProjectGraph, centerNodeId: string): Arrangement {
+  const placements = placeRings(graphRings(graph, centerNodeId));
   const cards = [...placements.values()];
   const positions: NodePosition[] = [];
   for (const [nodeId, { center }] of placements) {
@@ -145,5 +145,12 @@ export function arrangeGraph(graph: ProjectGraph, rootId: string): Arrangement {
     if (!source || !target) throw new Error("Missing prerequisite node");
     return { edgeId: edge.id, points: routeBetween(source, target, cards) };
   });
-  return { expectedPositions: graph.positions, positions, routes };
+  return {
+    centerNodeId,
+    expectedCenterNodeId: graph.centerNodeId,
+    expectedEdgeIds: graph.edges.map(({ id }) => id),
+    expectedPositions: graph.positions,
+    positions,
+    routes,
+  };
 }

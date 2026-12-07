@@ -1,10 +1,17 @@
-import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
+import { queryOptions, useMutation, useQueryClient, type QueryFilters } from "@tanstack/react-query";
 import { learning } from "@/lib/learning-ipc";
 import type { NodeLearning } from "@/lib/learning.gen";
+import type { ProjectGraph } from "@/lib/graph.gen";
 
 export const answerSaveKey = ["node-answer"] as const;
 export const nodeAnswerKey = (nodeId: string) => [...answerSaveKey, nodeId] as const;
 export const nodeAssessmentKey = (nodeId: string) => ["assess-answer", nodeId] as const;
+
+const containingGraphs = (nodeId: string): QueryFilters => ({
+  queryKey: ["graph"],
+  predicate: ({ state }) =>
+    (state.data as ProjectGraph | undefined)?.nodes.some((node) => node.id === nodeId) ?? true,
+});
 
 export const nodeLearningQuery = (nodeId: string) =>
   queryOptions({
@@ -29,7 +36,11 @@ export function useSaveAnswer(nodeId: string, refreshProgress?: () => Promise<vo
     },
     onSettled: async () => {
       if (client.isMutating({ mutationKey, exact: true }) === 1) {
-        await Promise.all([client.invalidateQueries({ queryKey }), refreshProgress?.()]);
+        await Promise.all([
+          client.invalidateQueries({ queryKey }),
+          client.invalidateQueries(containingGraphs(nodeId)),
+          refreshProgress?.(),
+        ]);
       }
     },
   });
@@ -50,6 +61,7 @@ export function useReviewAssessment(nodeId: string) {
   return useMutation({
     scope: { id: `learning:${nodeId}` },
     mutationFn: learning.review,
+    onSuccess: () => client.invalidateQueries(containingGraphs(nodeId)),
     onSettled: () => client.invalidateQueries({ queryKey: nodeLearningQuery(nodeId).queryKey }),
   });
 }

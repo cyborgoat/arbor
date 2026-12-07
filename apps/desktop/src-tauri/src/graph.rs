@@ -97,6 +97,11 @@ pub struct Node {
     pub id: String,
     pub question: String,
     pub notes: Option<String>,
+    pub mastery_level: u8,
+    #[cfg_attr(test, ts(type = "number"))]
+    pub answer_revision: i64,
+    #[cfg_attr(test, ts(type = "number | null"))]
+    pub mastery_revision: Option<i64>,
     pub created_at: String,
     pub updated_at: String,
 }
@@ -131,6 +136,9 @@ pub struct LayoutRoute {
 #[serde(rename_all = "camelCase")]
 pub struct SaveGraphLayoutInput {
     pub project_id: String,
+    pub center_node_id: String,
+    pub expected_center_node_id: String,
+    pub expected_edge_ids: Vec<String>,
     pub expected_positions: Vec<NodePosition>,
     pub positions: Vec<NodePosition>,
     pub routes: Vec<LayoutRoute>,
@@ -151,6 +159,7 @@ pub struct Edge {
 #[cfg_attr(test, derive(TS))]
 #[serde(rename_all = "camelCase")]
 pub struct ProjectGraph {
+    pub center_node_id: String,
     pub nodes: Vec<Node>,
     pub positions: Vec<NodePosition>,
     pub edges: Vec<Edge>,

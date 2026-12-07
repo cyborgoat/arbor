@@ -39,7 +39,10 @@ export function useSaveNodeNotes(nodeId: string) {
     onSuccess: (savedNode) => {
       queryClient.setQueriesData<ProjectGraph>({ queryKey: ["graph"] }, (graph) => {
         if (!graph?.nodes.some((node) => node.id === savedNode.id)) return graph;
-        return { ...graph, nodes: graph.nodes.map((node) => node.id === savedNode.id ? savedNode : node) };
+        return {
+          ...graph,
+          nodes: graph.nodes.map((node) => node.id === savedNode.id ? { ...node, notes: savedNode.notes } : node),
+        };
       });
     },
   });
@@ -71,12 +74,12 @@ export function useUpdateNodePosition(projectId: string) {
   });
 }
 
-export function useSaveGraphLayout(projectId: string, rootId: string) {
+export function useSaveGraphLayout(projectId: string) {
   const queryClient = useQueryClient();
   const queryKey = graphQuery(projectId).queryKey;
   return useMutation({
     scope: { id: `position:${projectId}` },
-    mutationFn: async (graph: ProjectGraph) => {
+    mutationFn: async ({ graph, centerNodeId }: { graph: ProjectGraph; centerNodeId: string }) => {
       let worker: Worker | undefined;
       let arrangement: ReturnType<typeof arrangeGraph>;
       try {
@@ -86,7 +89,7 @@ export function useSaveGraphLayout(projectId: string, rootId: string) {
           layoutWorker.onmessage = ({ data }) => resolve(data);
           layoutWorker.onerror = reject;
           layoutWorker.onmessageerror = reject;
-          layoutWorker.postMessage({ graph, rootId });
+          layoutWorker.postMessage({ graph, centerNodeId });
         });
       } catch (error) {
         throw new Error("Arbor couldn’t arrange the graph. Try Arrange graph again.", { cause: error });
@@ -94,24 +97,27 @@ export function useSaveGraphLayout(projectId: string, rootId: string) {
         worker?.terminate();
       }
       await graphIpc.saveGraphLayout({ projectId, ...arrangement });
-      return arrangement.positions;
+      return { centerNodeId, positions: arrangement.positions };
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey }),
   });
 }
 
-export function useDeleteNode(projectId: string) {
+export function useDeleteNode(projectId: string, onDeleted: (nodeId: string) => void) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ nodeId }: { nodeId: string }) =>
       graphIpc.deleteNode(projectId, nodeId),
-    onSuccess: (_, { nodeId }) => {
+    onSuccess: async (_, { nodeId }) => {
       const cache = queryClient.getMutationCache();
       for (const mutationKey of [nodeNoteKey(nodeId), nodeAnswerKey(nodeId)]) {
         for (const mutation of cache.findAll({ mutationKey })) cache.remove(mutation);
       }
-      void queryClient.invalidateQueries({ queryKey: nodeLearningQuery(nodeId).queryKey });
-      void queryClient.invalidateQueries({ queryKey: ["graph", projectId] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: nodeLearningQuery(nodeId).queryKey }),
+        queryClient.invalidateQueries({ queryKey: ["graph", projectId] }),
+      ]);
+      onDeleted(nodeId);
     },
   });
 }
