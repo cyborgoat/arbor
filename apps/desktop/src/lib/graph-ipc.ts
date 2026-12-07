@@ -6,6 +6,7 @@ import type {
   GraphError,
   Node,
   ProjectGraph,
+  SaveGraphLayoutInput,
   UpdateNodeInput,
   UpdateNodePositionInput,
 } from "./graph.gen";
@@ -19,6 +20,8 @@ const messages: Record<GraphError, string> = {
   edgeNotFound: "This link could not be found.",
   projectNotFound: "This project could not be found.",
   duplicateEdge: "This link already exists.",
+  invalidLayout: "Arbor couldn’t save this arrangement. Try Arrange graph again.",
+  layoutChanged: "The graph changed while it was being arranged. Try Arrange graph again.",
   storage: "Arbor couldn’t save or load your graph. Try again.",
 };
 
@@ -52,6 +55,10 @@ export async function updateNodePosition(
   input: UpdateNodePositionInput
 ): Promise<void> {
   return call<void>("update_node_position", { input });
+}
+
+export async function saveGraphLayout(input: SaveGraphLayoutInput): Promise<void> {
+  return call<void>("save_graph_layout", { input });
 }
 
 export async function deleteNode(

@@ -3,10 +3,13 @@ fn main() {
         "create_project",
         "list_projects",
         "get_project",
+        "get_project_setup",
+        "finish_project_setup",
         "get_graph",
         "create_node",
         "update_node",
         "update_node_position",
+        "save_graph_layout",
         "delete_node",
         "create_edge",
         "delete_edge",
@@ -15,6 +18,7 @@ fn main() {
         "start_provider_test",
         "cancel_provider_test",
         "start_graph_proposal",
+        "start_setup_questions",
         "cancel_graph_proposal",
         "accept_graph_proposal",
         "discard_graph_proposal",
@@ -23,6 +27,11 @@ fn main() {
         "assess_node_answer",
         "cancel_answer_assessment",
         "review_answer_assessment",
+        "list_node_attachments",
+        "attach_node_file",
+        "read_node_attachment",
+        "save_node_attachment",
+        "remove_node_attachment",
     ]);
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(manifest))
         .expect("build Tauri metadata");

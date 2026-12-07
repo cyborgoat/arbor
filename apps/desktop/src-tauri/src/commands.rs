@@ -4,10 +4,11 @@ use tauri::State;
 
 use crate::{
     graph::{
-        CreateEdgeInput, CreateNodeInput, Edge, GraphError, Node, ProjectGraph, UpdateNodeInput,
-        UpdateNodePositionInput,
+        CreateEdgeInput, CreateNodeInput, Edge, GraphError, Node, ProjectGraph,
+        SaveGraphLayoutInput, UpdateNodeInput, UpdateNodePositionInput,
     },
     projects::{CreateProjectInput, Project, ProjectError, ProjectSummary},
+    setup::ProjectSetup,
     storage::ProjectStore,
 };
 
@@ -21,8 +22,9 @@ fn lock(state: &AppState) -> Result<MutexGuard<'_, ProjectStore>, ProjectError> 
 pub fn create_project(
     state: State<'_, AppState>,
     input: CreateProjectInput,
+    guided: Option<bool>,
 ) -> Result<Project, ProjectError> {
-    lock(&state)?.create(input)
+    lock(&state)?.create(input, guided.unwrap_or_default())
 }
 
 #[tauri::command]
@@ -33,6 +35,23 @@ pub fn list_projects(state: State<'_, AppState>) -> Result<Vec<ProjectSummary>, 
 #[tauri::command]
 pub fn get_project(state: State<'_, AppState>, id: String) -> Result<Project, ProjectError> {
     lock(&state)?.get(&id)
+}
+
+#[tauri::command]
+pub(crate) fn get_project_setup(
+    state: State<'_, AppState>,
+    project_id: String,
+) -> Result<ProjectSetup, ProjectError> {
+    lock(&state)?.get_project_setup(&project_id)
+}
+
+#[tauri::command]
+pub(crate) fn finish_project_setup(
+    state: State<'_, AppState>,
+    project_id: String,
+    manual: bool,
+) -> Result<Project, ProjectError> {
+    lock(&state)?.finish_project_setup(&project_id, manual)
 }
 
 #[tauri::command]
@@ -67,6 +86,16 @@ pub fn update_node_position(
     lock(&state)
         .map_err(|_| GraphError::Storage)?
         .update_node_position(input)
+}
+
+#[tauri::command]
+pub fn save_graph_layout(
+    state: State<'_, AppState>,
+    input: SaveGraphLayoutInput,
+) -> Result<(), GraphError> {
+    lock(&state)
+        .map_err(|_| GraphError::Storage)?
+        .save_graph_layout(input)
 }
 
 #[tauri::command]

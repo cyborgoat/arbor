@@ -8,10 +8,13 @@
     "allow-create-project",
     "allow-list-projects",
     "allow-get-project",
+    "allow-get-project-setup",
+    "allow-finish-project-setup",
     "allow-get-graph",
     "allow-create-node",
     "allow-update-node",
     "allow-update-node-position",
+    "allow-save-graph-layout",
     "allow-delete-node",
     "allow-create-edge",
     "allow-delete-edge",
@@ -20,6 +23,7 @@
     "allow-start-provider-test",
     "allow-cancel-provider-test",
     "allow-start-graph-proposal",
+    "allow-start-setup-questions",
     "allow-cancel-graph-proposal",
     "allow-accept-graph-proposal",
     "allow-discard-graph-proposal",
@@ -27,6 +31,11 @@
     "allow-save-node-answer",
     "allow-assess-node-answer",
     "allow-cancel-answer-assessment",
-    "allow-review-answer-assessment"
+    "allow-review-answer-assessment",
+    "allow-list-node-attachments",
+    "allow-attach-node-file",
+    "allow-read-node-attachment",
+    "allow-save-node-attachment",
+    "allow-remove-node-attachment"
   ]
 }

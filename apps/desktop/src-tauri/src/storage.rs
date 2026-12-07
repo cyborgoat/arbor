@@ -10,9 +10,14 @@ use crate::graph::{
 };
 use crate::projects::{CreateProjectInput, Project, ProjectError, ProjectSummary, RootNode};
 
+mod attachments;
+mod layout;
 mod learning;
 mod proposals;
 mod provider;
+mod setup;
+
+use layout::{load_center, load_layout_routes, read_node_positions, write_node_position};
 
 const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0001_project_library.sql"),
@@ -20,6 +25,10 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0003_provider_settings.sql"),
     include_str!("../migrations/0004_graph_proposals.sql"),
     include_str!("../migrations/0005_node_learning.sql"),
+    include_str!("../migrations/0006_guided_project_setup.sql"),
+    include_str!("../migrations/0007_graph_layout.sql"),
+    include_str!("../migrations/0008_graph_centers.sql"),
+    include_str!("../migrations/0009_node_attachments.sql"),
 ];
 
 #[derive(Debug, thiserror::Error)]
@@ -52,7 +61,11 @@ impl ProjectStore {
         Ok(Self(connection))
     }
 
-    pub fn create(&mut self, input: CreateProjectInput) -> Result<Project, ProjectError> {
+    pub fn create(
+        &mut self,
+        input: CreateProjectInput,
+        guided: bool,
+    ) -> Result<Project, ProjectError> {
         let CreateProjectInput { title, goal } = input.validate()?;
         let id = Uuid::new_v4().to_string();
         let root = RootNode {
@@ -74,9 +87,9 @@ impl ProjectStore {
             .map_err(storage_error)?;
         transaction
             .execute(
-                "INSERT INTO projects (id, title, goal, root_node_id, created_at, updated_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?5)",
-                params![id, title, goal, root.id, now],
+                "INSERT INTO projects (id, title, goal, root_node_id, created_at, updated_at, setup_pending)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?5, ?6)",
+                params![id, title, goal, root.id, now, guided],
             )
             .map_err(storage_error)?;
         transaction
@@ -94,13 +107,14 @@ impl ProjectStore {
             root,
             created_at: now.clone(),
             updated_at: now,
+            setup_pending: guided,
         })
     }
 
     pub fn list(&self) -> Result<Vec<ProjectSummary>, ProjectError> {
         let mut statement = self
             .0
-            .prepare("SELECT id, title, updated_at FROM projects ORDER BY updated_at DESC, id")
+            .prepare("SELECT id, title, updated_at, setup_pending FROM projects ORDER BY updated_at DESC, id")
             .map_err(storage_error)?;
         let rows = statement
             .query_map([], |row| {
@@ -108,6 +122,7 @@ impl ProjectStore {
                     id: row.get(0)?,
                     title: row.get(1)?,
                     updated_at: row.get(2)?,
+                    setup_pending: row.get(3)?,
                 })
             })
             .map_err(storage_error)?;
@@ -118,7 +133,7 @@ impl ProjectStore {
         let id = Uuid::parse_str(id).map_err(|_| ProjectError::NotFound)?;
         self.0
             .query_row(
-                "SELECT p.id, p.title, p.goal, n.id, n.question, p.created_at, p.updated_at
+                "SELECT p.id, p.title, p.goal, n.id, n.question, p.created_at, p.updated_at, p.setup_pending
                  FROM projects p JOIN nodes n ON n.id = p.root_node_id WHERE p.id = ?1",
                 [id.to_string()],
                 |row| {
@@ -132,6 +147,7 @@ impl ProjectStore {
                         },
                         created_at: row.get(5)?,
                         updated_at: row.get(6)?,
+                        setup_pending: row.get(7)?,
                     })
                 },
             )
@@ -141,23 +157,16 @@ impl ProjectStore {
     }
 
     pub fn get_graph(&self, project_id: &str) -> Result<ProjectGraph, GraphError> {
-        let project_id = Uuid::parse_str(project_id).map_err(|_| GraphError::ProjectNotFound)?;
-        let project_exists: bool = self
-            .0
-            .query_row(
-                "SELECT EXISTS(SELECT 1 FROM projects WHERE id = ?1)",
-                [project_id.to_string()],
-                |row| row.get(0),
-            )
-            .map_err(graph_storage_error)?;
-        if !project_exists {
-            return Err(GraphError::ProjectNotFound);
-        }
+        let project_id = Uuid::parse_str(project_id)
+            .map_err(|_| GraphError::ProjectNotFound)?
+            .to_string();
+        let center_node_id = load_center(&self.0, &project_id)?;
 
         let mut stmt = self
             .0
             .prepare(
-                "SELECT n.id, n.question, n.notes, n.created_at, n.updated_at
+                "SELECT n.id, n.question, n.notes, n.created_at, n.updated_at,
+                        n.mastery_level, n.answer_revision, n.mastery_revision
                  FROM nodes n
                  JOIN project_nodes pn ON pn.node_id = n.id
                  WHERE pn.project_id = ?1
@@ -165,38 +174,12 @@ impl ProjectStore {
             )
             .map_err(graph_storage_error)?;
         let nodes = stmt
-            .query_map([project_id.to_string()], |row| {
-                Ok(Node {
-                    id: row.get(0)?,
-                    question: row.get(1)?,
-                    notes: row.get(2)?,
-                    created_at: row.get(3)?,
-                    updated_at: row.get(4)?,
-                })
-            })
+            .query_map([&project_id], read_graph_node)
             .map_err(graph_storage_error)?
             .collect::<Result<Vec<_>, _>>()
             .map_err(graph_storage_error)?;
 
-        let mut stmt = self
-            .0
-            .prepare(
-                "SELECT node_id, canvas_x, canvas_y
-                 FROM project_nodes
-                 WHERE project_id = ?1",
-            )
-            .map_err(graph_storage_error)?;
-        let positions = stmt
-            .query_map([project_id.to_string()], |row| {
-                Ok(NodePosition {
-                    node_id: row.get(0)?,
-                    canvas_x: row.get(1)?,
-                    canvas_y: row.get(2)?,
-                })
-            })
-            .map_err(graph_storage_error)?
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(graph_storage_error)?;
+        let positions = read_node_positions(&self.0, &project_id)?;
 
         let mut stmt = self
             .0
@@ -209,7 +192,7 @@ impl ProjectStore {
             )
             .map_err(graph_storage_error)?;
         let edges = stmt
-            .query_map([project_id.to_string()], |row| {
+            .query_map([&project_id], |row| {
                 let edge_type_str: String = row.get(3)?;
                 let edge_type = match edge_type_str.as_str() {
                     "prerequisite" => EdgeType::Prerequisite,
@@ -229,9 +212,11 @@ impl ProjectStore {
             .map_err(graph_storage_error)?;
 
         Ok(ProjectGraph {
+            center_node_id,
             nodes,
             positions,
             edges,
+            layout_routes: load_layout_routes(&self.0, &project_id)?,
         })
     }
 
@@ -330,17 +315,10 @@ impl ProjectStore {
 
         let node = transaction
             .query_row(
-                "SELECT id, question, notes, created_at, updated_at FROM nodes WHERE id = ?1",
+                "SELECT id, question, notes, created_at, updated_at,
+                        mastery_level, answer_revision, mastery_revision FROM nodes WHERE id = ?1",
                 [node_id.to_string()],
-                |row| {
-                    Ok(Node {
-                        id: row.get(0)?,
-                        question: row.get(1)?,
-                        notes: row.get(2)?,
-                        created_at: row.get(3)?,
-                        updated_at: row.get(4)?,
-                    })
-                },
+                read_graph_node,
             )
             .map_err(graph_storage_error)?;
 
@@ -362,25 +340,15 @@ impl ProjectStore {
         let project_id = Uuid::parse_str(&project_id).map_err(|_| GraphError::ProjectNotFound)?;
         let node_id = Uuid::parse_str(&node_id).map_err(|_| GraphError::NodeNotFound)?;
 
-        let updated = self
-            .0
-            .execute(
-                "UPDATE project_nodes SET canvas_x = ?1, canvas_y = ?2
-                 WHERE project_id = ?3 AND node_id = ?4",
-                params![
-                    canvas_x,
-                    canvas_y,
-                    project_id.to_string(),
-                    node_id.to_string()
-                ],
-            )
-            .map_err(graph_storage_error)?;
-
-        if updated == 0 {
-            return Err(GraphError::NodeNotFound);
-        }
-
-        Ok(())
+        write_node_position(
+            &self.0,
+            &project_id.to_string(),
+            &NodePosition {
+                node_id: node_id.to_string(),
+                canvas_x,
+                canvas_y,
+            },
+        )
     }
 
     pub fn delete_node(&mut self, project_id: &str, node_id: &str) -> Result<(), GraphError> {
@@ -494,6 +462,19 @@ impl ProjectStore {
     }
 }
 
+fn read_graph_node(row: &rusqlite::Row<'_>) -> rusqlite::Result<Node> {
+    Ok(Node {
+        id: row.get(0)?,
+        question: row.get(1)?,
+        notes: row.get(2)?,
+        created_at: row.get(3)?,
+        updated_at: row.get(4)?,
+        mastery_level: row.get(5)?,
+        answer_revision: row.get(6)?,
+        mastery_revision: row.get(7)?,
+    })
+}
+
 fn insert_project_node(
     transaction: &rusqlite::Transaction,
     project_id: Uuid,
@@ -519,6 +500,9 @@ fn insert_project_node(
         id: node_id,
         question,
         notes: None,
+        mastery_level: 0,
+        answer_revision: 0,
+        mastery_revision: None,
         created_at: now.to_owned(),
         updated_at: now.to_owned(),
     })
@@ -685,10 +669,13 @@ mod tests {
         let mut store = ProjectStore::open(&path).unwrap();
         assert!(store.list().unwrap().is_empty());
         let project = store
-            .create(CreateProjectInput {
-                title: "  How do tides work? ".into(),
-                goal: Some(" Explain spring tides. ".into()),
-            })
+            .create(
+                CreateProjectInput {
+                    title: "  How do tides work? ".into(),
+                    goal: Some(" Explain spring tides. ".into()),
+                },
+                false,
+            )
             .unwrap();
 
         drop(store);
@@ -709,10 +696,13 @@ mod tests {
         let mut store = ProjectStore::open(&path).unwrap();
 
         let project = store
-            .create(CreateProjectInput {
-                title: "Graph test".into(),
-                goal: None,
-            })
+            .create(
+                CreateProjectInput {
+                    title: "Graph test".into(),
+                    goal: None,
+                },
+                false,
+            )
             .unwrap();
 
         let node1 = store
@@ -805,10 +795,13 @@ mod tests {
     fn prerequisite_cycles_are_rejected() {
         let mut store = ProjectStore::open(Path::new(":memory:")).unwrap();
         let project = store
-            .create(CreateProjectInput {
-                title: "Cycle test".into(),
-                goal: None,
-            })
+            .create(
+                CreateProjectInput {
+                    title: "Cycle test".into(),
+                    goal: None,
+                },
+                false,
+            )
             .unwrap();
 
         let node1 = store
@@ -873,10 +866,13 @@ mod tests {
     fn related_edges_allow_cycles() {
         let mut store = ProjectStore::open(Path::new(":memory:")).unwrap();
         let project = store
-            .create(CreateProjectInput {
-                title: "Related edges test".into(),
-                goal: None,
-            })
+            .create(
+                CreateProjectInput {
+                    title: "Related edges test".into(),
+                    goal: None,
+                },
+                false,
+            )
             .unwrap();
 
         let node1 = store
@@ -923,10 +919,13 @@ mod tests {
     fn deleting_node_removes_its_edges() {
         let mut store = ProjectStore::open(Path::new(":memory:")).unwrap();
         let project = store
-            .create(CreateProjectInput {
-                title: "Delete test".into(),
-                goal: None,
-            })
+            .create(
+                CreateProjectInput {
+                    title: "Delete test".into(),
+                    goal: None,
+                },
+                false,
+            )
             .unwrap();
 
         let node1 = store
@@ -967,10 +966,13 @@ mod tests {
     fn root_node_cannot_be_deleted() {
         let mut store = ProjectStore::open(Path::new(":memory:")).unwrap();
         let project = store
-            .create(CreateProjectInput {
-                title: "Root test".into(),
-                goal: None,
-            })
+            .create(
+                CreateProjectInput {
+                    title: "Root test".into(),
+                    goal: None,
+                },
+                false,
+            )
             .unwrap();
 
         let result = store.delete_node(&project.id, &project.root.id);
@@ -981,17 +983,23 @@ mod tests {
     fn invalid_and_failed_creates_leave_no_partial_data() {
         let mut store = ProjectStore::open(Path::new(":memory:")).unwrap();
         assert_eq!(
-            store.create(CreateProjectInput {
-                title: " ".into(),
-                goal: None
-            }),
+            store.create(
+                CreateProjectInput {
+                    title: " ".into(),
+                    goal: None
+                },
+                false
+            ),
             Err(ProjectError::InvalidTitle)
         );
         assert_eq!(
-            store.create(CreateProjectInput {
-                title: "Tides".into(),
-                goal: Some("x".repeat(1001))
-            }),
+            store.create(
+                CreateProjectInput {
+                    title: "Tides".into(),
+                    goal: Some("x".repeat(1001))
+                },
+                false
+            ),
             Err(ProjectError::InvalidGoal)
         );
 
@@ -1003,10 +1011,13 @@ mod tests {
             )
             .unwrap();
         assert_eq!(
-            store.create(CreateProjectInput {
-                title: "Tides".into(),
-                goal: None
-            }),
+            store.create(
+                CreateProjectInput {
+                    title: "Tides".into(),
+                    goal: None
+                },
+                false
+            ),
             Err(ProjectError::Storage)
         );
         assert!(store.list().unwrap().is_empty());

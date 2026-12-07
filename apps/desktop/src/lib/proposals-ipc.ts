@@ -53,6 +53,8 @@ function parseReason(value: string): unknown {
 export const proposals = {
   start: (input: StartProposalInput, onEvent: (event: ProposalEvent) => void) =>
     call<string>("start_graph_proposal", { input, onEvent: new Channel(onEvent) }),
+  startSetup: (projectId: string, runId: string) =>
+    call<void>("start_setup_questions", { projectId, runId }),
   cancel: (runId: string) => call<void>("cancel_graph_proposal", { runId }),
   discard: (proposalId: string) => call<void>("discard_graph_proposal", { proposalId }),
   accept: (input: AcceptProposalInput) => call<number>("accept_graph_proposal", { input }),

@@ -1,6 +1,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod ai;
+mod attachment_commands;
+mod attachments;
 mod commands;
 mod graph;
 mod learning;
@@ -9,13 +11,14 @@ mod projects;
 mod proposal_commands;
 mod proposals;
 mod provider_commands;
+mod setup;
 mod storage;
 
 use std::{fs, sync::Mutex};
 use tauri::Manager;
 
 fn main() {
-    let builder = tauri::Builder::default();
+    let builder = tauri::Builder::default().plugin(tauri_plugin_dialog::init());
     #[cfg(target_os = "macos")]
     let builder = builder
         .menu(|app| {
@@ -55,10 +58,13 @@ fn main() {
             commands::create_project,
             commands::list_projects,
             commands::get_project,
+            commands::get_project_setup,
+            commands::finish_project_setup,
             commands::get_graph,
             commands::create_node,
             commands::update_node,
             commands::update_node_position,
+            commands::save_graph_layout,
             commands::delete_node,
             commands::create_edge,
             commands::delete_edge,
@@ -67,6 +73,7 @@ fn main() {
             provider_commands::start_provider_test,
             provider_commands::cancel_provider_test,
             proposal_commands::start_graph_proposal,
+            proposal_commands::start_setup_questions,
             proposal_commands::cancel_graph_proposal,
             proposal_commands::accept_graph_proposal,
             proposal_commands::discard_graph_proposal,
@@ -75,6 +82,11 @@ fn main() {
             learning_commands::assess_node_answer,
             learning_commands::cancel_answer_assessment,
             learning_commands::review_answer_assessment,
+            attachment_commands::list_node_attachments,
+            attachment_commands::attach_node_file,
+            attachment_commands::read_node_attachment,
+            attachment_commands::save_node_attachment,
+            attachment_commands::remove_node_attachment,
         ])
         .run(tauri::generate_context!())
         .expect("start Arbor");

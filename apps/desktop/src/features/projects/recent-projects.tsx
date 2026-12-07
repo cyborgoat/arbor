@@ -45,6 +45,7 @@ export function RecentProjects() {
                       {dateFormat.format(new Date(project.updatedAt))}
                     </time>
                   </span>
+                  {project.setupPending && <span className="text-sm font-medium text-primary">Continue setup</span>}
                   <ArrowUpRight size={16} className="shrink-0 text-muted-foreground" aria-hidden="true" />
                 </Link>
               </li>

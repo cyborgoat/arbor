@@ -17,6 +17,29 @@ use crate::{
 #[derive(Default)]
 pub(crate) struct ProposalRuns(Mutex<Option<(Uuid, CancellationToken)>>);
 
+impl ProposalRuns {
+    fn begin(&self, id: Uuid) -> Result<CancellationToken, ProposalError> {
+        let mut active = self.0.lock().map_err(|_| ProposalError::Storage)?;
+        if active.is_some() {
+            return Err(ProposalError::InProgress);
+        }
+        let cancel = CancellationToken::new();
+        *active = Some((id, cancel.clone()));
+        Ok(cancel)
+    }
+
+    fn finish(&self) {
+        if let Ok(mut active) = self.0.lock() {
+            *active = None;
+        }
+    }
+}
+
+enum GenerationTarget {
+    Graph(StartProposalInput),
+    Setup(String),
+}
+
 #[tauri::command]
 pub(crate) fn start_graph_proposal(
     app: AppHandle,
@@ -24,24 +47,17 @@ pub(crate) fn start_graph_proposal(
     input: StartProposalInput,
     on_event: Channel<ProposalEvent>,
 ) -> Result<String, ProposalError> {
-    let mut active = runs.0.lock().map_err(|_| ProposalError::Storage)?;
-    if active.is_some() {
-        return Err(ProposalError::InProgress);
-    }
     let id = Uuid::new_v4();
-    let cancel = CancellationToken::new();
-    *active = Some((id, cancel.clone()));
+    let cancel = runs.begin(id)?;
 
     async_runtime::spawn(async move {
-        let result = generate(&app, id, input, &cancel).await;
+        let result = generate(&app, id, GenerationTarget::Graph(input), &cancel).await;
         let runs = app.state::<ProposalRuns>();
         let event = match result {
             Ok(proposal) => ProposalEvent::Ready { proposal },
             Err(error) => ProposalEvent::Failed { error },
         };
-        if let Ok(mut active) = runs.0.lock() {
-            *active = None;
-        }
+        runs.finish();
         if on_event.send(event).is_err() {
             let _ = discard_graph_proposal(app, id.to_string()).await;
         }
@@ -50,17 +66,34 @@ pub(crate) fn start_graph_proposal(
     Ok(id.to_string())
 }
 
+#[tauri::command]
+pub(crate) async fn start_setup_questions(
+    app: AppHandle,
+    project_id: String,
+    run_id: String,
+) -> Result<(), ProposalError> {
+    let id = Uuid::parse_str(&run_id).map_err(|_| ProposalError::InvalidDecision)?;
+    let runs = app.state::<ProposalRuns>();
+    let cancel = runs.begin(id)?;
+    let result = generate(&app, id, GenerationTarget::Setup(project_id), &cancel).await;
+    runs.finish();
+    result.map(|_| ())
+}
+
 async fn generate(
     app: &AppHandle,
     id: Uuid,
-    input: StartProposalInput,
+    target: GenerationTarget,
     cancel: &CancellationToken,
 ) -> Result<GraphProposal, ProposalError> {
     let read_app = app.clone();
     let prepare = async_runtime::spawn_blocking(move || {
         let store = read_app.state::<AppState>();
         let store = store.lock().map_err(|_| ProposalError::Storage)?;
-        let context = store.proposal_context(input)?;
+        let context = match target {
+            GenerationTarget::Graph(input) => store.proposal_context(input)?,
+            GenerationTarget::Setup(project_id) => store.setup_proposal_context(&project_id)?,
+        };
         let (config, authorization) = store.provider_connection(&Keychain)?;
         Ok::<_, ProposalError>((context, config, authorization))
     });

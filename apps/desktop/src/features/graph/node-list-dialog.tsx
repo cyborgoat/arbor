@@ -2,17 +2,19 @@ import { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { masteryLabel } from "@/features/learning/mastery";
 import type { Node } from "@/lib/graph.gen";
 
 interface NodeListDialogProps {
   nodes: Node[];
   rootId: string;
+  centerId: string;
   selectedNodeId: string | null;
   onSelectNode: (nodeId: string) => void;
   onClose: () => void;
 }
 
-export function NodeListDialog({ nodes, rootId, selectedNodeId, onSelectNode, onClose }: NodeListDialogProps) {
+export function NodeListDialog({ nodes, rootId, centerId, selectedNodeId, onSelectNode, onClose }: NodeListDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const [search, setSearch] = useState("");
@@ -52,7 +54,7 @@ export function NodeListDialog({ nodes, rootId, selectedNodeId, onSelectNode, on
     >
       <div className="flex items-center justify-between gap-3 border-b border-border px-5 py-3">
         <h2 id="node-list-title" className="text-lg font-semibold">Find nodes</h2>
-        <Button variant="outline" onClick={dismiss} aria-label="Close node list" className="size-8 px-0">
+        <Button variant="ghost" size="icon" onClick={dismiss} aria-label="Close node list">
           <X size={16} aria-hidden="true" />
         </Button>
       </div>
@@ -82,7 +84,10 @@ export function NodeListDialog({ nodes, rootId, selectedNodeId, onSelectNode, on
                   }}
                   className="w-full rounded-md border border-border px-3 py-2 text-left hover:bg-accent aria-[current=true]:bg-accent"
                 >
-                  {node.id === rootId && <span className="block text-xs text-muted-foreground">Root</span>}
+                  <span className="block text-xs text-muted-foreground">
+                    {node.id === centerId ? "Graph center · " : node.id === rootId ? "Project topic · " : ""}
+                    {masteryLabel(node.masteryLevel)}
+                  </span>
                   <span className="block font-medium wrap-anywhere">{node.question}</span>
                   {node.notes && <span className="line-clamp-2 text-sm text-muted-foreground wrap-anywhere">{node.notes}</span>}
                 </button>

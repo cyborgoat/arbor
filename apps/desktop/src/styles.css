@@ -19,18 +19,141 @@
 .react-flow.arbor-canvas {
   color-scheme: light;
   --xy-background-color: var(--background);
-  --xy-background-pattern-dots-color: var(--input);
-  --xy-node-background-color: var(--card);
-  --xy-node-color: var(--foreground);
-  --xy-node-border: 1px solid var(--input);
-  --xy-edge-stroke: var(--muted-foreground);
+  --xy-background-pattern-dots-color: #c6cbbf;
+  --xy-edge-stroke: #6b786a;
+  --xy-edge-stroke-width: 1.45;
   --xy-edge-stroke-selected: var(--primary);
+  --xy-handle-background-color: var(--primary);
+  --xy-handle-border-color: var(--card);
 }
 
-.react-flow.arbor-canvas .arbor-root-node {
-  border: 2px solid var(--primary);
-  background: var(--accent);
+.arbor-question-card {
+  --mastery-tint: var(--card);
+  --mastery-accent: #65705f;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  width: 100%;
+  height: 100%;
+  padding: 8px 12px;
+  border: 1px solid var(--input);
+  border-radius: 8px;
+  background: var(--mastery-tint);
+  box-shadow: inset 3px 0 var(--mastery-accent);
+  color: var(--foreground);
+  font: 500 14px/1.35 var(--font-sans);
+  text-align: left;
+}
+
+.arbor-question-card[data-mastery="1"] {
+  --mastery-tint: #fff5de;
+  --mastery-accent: #865a18;
+}
+
+.arbor-question-card[data-mastery="2"] {
+  --mastery-tint: #eaf3fe;
+  --mastery-accent: #345d8e;
+}
+
+.arbor-question-card[data-mastery="3"] {
+  --mastery-tint: #e7f4e6;
+  --mastery-accent: #356747;
+}
+
+.arbor-question-card[data-mastery="4"] {
+  --mastery-tint: #f4ebfa;
+  --mastery-accent: #704a88;
+}
+
+.arbor-question-card.arbor-center-node {
+  border-color: var(--mastery-accent);
   font-weight: 600;
+}
+
+.arbor-node-meta {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--mastery-accent);
+  font: 600 11px/1.2 var(--font-sans);
+}
+
+.arbor-question-card.arbor-selected-node,
+.react-flow__node:focus-visible .arbor-question-card {
+  border-color: var(--primary);
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+
+.arbor-question-card .react-flow__handle {
+  width: 9px;
+  height: 9px;
+  opacity: 0.32;
+}
+
+.react-flow__node:hover .react-flow__handle,
+.react-flow__node:focus-within .react-flow__handle,
+.arbor-canvas:has(.react-flow__handle.connectingfrom) .react-flow__handle.connectionindicator {
+  opacity: 1;
+}
+
+.arbor-muted-edge .react-flow__edge-path {
+  opacity: 0.38;
+}
+
+.arbor-related-edge .react-flow__edge-path {
+  stroke: #8a9787;
+  stroke-dasharray: 4 5;
+}
+
+.arbor-incident-edge .react-flow__edge-path {
+  stroke: var(--primary-hover);
+}
+
+.arbor-canvas .react-flow__edge:is(.selected, :focus-visible, :hover) .react-flow__edge-path {
+  stroke: var(--primary);
+  opacity: 1;
+}
+
+.arbor-canvas .react-flow__controls {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card);
+  box-shadow: 0 1px 4px #202b2212;
+}
+
+.arbor-canvas .react-flow__controls-button {
+  width: 30px;
+  height: 30px;
+  border-bottom: 0;
+  background: var(--card);
+  color: var(--foreground);
+}
+
+.arbor-canvas .react-flow__controls-button:focus-visible {
+  outline-offset: -3px;
+}
+
+.arbor-canvas .arbor-arrange-control {
+  border-left: 1px solid var(--border);
+}
+
+.arbor-canvas .arbor-arrange-control svg {
+  width: 14px;
+  max-width: none;
+  max-height: none;
+  fill: none;
+}
+
+@container (max-width: 260px) {
+  .arbor-canvas .react-flow__controls-button {
+    width: 24px;
+    min-width: 0;
+    padding-inline: 4px;
+  }
 }
 
 @theme inline {
@@ -58,5 +181,29 @@
   :is(a, button, input, textarea):focus-visible {
     outline: 2px solid var(--primary);
     outline-offset: 3px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .setup-enter {
+    animation: setup-appear 220ms ease-out both;
+  }
+
+  .setup-question {
+    animation: setup-appear 240ms ease-out both;
+  }
+
+  .setup-progress > div {
+    animation: setup-progress 1.45s ease-in-out infinite alternate;
+  }
+
+  @keyframes setup-appear {
+    from { opacity: 0.55; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  @keyframes setup-progress {
+    from { transform: translateX(-70%); }
+    to { transform: translateX(180%); }
   }
 }

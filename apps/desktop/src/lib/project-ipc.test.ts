@@ -14,7 +14,7 @@ describe("project IPC", () => {
   it("sends the expected command arguments", async () => {
     const input = { title: "How do tides work?", goal: null };
     const timestamp = "2026-11-29T00:00:00.000Z";
-    const summary: ProjectSummary = { id: "project-id", title: input.title, updatedAt: timestamp };
+    const summary: ProjectSummary = { id: "project-id", title: input.title, updatedAt: timestamp, setupPending: false };
     const project: Project = {
       ...summary,
       goal: input.goal,

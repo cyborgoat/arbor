@@ -1,0 +1,9 @@
+// Generated from Rust IPC types. See AGENTS.md.
+
+export type AttachmentNode = { projectId: string, nodeId: string, };
+
+export type AttachmentRef = { node: AttachmentNode, materialId: string, };
+
+export type Attachment = { id: string, filename: string, mime: string, size: number, createdAt: string, };
+
+export type AttachmentError = "nodeNotFound" | "notFound" | "unsupported" | "tooLarge" | "read" | "write" | "storage";

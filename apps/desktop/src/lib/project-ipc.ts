@@ -1,15 +1,19 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import type { CreateProjectInput, Project, ProjectError, ProjectSummary } from "./projects.gen";
+import type { ProjectSetup } from "./setup.gen";
 
 interface ProjectCommands {
-  create_project: { args: { input: CreateProjectInput }; result: Project };
+  create_project: { args: { input: CreateProjectInput; guided?: boolean }; result: Project };
   list_projects: { args: undefined; result: ProjectSummary[] };
   get_project: { args: { id: string }; result: Project };
+  get_project_setup: { args: { projectId: string }; result: ProjectSetup };
+  finish_project_setup: { args: { projectId: string; manual: boolean }; result: Project };
 }
 
 const messages: Record<ProjectError, string> = {
   invalidTitle: "Enter a topic or question of up to 160 characters.",
   invalidGoal: "Use 1,000 characters or fewer for the learning goal.",
+  setupIncomplete: "Save an answer for every question you kept before opening the learning map.",
   notFound: "This project could not be found.",
   storage: "Arbor couldn’t access your project data. Try again.",
 };
@@ -33,7 +37,9 @@ async function call<Command extends keyof ProjectCommands>(
 }
 
 export const projects = {
-  create: (input: CreateProjectInput) => call("create_project", { input }),
+  create: (input: CreateProjectInput, guided?: boolean) => call("create_project", { input, guided }),
   list: () => call("list_projects", undefined),
   get: (id: string) => call("get_project", { id }),
+  getSetup: (projectId: string) => call("get_project_setup", { projectId }),
+  finishSetup: (projectId: string, manual: boolean) => call("finish_project_setup", { projectId, manual }),
 };

@@ -97,17 +97,51 @@ pub struct Node {
     pub id: String,
     pub question: String,
     pub notes: Option<String>,
+    pub mastery_level: u8,
+    #[cfg_attr(test, ts(type = "number"))]
+    pub answer_revision: i64,
+    #[cfg_attr(test, ts(type = "number | null"))]
+    pub mastery_revision: Option<i64>,
     pub created_at: String,
     pub updated_at: String,
 }
 
-#[derive(Debug, PartialEq, Serialize)]
+#[derive(Debug, Deserialize, PartialEq, Serialize)]
 #[cfg_attr(test, derive(TS))]
 #[serde(rename_all = "camelCase")]
 pub struct NodePosition {
     pub node_id: String,
     pub canvas_x: f64,
     pub canvas_y: f64,
+}
+
+#[derive(Debug, Deserialize, PartialEq, Serialize)]
+#[cfg_attr(test, derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct LayoutPoint {
+    pub x: f64,
+    pub y: f64,
+}
+
+#[derive(Debug, Deserialize, PartialEq, Serialize)]
+#[cfg_attr(test, derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct LayoutRoute {
+    pub edge_id: String,
+    pub points: Vec<LayoutPoint>,
+}
+
+#[derive(Debug, Deserialize)]
+#[cfg_attr(test, derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct SaveGraphLayoutInput {
+    pub project_id: String,
+    pub center_node_id: String,
+    pub expected_center_node_id: String,
+    pub expected_edge_ids: Vec<String>,
+    pub expected_positions: Vec<NodePosition>,
+    pub positions: Vec<NodePosition>,
+    pub routes: Vec<LayoutRoute>,
 }
 
 #[derive(Debug, PartialEq, Serialize)]
@@ -125,9 +159,11 @@ pub struct Edge {
 #[cfg_attr(test, derive(TS))]
 #[serde(rename_all = "camelCase")]
 pub struct ProjectGraph {
+    pub center_node_id: String,
     pub nodes: Vec<Node>,
     pub positions: Vec<NodePosition>,
     pub edges: Vec<Edge>,
+    pub layout_routes: Vec<LayoutRoute>,
 }
 
 #[derive(Debug, PartialEq, Eq, Serialize)]
@@ -142,6 +178,8 @@ pub enum GraphError {
     EdgeNotFound,
     ProjectNotFound,
     DuplicateEdge,
+    InvalidLayout,
+    LayoutChanged,
     Storage,
 }
 
@@ -162,6 +200,9 @@ mod tests {
             EdgeType::decl(&config),
             Node::decl(&config),
             NodePosition::decl(&config),
+            LayoutPoint::decl(&config),
+            LayoutRoute::decl(&config),
+            SaveGraphLayoutInput::decl(&config),
             Edge::decl(&config),
             ProjectGraph::decl(&config),
             GraphError::decl(&config),
