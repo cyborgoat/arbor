@@ -13,7 +13,9 @@ export function Home() {
         </p>
       </div>
       <CreateProjectForm />
-      <RecentProjects />
+      <div className="group-data-[projects-open=true]/page:hidden">
+        <RecentProjects />
+      </div>
     </main>
   );
 }

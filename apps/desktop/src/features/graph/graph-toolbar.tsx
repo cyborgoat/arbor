@@ -1,4 +1,3 @@
-import { Link } from "@tanstack/react-router";
 import { CircleDot, Link2, PanelLeft, Plus, Search, Sparkles, Undo2 } from "lucide-react";
 import { ActionMenu, ActionMenuItem } from "@/components/ui/action-menu";
 import { Button } from "@/components/ui/button";
@@ -76,14 +75,5 @@ export function GraphToolbar({
         </ActionMenuItem>
       </ActionMenu>
     </header>
-  );
-}
-
-export function WorkspaceNavigation() {
-  return (
-    <nav aria-label="Arbor" className="flex items-center gap-3 text-sm text-muted-foreground">
-      <Link to="/" className="rounded px-1 py-1 hover:text-primary">All projects</Link>
-      <Link to="/settings" className="rounded px-1 py-1 hover:text-primary">Settings</Link>
-    </nav>
   );
 }

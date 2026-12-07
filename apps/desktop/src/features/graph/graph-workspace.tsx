@@ -2,16 +2,16 @@ import { useState } from "react";
 import { useIsMutating, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { nodeAnswerKey } from "@/features/learning/queries";
+import { ProjectNavigation, ProjectSidebar } from "@/features/projects/project-sidebar";
 import { projectDetails } from "@/features/projects/queries";
 import type { EdgeType, Node as ProjectNode, ProjectGraph } from "@/lib/graph.gen";
 import { graphPositionKey, graphQuery, nodeNoteKey, useCreateEdge, useDeleteNode, useSaveGraphLayout } from "./queries";
 import { GraphCanvas } from "./graph-canvas";
 import { AddNodeDialog, LinkNodesDialog } from "./graph-edit-dialog";
-import { GraphToolbar, WorkspaceNavigation } from "./graph-toolbar";
+import { GraphToolbar } from "./graph-toolbar";
 import { NodeDetailsDialog } from "./node-details-dialog";
 import { nodeContextActions } from "./node-context-actions";
 import { NodeListDialog } from "./node-list-dialog";
-import { ProjectSidebar } from "./project-sidebar";
 import { ProposalDialog } from "./proposal-dialog";
 
 export function GraphWorkspace({ projectId }: { projectId: string }) {
@@ -35,7 +35,7 @@ export function GraphWorkspace({ projectId }: { projectId: string }) {
     const error = graph.error ?? project.error;
     return (
       <main className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-4">
-        <WorkspaceNavigation />
+        <ProjectNavigation />
         {error ? (
           <>
             <p role="alert" className="text-destructive">{error.message}</p>
@@ -154,7 +154,7 @@ export function GraphWorkspace({ projectId }: { projectId: string }) {
         </p>
       )}
       <div className="relative flex min-h-0 flex-1 overflow-hidden">
-        <ProjectSidebar project={project.data} open={projectsOpen} onClose={closeProjects} />
+        <ProjectSidebar goal={project.data.goal} open={projectsOpen} onClose={closeProjects} showNavigation />
         <div className="min-w-0 flex-1">
           <nodeContextActions.Provider value={{
             openDetails,
