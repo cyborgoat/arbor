@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
+import { ScrollPanel } from "@/components/ui/scroll-panel";
 import { graphQuery } from "@/features/graph/queries";
 import {
   awaitPendingAnswerSaves,
@@ -225,9 +226,9 @@ export function InitializeProject({
           : "Arbor is finishing your project and assessing each starter answer. This may take a moment."
       }
     >
-      <Card>
-        <CardContent className="space-y-5 pt-6">
-          <div className="flex items-start gap-4">
+      <Card className="flex min-h-0 flex-1 flex-col overflow-hidden">
+        <CardContent className="flex min-h-0 flex-1 flex-col gap-4 pt-5">
+          <div className="flex shrink-0 items-start gap-4">
             <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-accent text-primary">
               {phase === "failed" ? (
                 <AlertCircle className="size-5" aria-hidden="true" />
@@ -242,24 +243,6 @@ export function InitializeProject({
                   {doneCount} of {items.length} ready
                 </p>
               </div>
-              <ol aria-label="Initialization status" className="space-y-2">
-                {items.map((item) => (
-                  <li
-                    key={item.nodeId}
-                    className="flex items-start gap-3 rounded-xl border border-border/80 bg-muted/25 px-3 py-2.5"
-                  >
-                    <StatusIcon status={item.status} />
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm font-medium leading-snug wrap-anywhere text-foreground">
-                        {item.question}
-                      </p>
-                      <p className="mt-0.5 text-xs text-muted-foreground">
-                        {statusLabel(item)}
-                      </p>
-                    </div>
-                  </li>
-                ))}
-              </ol>
               {error && <p role="alert" className="text-sm font-medium text-destructive">{error}</p>}
               {phase === "failed" && !finishedSetup && (
                 <Button variant="outline" size="compact" onClick={onCancel}>
@@ -273,6 +256,26 @@ export function InitializeProject({
               )}
             </div>
           </div>
+          <ScrollPanel fill label="Initialization status">
+            <ol className="space-y-2 pr-1">
+              {items.map((item) => (
+                <li
+                  key={item.nodeId}
+                  className="flex items-start gap-3 rounded-xl border border-border/80 bg-muted/25 px-3 py-2.5"
+                >
+                  <StatusIcon status={item.status} />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-medium leading-snug wrap-anywhere text-foreground">
+                      {item.question}
+                    </p>
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      {statusLabel(item)}
+                    </p>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </ScrollPanel>
         </CardContent>
       </Card>
     </SetupFrame>
