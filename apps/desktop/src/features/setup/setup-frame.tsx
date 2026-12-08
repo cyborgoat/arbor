@@ -25,8 +25,12 @@ export function SetupFrame({
   }, [title]);
 
   return (
-    <main ref={page} className="mx-auto w-full max-w-[56rem] px-5 pt-6 pb-12 sm:px-9 sm:pt-9" aria-labelledby="setup-heading">
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+    <main
+      ref={page}
+      className="mx-auto flex h-full min-h-0 w-full max-w-[56rem] flex-col px-5 pt-5 pb-5 sm:px-9 sm:pt-7 sm:pb-6"
+      aria-labelledby="setup-heading"
+    >
+      <div className="mb-4 flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <p className="min-w-0 text-sm font-semibold wrap-anywhere text-primary">{project}</p>
         <Button asChild variant="ghost" size="compact">
           <Link to="/">
@@ -35,7 +39,7 @@ export function SetupFrame({
         </Button>
       </div>
 
-      <ol aria-label="Project setup progress" className="mb-8 grid grid-cols-3 gap-2 sm:gap-3">
+      <ol aria-label="Project setup progress" className="mb-5 grid shrink-0 grid-cols-3 gap-2 sm:gap-3">
         {steps.map((label, index) => {
           const isActive = index === step;
           const isComplete = index < step;
@@ -82,8 +86,8 @@ export function SetupFrame({
         })}
       </ol>
 
-      <div key={title} className="setup-enter">
-        <header className="mb-6 max-w-[40rem]">
+      <div key={title} className="setup-enter flex min-h-0 flex-1 flex-col">
+        <header className="mb-4 max-w-[40rem] shrink-0">
           <h1
             ref={heading}
             tabIndex={-1}
@@ -92,9 +96,9 @@ export function SetupFrame({
           >
             {title}
           </h1>
-          <p className="mt-2.5 max-w-[58ch] text-[15px] leading-relaxed text-muted-foreground">{description}</p>
+          <p className="mt-2 max-w-[58ch] text-[15px] leading-relaxed text-muted-foreground">{description}</p>
         </header>
-        {children}
+        <div className="flex min-h-0 flex-1 flex-col">{children}</div>
       </div>
     </main>
   );

@@ -2,6 +2,7 @@ import { ArrowRight, Map, MessageSquareText, Sprout } from "lucide-react";
 import type { ReactNode } from "react";
 import { Badge, masteryBadgeClass } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { ScrollPanel, StickyActionBar } from "@/components/ui/scroll-panel";
 import { masteryLabel } from "@/features/learning/mastery";
 import type { Project } from "@/lib/projects.gen";
 import { SetupFrame } from "./setup-frame";
@@ -39,87 +40,91 @@ export function SetupSummary({
           : "Starter answers are in place. Here’s a quick look at where you stand before you open the map."
       }
     >
-      <div className="setup-enter space-y-8">
-        <section
-          aria-label="Starter readiness"
-          className="overflow-hidden rounded-2xl border border-border/85 bg-card shadow-xs"
-        >
-          <div className="border-b border-border/80 bg-gradient-to-br from-accent/90 via-card to-card px-5 py-5 sm:px-6">
-            <div className="flex items-start gap-3.5">
-              <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-primary text-primary-foreground shadow-xs">
-                <Sprout className="size-5" aria-hidden="true" />
-              </span>
-              <div className="min-w-0 space-y-1">
-                <p className="text-sm font-semibold text-primary">
-                  {assessed} of {topics.length} starter topic{topics.length === 1 ? "" : "s"} ready
-                </p>
-                <p className="text-[15px] leading-relaxed text-muted-foreground">
-                  {incomplete
-                    ? `${failed} still need attention. Open any node later to reassess.`
-                    : "Each topic below is a node on your map. Open one to deepen, reassess, or branch outward."}
-                </p>
-              </div>
-            </div>
-          </div>
-
-          <ol className="divide-y divide-border/70">
-            {topics.map((topic, index) => (
-              <li
-                key={topic.nodeId}
-                className="flex items-start gap-3 px-5 py-3.5 sm:px-6"
-                style={{ animationDelay: `${index * 40}ms` }}
-              >
-                <span
-                  className="mt-0.5 grid size-6 shrink-0 place-items-center rounded-full bg-muted text-[11px] font-semibold text-muted-foreground"
-                  aria-hidden="true"
-                >
-                  {index + 1}
-                </span>
-                <div className="min-w-0 flex-1 space-y-1.5">
-                  <p className="text-sm font-medium leading-snug wrap-anywhere text-foreground">
-                    {topic.question}
-                  </p>
-                  {topic.status === "error" ? (
-                    <p className="text-xs font-medium text-destructive">
-                      {topic.message ?? "Assessment did not finish — retry from the node drawer."}
+      <div className="setup-enter flex min-h-0 flex-1 flex-col">
+        <ScrollPanel fill label="Setup summary" className="pr-0.5">
+          <div className="space-y-6 pb-2">
+            <section
+              aria-label="Starter readiness"
+              className="overflow-hidden rounded-2xl border border-border/85 bg-card shadow-xs"
+            >
+              <div className="border-b border-border/80 bg-gradient-to-br from-accent/90 via-card to-card px-5 py-4 sm:px-6">
+                <div className="flex items-start gap-3.5">
+                  <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-primary text-primary-foreground shadow-xs">
+                    <Sprout className="size-5" aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0 space-y-1">
+                    <p className="text-sm font-semibold text-primary">
+                      {assessed} of {topics.length} starter topic{topics.length === 1 ? "" : "s"} ready
                     </p>
-                  ) : topic.masteryLevel != null ? (
-                    <Badge variant="outline" className={masteryBadgeClass(topic.masteryLevel)}>
-                      {masteryLabel(topic.masteryLevel)}
-                    </Badge>
-                  ) : (
-                    <p className="text-xs text-muted-foreground">Mastery recorded</p>
-                  )}
+                    <p className="text-[15px] leading-relaxed text-muted-foreground">
+                      {incomplete
+                        ? `${failed} still need attention. Open any node later to reassess.`
+                        : "Each topic below is a node on your map. Open one to deepen, reassess, or branch outward."}
+                    </p>
+                  </div>
                 </div>
-              </li>
-            ))}
-          </ol>
-        </section>
+              </div>
 
-        <section aria-labelledby="setup-next-heading" className="space-y-3">
-          <h2 id="setup-next-heading" className="text-sm font-semibold text-foreground">
-            How to start
-          </h2>
-          <ul className="grid gap-2.5 sm:grid-cols-3">
-            <Tip
-              icon={<Map className="size-4" aria-hidden="true" />}
-              title="Explore the map"
-              body="Follow prerequisite links from your root to see how topics connect."
-            />
-            <Tip
-              icon={<MessageSquareText className="size-4" aria-hidden="true" />}
-              title="Open a node"
-              body="Review your answer, materials, and assessment history in one place."
-            />
-            <Tip
-              icon={<Sprout className="size-4" aria-hidden="true" />}
-              title="Grow as you go"
-              body="Reassess anytime. Mastery updates from your latest kept assessment."
-            />
-          </ul>
-        </section>
+              <ol className="divide-y divide-border/70">
+                {topics.map((topic, index) => (
+                  <li
+                    key={topic.nodeId}
+                    className="flex items-start gap-3 px-5 py-3.5 sm:px-6"
+                    style={{ animationDelay: `${index * 40}ms` }}
+                  >
+                    <span
+                      className="mt-0.5 grid size-6 shrink-0 place-items-center rounded-full bg-muted text-[11px] font-semibold text-muted-foreground"
+                      aria-hidden="true"
+                    >
+                      {index + 1}
+                    </span>
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <p className="text-sm font-medium leading-snug wrap-anywhere text-foreground">
+                        {topic.question}
+                      </p>
+                      {topic.status === "error" ? (
+                        <p className="text-xs font-medium text-destructive">
+                          {topic.message ?? "Assessment did not finish — retry from the node drawer."}
+                        </p>
+                      ) : topic.masteryLevel != null ? (
+                        <Badge variant="outline" className={masteryBadgeClass(topic.masteryLevel)}>
+                          {masteryLabel(topic.masteryLevel)}
+                        </Badge>
+                      ) : (
+                        <p className="text-xs text-muted-foreground">Mastery recorded</p>
+                      )}
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            </section>
 
-        <div className="flex flex-wrap items-center gap-3 pt-1">
+            <section aria-labelledby="setup-next-heading" className="space-y-3">
+              <h2 id="setup-next-heading" className="text-sm font-semibold text-foreground">
+                How to start
+              </h2>
+              <ul className="grid gap-2.5 sm:grid-cols-3">
+                <Tip
+                  icon={<Map className="size-4" aria-hidden="true" />}
+                  title="Explore the map"
+                  body="Follow prerequisite links from your root to see how topics connect."
+                />
+                <Tip
+                  icon={<MessageSquareText className="size-4" aria-hidden="true" />}
+                  title="Open a node"
+                  body="Review your answer, materials, and assessment history in one place."
+                />
+                <Tip
+                  icon={<Sprout className="size-4" aria-hidden="true" />}
+                  title="Grow as you go"
+                  body="Reassess anytime. Mastery updates from your latest kept assessment."
+                />
+              </ul>
+            </section>
+          </div>
+        </ScrollPanel>
+
+        <StickyActionBar className="flex flex-wrap items-center gap-3">
           <Button size="default" onClick={onEnterMap}>
             Enter learning map
             <ArrowRight className="size-4" aria-hidden="true" />
@@ -127,7 +132,7 @@ export function SetupSummary({
           <p className="text-xs text-muted-foreground">
             You can reopen this project from Recent projects anytime.
           </p>
-        </div>
+        </StickyActionBar>
       </div>
     </SetupFrame>
   );

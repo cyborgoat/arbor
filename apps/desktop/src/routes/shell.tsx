@@ -1,6 +1,7 @@
 import { Outlet, useMatch } from "@tanstack/react-router";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/features/projects/project-sidebar";
+import { cn } from "@/lib/utils";
 
 export function Shell() {
   const workspace = useMatch({ from: "/projects/$projectId", shouldThrow: false });
@@ -21,6 +22,8 @@ export function Shell() {
         : "New project";
 
   const hideChrome = Boolean(workspace || material);
+  // Setup uses nested ScrollPanels; keep the shell from owning the page scroll.
+  const nestScroll = isSetup;
 
   return (
     <SidebarProvider>
@@ -31,7 +34,12 @@ export function Shell() {
             <span className="truncate text-sm font-medium text-muted-foreground">{pageLabel}</span>
           </header>
         )}
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto">
+        <div
+          className={cn(
+            "flex min-h-0 min-w-0 flex-1 flex-col",
+            nestScroll ? "overflow-hidden" : "overflow-auto",
+          )}
+        >
           <Outlet />
         </div>
       </SidebarInset>
