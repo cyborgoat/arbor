@@ -129,7 +129,7 @@ pub struct NodePosition {
     pub canvas_y: f64,
 }
 
-#[derive(Debug, Deserialize, PartialEq, Serialize)]
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[cfg_attr(test, derive(TS))]
 #[serde(rename_all = "camelCase")]
 pub struct LayoutPoint {
@@ -137,7 +137,7 @@ pub struct LayoutPoint {
     pub y: f64,
 }
 
-#[derive(Debug, Deserialize, PartialEq, Serialize)]
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[cfg_attr(test, derive(TS))]
 #[serde(rename_all = "camelCase")]
 pub struct LayoutRoute {
@@ -158,7 +158,7 @@ pub struct SaveGraphLayoutInput {
     pub routes: Vec<LayoutRoute>,
 }
 
-#[derive(Debug, PartialEq, Serialize)]
+#[derive(Debug, Deserialize, PartialEq, Serialize)]
 #[cfg_attr(test, derive(TS))]
 #[serde(rename_all = "camelCase")]
 pub struct Edge {

@@ -13,6 +13,7 @@ use crate::projects::{
 };
 
 mod attachments;
+pub(crate) mod bundle;
 mod layout;
 mod learning;
 mod proposals;
@@ -249,32 +250,9 @@ impl ProjectStore {
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(storage_error)?;
 
-        transaction
-            .execute(
-                "DELETE FROM project_setup_questions WHERE project_id = ?1",
-                [&id],
-            )
-            .map_err(storage_error)?;
-        let deleted = transaction
-            .execute("DELETE FROM projects WHERE id = ?1", [&id])
-            .map_err(storage_error)?;
-        if deleted == 0 {
+        if !delete_project_rows(&transaction, &id).map_err(storage_error)? {
             return Err(ProjectError::NotFound);
         }
-
-        transaction
-            .execute(
-                "DELETE FROM edges WHERE id NOT IN (SELECT edge_id FROM project_edges)",
-                [],
-            )
-            .map_err(storage_error)?;
-        transaction
-            .execute(
-                "DELETE FROM nodes WHERE id NOT IN (SELECT node_id FROM project_nodes)",
-                [],
-            )
-            .map_err(storage_error)?;
-
         transaction.commit().map_err(storage_error)
     }
 
@@ -639,6 +617,25 @@ impl ProjectStore {
         ensure_connected(&transaction, &project_id.to_string())?;
         transaction.commit().map_err(graph_storage_error)
     }
+}
+
+fn delete_project_rows(transaction: &rusqlite::Transaction, id: &str) -> rusqlite::Result<bool> {
+    transaction.execute(
+        "DELETE FROM project_setup_questions WHERE project_id = ?1",
+        [id],
+    )?;
+    if transaction.execute("DELETE FROM projects WHERE id = ?1", [id])? == 0 {
+        return Ok(false);
+    }
+    transaction.execute(
+        "DELETE FROM edges WHERE id NOT IN (SELECT edge_id FROM project_edges)",
+        [],
+    )?;
+    transaction.execute(
+        "DELETE FROM nodes WHERE id NOT IN (SELECT node_id FROM project_nodes)",
+        [],
+    )?;
+    Ok(true)
 }
 
 /// Every node in a project must be reachable from the root through edges of

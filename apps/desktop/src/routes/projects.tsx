@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
   ArrowUpRight,
+  Download,
   FolderOpen,
   MoreVertical,
   Pencil,
@@ -13,6 +14,7 @@ import {
   Search,
   Sprout,
   Trash2,
+  Upload,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -24,6 +26,7 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { BundleConflictDialog, useProjectBundles } from "@/features/projects/project-bundles";
 import { DeleteProjectDialog, EditProjectDialog } from "@/features/projects/project-dialogs";
 import { projectList, useSetProjectPinned } from "@/features/projects/queries";
 import type { ProjectSummary } from "@/lib/projects.gen";
@@ -36,6 +39,8 @@ export function ProjectsPage() {
   const navigate = useNavigate();
   const projects = useQuery(projectList);
   const togglePin = useSetProjectPinned();
+  const bundles = useProjectBundles();
+  const importButton = useRef<HTMLButtonElement>(null);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<FilterTab>("all");
   const [editing, setEditing] = useState<ProjectSummary | null>(null);
@@ -84,12 +89,19 @@ export function ProjectsPage() {
           </p>
         </div>
 
-        <Button asChild>
-          <Link to="/">
-            <Plus className="size-4" aria-hidden="true" /> New project
-          </Link>
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button ref={importButton} variant="outline" disabled={bundles.busy} onClick={bundles.pick}>
+            <Upload className="size-4" aria-hidden="true" /> Import project
+          </Button>
+          <Button asChild>
+            <Link to="/">
+              <Plus className="size-4" aria-hidden="true" /> New project
+            </Link>
+          </Button>
+        </div>
       </div>
+
+      {bundles.status && <p role="status" className="mb-4 text-sm text-muted-foreground">{bundles.status}</p>}
 
       {projects.isPending && (
         <div role="status" aria-label="Loading projects" className="space-y-3">
@@ -286,6 +298,9 @@ export function ProjectsPage() {
                       <ActionMenuItem onSelect={() => setEditing(project)}>
                         <Pencil className="size-4 text-muted-foreground" aria-hidden="true" /> Rename & edit
                       </ActionMenuItem>
+                      <ActionMenuItem disabled={bundles.busy} onSelect={() => bundles.save(project)}>
+                        <Download className="size-4 text-muted-foreground" aria-hidden="true" /> Export bundle
+                      </ActionMenuItem>
                       <ActionMenuSeparator />
                       <ActionMenuItem
                         className="text-destructive data-highlighted:bg-destructive/10 data-highlighted:text-destructive"
@@ -304,6 +319,15 @@ export function ProjectsPage() {
 
       <EditProjectDialog project={editing} onClose={() => setEditing(null)} />
       <DeleteProjectDialog project={deleting} onClose={() => setDeleting(null)} />
+      <BundleConflictDialog
+        conflict={bundles.conflict}
+        resolving={bundles.resolving}
+        onChoose={bundles.resolve}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          importButton.current?.focus();
+        }}
+      />
     </main>
   );
 }

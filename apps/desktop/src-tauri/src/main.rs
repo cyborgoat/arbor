@@ -3,12 +3,14 @@
 mod ai;
 mod attachment_commands;
 mod attachments;
+mod bundle_commands;
 mod commands;
 mod graph;
 #[cfg(test)]
 mod ipc_contracts;
 mod learning;
 mod learning_commands;
+mod project_bundle;
 mod projects;
 mod proposal_commands;
 mod proposals;
@@ -51,6 +53,7 @@ fn main() {
             fs::create_dir_all(&data_directory)?;
             let store = storage::ProjectStore::open(&data_directory.join("arbor.sqlite3"))?;
             app.manage(Mutex::new(store));
+            app.manage(bundle_commands::PendingBundleImport::default());
             app.manage(provider_commands::ProviderRuntime::default());
             app.manage(proposal_commands::ProposalRuns::default());
             app.manage(learning_commands::AssessmentRun::default());
@@ -63,6 +66,9 @@ fn main() {
             commands::update_project,
             commands::set_project_pinned,
             commands::delete_project,
+            bundle_commands::export_project_bundle,
+            bundle_commands::import_project_bundle,
+            bundle_commands::resolve_project_bundle_import,
             commands::get_project_setup,
             commands::finish_project_setup,
             commands::get_graph,

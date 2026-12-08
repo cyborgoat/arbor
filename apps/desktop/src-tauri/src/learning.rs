@@ -71,7 +71,7 @@ pub(crate) struct NodeLearning {
     pub assessments: Vec<Assessment>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Deserialize, Serialize)]
 #[cfg_attr(test, derive(TS))]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Assessment {

@@ -121,7 +121,7 @@ pub(crate) fn normalize_question(question: &str) -> String {
         .to_lowercase()
 }
 
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[cfg_attr(test, derive(TS))]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct DuplicateCandidate {
@@ -131,7 +131,7 @@ pub(crate) struct DuplicateCandidate {
     pub can_reuse: bool,
 }
 
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[cfg_attr(test, derive(TS))]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct GraphSuggestion {
