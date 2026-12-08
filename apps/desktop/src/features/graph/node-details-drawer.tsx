@@ -4,7 +4,6 @@ import { BookOpen, CircleDot, Layers, MoreHorizontal, Sparkles, Trash2, X } from
 import type { Node } from "@/lib/graph.gen";
 import { attachments } from "@/lib/attachments-ipc";
 import { ActionMenu, ActionMenuItem, ActionMenuSeparator } from "@/components/ui/action-menu";
-import { Badge, masteryBadgeClass } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Drawer,
@@ -13,7 +12,6 @@ import {
   DrawerTitle,
 } from "@/components/ui/drawer";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { masteryLabel } from "@/features/learning/mastery";
 import { NodeLearning } from "@/features/learning/node-learning";
 import { nodeAnswerKey } from "@/features/learning/queries";
 import { NodeAttachments } from "./node-attachments";
@@ -72,26 +70,19 @@ export function NodeDetailsDrawer({
         >
           <header className="shrink-0 space-y-3.5 border-b border-border/70 px-5 pt-4 pb-3">
             <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0 flex-1 space-y-2">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <DrawerTitle className="sr-only">{isRoot ? "Project topic" : "Node details"}</DrawerTitle>
-                  <Badge variant="muted" className="text-[11px]">
-                    {isRoot ? "Project topic" : "Question"}
-                  </Badge>
+              <div className="min-w-0 flex-1 space-y-1.5">
+                <DrawerTitle className="sr-only">{isRoot ? "Project topic" : "Node details"}</DrawerTitle>
+                <p className="flex flex-wrap items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                  <span>{isRoot ? "Project topic" : "Question"}</span>
                   {isCenter && (
-                    <Badge variant="secondary" className="gap-1 text-[11px] text-primary">
-                      <CircleDot className="size-3" aria-hidden="true" /> Graph center
-                    </Badge>
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span className="inline-flex items-center gap-1 text-primary">
+                        <CircleDot className="size-3" aria-hidden="true" /> Graph center
+                      </span>
+                    </>
                   )}
-                  <Badge variant="outline" className={`text-[11px] ${masteryBadgeClass(node.masteryLevel)}`}>
-                    {masteryLabel(node.masteryLevel)}
-                  </Badge>
-                  {node.manualMasteryLevel !== null && (
-                    <Badge variant="muted" className="text-[11px]" title="Manually adjusted mastery level">
-                      Manual
-                    </Badge>
-                  )}
-                </div>
+                </p>
                 <h3 ref={questionRef} tabIndex={-1} className="text-lg font-semibold leading-snug tracking-tight wrap-anywhere text-foreground outline-none">
                   {node.question}
                 </h3>
@@ -152,7 +143,7 @@ export function NodeDetailsDrawer({
                 <Layers className="size-3.5" aria-hidden="true" />
                 Materials
                 {attachmentCount > 0 && (
-                  <span className="ml-0.5 rounded-full bg-accent px-1.5 py-0 text-[10px] font-semibold text-primary">
+                  <span className="ml-0.5 rounded-full bg-muted px-1.5 py-0 text-[10px] font-semibold text-foreground/80">
                     {attachmentCount}
                   </span>
                 )}

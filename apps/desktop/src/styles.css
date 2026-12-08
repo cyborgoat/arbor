@@ -5,53 +5,53 @@
   color-scheme: light;
   --radius: 0.75rem;
 
-  /* Core warm botanical surfaces */
-  --background: #f7f7f0;
-  --foreground: #202b22;
-  --card: #fffefb;
-  --card-foreground: #202b22;
-  --popover: #fffefb;
-  --popover-foreground: #202b22;
+  /* Warm parchment & espresso neutrals (Pumpkin Pie Bonanza) */
+  --background: #fbf9f6;
+  --foreground: #261812;
+  --card: #ffffff;
+  --card-foreground: #261812;
+  --popover: #ffffff;
+  --popover-foreground: #261812;
 
   /* Brand & interactive accents */
-  --primary: #2b4733;
-  --primary-hover: #385a42;
-  --primary-foreground: #f7faef;
-  --secondary: #ecf0e5;
-  --secondary-foreground: #202b22;
-  --muted: #eff1e8;
-  --muted-foreground: #566154;
-  --accent: #e5eddd;
-  --accent-foreground: #1e3525;
+  --primary: #355e3b;
+  --primary-hover: #2a4c2f;
+  --primary-foreground: #ffffff;
+  --secondary: #f4efea;
+  --secondary-foreground: #261812;
+  --muted: #f5f1ec;
+  --muted-foreground: #6e5a50;
+  --accent: #efe7df;
+  --accent-foreground: #261812;
 
-  /* Borders, inputs, focus & status */
-  --border: #dfe2d7;
-  --input: #c3cabd;
-  --ring: #2b4733;
-  --destructive: #9a3027;
-  --destructive-foreground: #fff9f8;
+  /* Hairline borders, inputs, focus & Barn Red destructive */
+  --border: #e7dfd7;
+  --input: #d5c9be;
+  --ring: #355e3b;
+  --destructive: #7c0a02;
+  --destructive-foreground: #fff8f6;
 
   /* Persistent sidebar tokens (shadcn inset layout) */
-  --sidebar: #eff1e8;
-  --sidebar-foreground: #202b22;
-  --sidebar-primary: #2b4733;
-  --sidebar-primary-foreground: #f7faef;
-  --sidebar-accent: #e4ecdb;
-  --sidebar-accent-foreground: #1e3525;
-  --sidebar-border: #dcdfd3;
-  --sidebar-ring: #2b4733;
+  --sidebar: #f4efe9;
+  --sidebar-foreground: #261812;
+  --sidebar-primary: #355e3b;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #eae2d8;
+  --sidebar-accent-foreground: #261812;
+  --sidebar-border: #e4dad0;
+  --sidebar-ring: #355e3b;
 
-  /* Mastery palette (shared across canvas, command palette & dialogs) */
-  --mastery-0-tint: #fffefb;
-  --mastery-0-accent: #5d6859;
-  --mastery-1-tint: #fcecc8;
-  --mastery-1-accent: #8a5c18;
-  --mastery-2-tint: #dcebfc;
-  --mastery-2-accent: #2f5b8c;
-  --mastery-3-tint: #d7eed8;
-  --mastery-3-accent: #2f6644;
-  --mastery-4-tint: #ebdcf7;
-  --mastery-4-accent: #6e4887;
+  /* Mastery palette (Terracotta → Harvest Gold → Sage → Hunter Green) */
+  --mastery-0-tint: #ffffff;
+  --mastery-0-accent: #6e5a50;
+  --mastery-1-tint: #fbeae4;
+  --mastery-1-accent: #a35c3c;
+  --mastery-2-tint: #fcf2d6;
+  --mastery-2-accent: #a66d00;
+  --mastery-3-tint: #edf2e8;
+  --mastery-3-accent: #5c6e4d;
+  --mastery-4-tint: #dfece1;
+  --mastery-4-accent: #355e3b;
 }
 
 @theme inline {
@@ -169,8 +169,8 @@
 .react-flow.arbor-canvas {
   color-scheme: light;
   --xy-background-color: var(--background);
-  --xy-background-pattern-dots-color: #c7ccc0;
-  --xy-edge-stroke: #728070;
+  --xy-background-pattern-dots-color: #ddd3c8;
+  --xy-edge-stroke: #899878;
   --xy-edge-stroke-width: 1.5;
   --xy-edge-stroke-selected: var(--primary);
   --xy-handle-background-color: var(--primary);
@@ -197,8 +197,8 @@
   );
   box-shadow:
     inset 0 1px 0 rgb(255 255 255 / 0.65),
-    0 1px 2px rgb(32 43 34 / 0.06),
-    0 4px 10px rgb(32 43 34 / 0.04);
+    0 1px 2px rgb(98 36 19 / 0.06),
+    0 4px 10px rgb(98 36 19 / 0.04);
   color: var(--foreground);
   font: 500 13px/1.36 var(--font-sans);
   letter-spacing: -0.006em;
@@ -214,8 +214,12 @@
   border-color: color-mix(in srgb, var(--mastery-accent) 60%, var(--border));
   box-shadow:
     inset 0 1px 0 rgb(255 255 255 / 0.7),
-    0 6px 16px rgb(32 43 34 / 0.1),
-    0 2px 4px rgb(32 43 34 / 0.05);
+    0 6px 16px rgb(98 36 19 / 0.1),
+    0 2px 4px rgb(98 36 19 / 0.05);
+}
+
+.arbor-question-card[data-mastery="0"] {
+  background: var(--mastery-0-tint);
 }
 
 .arbor-question-card[data-mastery="1"] {
@@ -250,7 +254,7 @@
   box-shadow:
     inset 0 1px 0 rgb(255 255 255 / 0.7),
     0 0 0 3px color-mix(in srgb, var(--primary) 14%, transparent),
-    0 4px 12px rgb(32 43 34 / 0.08);
+    0 4px 12px rgb(98 36 19 / 0.08);
   font-weight: 600;
 }
 
@@ -259,7 +263,7 @@
   box-shadow:
     inset 0 1px 0 rgb(255 255 255 / 0.75),
     0 0 0 3px color-mix(in srgb, var(--primary) 20%, transparent),
-    0 6px 16px rgb(32 43 34 / 0.11);
+    0 6px 16px rgb(98 36 19 / 0.11);
 }
 
 .arbor-root-badge {
@@ -291,7 +295,7 @@
   box-shadow:
     inset 0 1px 0 rgb(255 255 255 / 0.7),
     0 0 0 2.5px color-mix(in srgb, var(--primary) 28%, transparent),
-    0 6px 16px rgb(32 43 34 / 0.1);
+    0 6px 16px rgb(98 36 19 / 0.1);
 }
 
 .arbor-question-card.arbor-root-node.arbor-selected-node,
@@ -299,7 +303,7 @@
   box-shadow:
     inset 0 1px 0 rgb(255 255 255 / 0.75),
     0 0 0 3px color-mix(in srgb, var(--primary) 34%, transparent),
-    0 8px 20px rgb(32 43 34 / 0.13);
+    0 8px 20px rgb(98 36 19 / 0.13);
 }
 
 .arbor-question-card .react-flow__handle {
@@ -324,7 +328,7 @@
 }
 
 .arbor-related-edge .react-flow__edge-path {
-  stroke: #8a9787;
+  stroke: #b8a99b;
   stroke-dasharray: 4 5;
 }
 
@@ -343,7 +347,7 @@
   border-radius: 12px;
   background: color-mix(in srgb, var(--card) 92%, transparent);
   backdrop-filter: blur(10px);
-  box-shadow: 0 2px 10px rgb(32 43 34 / 0.07);
+  box-shadow: 0 2px 10px rgb(98 36 19 / 0.07);
 }
 
 .arbor-canvas .react-flow__controls-button {

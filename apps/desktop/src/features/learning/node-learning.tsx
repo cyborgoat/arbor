@@ -11,7 +11,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Badge, masteryBadgeClass } from "@/components/ui/badge";
+import { masteryBadgeClass } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -93,14 +93,21 @@ function LearningWorkspace({
                 <SelectTrigger
                   id={`${id}-mastery-select`}
                   aria-label="Mastery level"
-                  className="h-8 w-44 bg-card text-xs"
+                  className={`h-8 w-44 text-xs font-medium ${masteryBadgeClass(answer.masteryLevel)}`}
                 >
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
                   {masteryLevels.map((name, level) => (
                     <SelectItem key={name} value={String(level)} className="text-xs">
-                      {level} · {name}
+                      <span className="inline-flex items-center gap-2">
+                        <span
+                          className="size-2 shrink-0 rounded-full"
+                          style={{ backgroundColor: `var(--mastery-${level}-accent)` }}
+                          aria-hidden="true"
+                        />
+                        {level} · {name}
+                      </span>
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -119,7 +126,7 @@ function LearningWorkspace({
             </div>
             <p role="status" className="text-xs text-muted-foreground">
               {revisionStatus}
-              {isManualMastery && ` · Highest assessed: ${masteryLabel(answer.assessedMasteryLevel)}`}
+              {isManualMastery && ` · Manual (assessed: ${masteryLabel(answer.assessedMasteryLevel)})`}
             </p>
           </div>
 
@@ -252,12 +259,21 @@ function AssessmentDetails({
   return (
     <Collapsible open={open} onOpenChange={setOpen}>
       <CollapsibleTrigger className="flex w-full items-center justify-between gap-2 py-2.5 text-left text-sm font-medium transition-colors hover:text-primary">
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge variant="outline" className={`text-[11px] ${masteryBadgeClass(acceptedLevel)}`}>
-            {masteryLabel(acceptedLevel)}
-          </Badge>
-          {!current && <Badge variant="muted" className="text-[11px]">Stale</Badge>}
-          <span className="text-[11px] font-normal text-muted-foreground">{date}</span>
+        <div className="flex flex-wrap items-center gap-1.5 text-xs">
+          <span
+            className="size-2 shrink-0 rounded-full"
+            style={{ backgroundColor: `var(--mastery-${acceptedLevel}-accent)` }}
+            aria-hidden="true"
+          />
+          <span className="font-medium text-foreground">{masteryLabel(acceptedLevel)}</span>
+          {!current && (
+            <>
+              <span className="text-muted-foreground" aria-hidden="true">·</span>
+              <span className="font-normal text-muted-foreground">Stale</span>
+            </>
+          )}
+          <span className="text-muted-foreground" aria-hidden="true">·</span>
+          <span className="font-normal text-muted-foreground">{date}</span>
         </div>
         <ChevronDown
           className={`size-4 shrink-0 text-muted-foreground transition-transform duration-200 ${open ? "rotate-180" : ""}`}
@@ -286,7 +302,7 @@ function AssessmentDetails({
               return (
                 <div key={key} className="grid grid-cols-[1fr_4.5rem_2.25rem] items-center gap-2">
                   <dt className="text-foreground/85">{label}</dt>
-                  <div className="h-1.5 overflow-hidden rounded-full bg-accent" aria-hidden="true">
+                  <div className="h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden="true">
                     <div
                       className="h-full rounded-full bg-primary transition-[width] duration-300"
                       style={{ width: `${(score / 3) * 100}%` }}

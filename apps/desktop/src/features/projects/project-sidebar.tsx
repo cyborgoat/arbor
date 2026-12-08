@@ -144,7 +144,7 @@ export function AppSidebar() {
                 variant="outline"
                 isActive={isHome}
                 tooltip="New project"
-                className="font-medium text-primary data-[active=true]:border-primary/30 data-[active=true]:bg-accent/90 data-[active=true]:text-primary"
+                className="font-medium text-primary data-[active=true]:border-primary/35 data-[active=true]:bg-card data-[active=true]:text-primary"
               >
                 <Link to="/" onClick={closeMobile}>
                   <Plus className="size-4" aria-hidden="true" />

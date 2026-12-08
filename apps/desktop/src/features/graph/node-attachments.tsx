@@ -14,7 +14,6 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -178,9 +177,9 @@ export function NodeAttachments({ projectId, nodeId }: AttachmentNode) {
                     {file.filename}
                   </button>
                 )}
-                <Badge variant="muted" className="px-2 py-0 text-[10px]">
+                <span className="shrink-0 text-xs text-muted-foreground">
                   {attachmentKindLabel(file)}
-                </Badge>
+                </span>
                 <ActionMenu
                   label={`Actions for ${file.filename}`}
                   icon={<MoreHorizontal className="size-4" aria-hidden="true" />}
