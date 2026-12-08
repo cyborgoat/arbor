@@ -32,6 +32,16 @@ const rubricLabels = {
   misconceptions: "Absence of misconceptions",
 } as const;
 
+function MasteryDot({ level }: { level: number }) {
+  return (
+    <span
+      className="size-2 shrink-0 rounded-full"
+      style={{ backgroundColor: `var(--mastery-${level}-accent)` }}
+      aria-hidden="true"
+    />
+  );
+}
+
 export function NodeLearning({ nodeId }: { nodeId: string }) {
   const record = useQuery(nodeLearningQuery(nodeId));
   if (!record.data) {
@@ -101,11 +111,7 @@ function LearningWorkspace({
                   {masteryLevels.map((name, level) => (
                     <SelectItem key={name} value={String(level)} className="text-xs">
                       <span className="inline-flex items-center gap-2">
-                        <span
-                          className="size-2 shrink-0 rounded-full"
-                          style={{ backgroundColor: `var(--mastery-${level}-accent)` }}
-                          aria-hidden="true"
-                        />
+                        <MasteryDot level={level} />
                         {level} · {name}
                       </span>
                     </SelectItem>
@@ -260,11 +266,7 @@ function AssessmentDetails({
     <Collapsible open={open} onOpenChange={setOpen}>
       <CollapsibleTrigger className="flex w-full items-center justify-between gap-2 py-2.5 text-left text-sm font-medium transition-colors hover:text-primary">
         <div className="flex flex-wrap items-center gap-1.5 text-xs">
-          <span
-            className="size-2 shrink-0 rounded-full"
-            style={{ backgroundColor: `var(--mastery-${acceptedLevel}-accent)` }}
-            aria-hidden="true"
-          />
+          <MasteryDot level={acceptedLevel} />
           <span className="font-medium text-foreground">{masteryLabel(acceptedLevel)}</span>
           {!current && (
             <>

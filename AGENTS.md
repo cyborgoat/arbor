@@ -9,7 +9,7 @@ Use the [project brief](arbor-project-brief.md) for scope and acceptance criteri
 - Keep project membership, graph center, and layout separate from canonical nodes. Create the project, root node, and membership in one transaction. Deletion must preserve nodes shared by other projects. Prerequisite edges must remain acyclic.
 - Add forward-only SQL migrations under `apps/desktop/src-tauri/migrations` and register them in order. Enable foreign keys on every connection. Use UUIDs and UTC timestamps.
 - Rust IPC DTOs are the source for generated TypeScript types. Update the corresponding `*-ipc.ts` client when a command signature changes. Regenerate and commit the `*.gen.ts` declarations after changing a DTO.
-- Keep user data on-device by default. Use mock providers in automated tests. Require explicit acceptance for staged graph proposals. Answer assessments auto-record the proposed mastery level; learners can delete assessment history later.
+- Keep user data on-device by default. Use mock providers in automated tests. Require explicit acceptance for staged graph proposals. Answer assessments auto-record the proposed mastery level; nodes default to their highest assessed level, support manual mastery overrides (cleared when reset or matched to the assessed level), and allow deleting assessment history later.
 
 ## Checks
 

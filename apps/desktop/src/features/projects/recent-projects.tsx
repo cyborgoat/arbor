@@ -27,11 +27,8 @@ export function RecentProjects() {
   );
 }
 
-export function RecentProjectList({ enabled = true, onProjectOpen }: {
-  enabled?: boolean;
-  onProjectOpen?: () => void;
-}) {
-  const projects = useQuery({ ...projectList, enabled });
+function RecentProjectList() {
+  const projects = useQuery(projectList);
 
   return (
     <>
@@ -67,7 +64,6 @@ export function RecentProjectList({ enabled = true, onProjectOpen }: {
                 <Link
                   to="/projects/$projectId"
                   params={{ projectId: project.id }}
-                  onClick={onProjectOpen}
                   className="group flex items-center gap-3 px-4 py-3.5 transition-colors duration-150 hover:bg-muted/65 focus-visible:outline-offset-[-3px]"
                 >
                   <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-accent text-primary transition-colors group-hover:bg-primary group-hover:text-primary-foreground">

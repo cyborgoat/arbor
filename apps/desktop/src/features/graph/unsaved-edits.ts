@@ -3,7 +3,6 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import type { MutationFilters, QueryClient } from "@tanstack/react-query";
 import { answerSaveKey } from "@/features/learning/queries";
 import { materialSaveKey } from "@/features/materials/material-queries";
-import { noteSaveKey } from "./queries";
 
 export async function protectUnsavedEdits(queryClient: QueryClient) {
   if (!isTauri()) return;
@@ -12,9 +11,7 @@ export async function protectUnsavedEdits(queryClient: QueryClient) {
   const filters: MutationFilters = {
     predicate: (mutation) => {
       const field = mutation.options.mutationKey?.[0];
-      return field === noteSaveKey[0]
-        || field === answerSaveKey[0]
-        || field === materialSaveKey[0];
+      return field === answerSaveKey[0] || field === materialSaveKey[0];
     },
   };
   let closing = false;

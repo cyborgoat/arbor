@@ -125,7 +125,7 @@ const editorPlugins = [
   }),
 ];
 
-export function MarkdownEditor({
+function MarkdownEditor({
   value,
   onChange,
   disabled = false,

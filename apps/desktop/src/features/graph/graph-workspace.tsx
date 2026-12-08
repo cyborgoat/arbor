@@ -19,7 +19,7 @@ import { ProjectNavigation } from "@/features/projects/project-sidebar";
 import { projectDetails } from "@/features/projects/queries";
 import type { EdgeType, Node as ProjectNode, ProjectGraph } from "@/lib/graph.gen";
 import { materialSaveKey } from "@/features/materials/material-queries";
-import { graphPositionKey, graphQuery, nodeNoteKey, useCreateEdge, useDeleteNode, useSaveGraphLayout } from "./queries";
+import { graphPositionKey, graphQuery, useCreateEdge, useDeleteNode, useSaveGraphLayout } from "./queries";
 import { GraphCanvas } from "./graph-canvas";
 import { AddNodeDialog, LinkNodesDialog } from "./graph-edit-dialog";
 import { GraphToolbar } from "./graph-toolbar";
@@ -139,7 +139,6 @@ export function GraphWorkspace({ projectId }: { projectId: string }) {
 
   function canDeleteQuestion(nodeId: string) {
     return nodeId !== rootId && !arrangement.isPending && !deleteNode.isPending
-      && client.isMutating({ mutationKey: nodeNoteKey(nodeId) }) === 0
       && client.isMutating({ mutationKey: nodeAnswerKey(nodeId) }) === 0
       && client.isMutating({
         predicate: (mutation) =>

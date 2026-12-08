@@ -14,7 +14,7 @@ export function projectsCrumb(current = false): BreadcrumbItem {
     : { label: "Projects", node: <Link to="/projects">Projects</Link> };
 }
 
-export function settingsCrumb(current = false): BreadcrumbItem {
+function settingsCrumb(current = false): BreadcrumbItem {
   return current
     ? { label: "Settings" }
     : { label: "Settings", node: <Link to="/settings">Settings</Link> };

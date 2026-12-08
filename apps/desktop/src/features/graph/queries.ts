@@ -9,8 +9,6 @@ import type {
 } from "@/lib/graph.gen";
 import type { arrangeGraph } from "./graph-layout";
 
-export const noteSaveKey = ["node-notes"] as const;
-export const nodeNoteKey = (nodeId: string) => [...noteSaveKey, nodeId] as const;
 export const graphPositionKey = (projectId: string) => ["graph-position", projectId] as const;
 
 export const graphQuery = (projectId: string) =>
@@ -26,24 +24,6 @@ export function useCreateNode(projectId: string) {
     mutationFn: (input: CreateLinkedNodeInput) => graphIpc.createNode(input),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["graph", projectId] });
-    },
-  });
-}
-
-export function useSaveNodeNotes(nodeId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationKey: nodeNoteKey(nodeId),
-    scope: { id: `notes:${nodeId}` },
-    mutationFn: (notes: string) => graphIpc.updateNode({ nodeId, question: null, notes }),
-    onSuccess: (savedNode) => {
-      queryClient.setQueriesData<ProjectGraph>({ queryKey: ["graph"] }, (graph) => {
-        if (!graph?.nodes.some((node) => node.id === savedNode.id)) return graph;
-        return {
-          ...graph,
-          nodes: graph.nodes.map((node) => node.id === savedNode.id ? { ...node, notes: savedNode.notes } : node),
-        };
-      });
     },
   });
 }
@@ -110,8 +90,8 @@ export function useDeleteNode(projectId: string, onDeleted: (nodeId: string) => 
       graphIpc.deleteNode(projectId, nodeId),
     onSuccess: async (_, { nodeId }) => {
       const cache = queryClient.getMutationCache();
-      for (const mutationKey of [nodeNoteKey(nodeId), nodeAnswerKey(nodeId)]) {
-        for (const mutation of cache.findAll({ mutationKey })) cache.remove(mutation);
+      for (const mutation of cache.findAll({ mutationKey: nodeAnswerKey(nodeId) })) {
+        cache.remove(mutation);
       }
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: nodeLearningQuery(nodeId).queryKey }),

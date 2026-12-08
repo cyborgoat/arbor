@@ -27,10 +27,10 @@ Quit and relaunch Arbor. Open the project from **Recent projects** and open the 
 
 ## Features
 
-- Build and edit a graph offline with prerequisite and related links. Use **Find nodes**, filter by depth and branch direction, or arrange the graph around a question. The project topic uses a sapling marker on the canvas.
-- Open a node in a side drawer for mastery history, related files, notes, and assessment. Attach text, Markdown, images, and PDFs up to 10 MiB each. Preview text and images in Arbor or save a local copy of any attachment.
+- Build and edit a graph offline with prerequisite and related links. Use **Find nodes**, filter by depth and branch direction, or arrange the graph around a question. Graph cards express mastery through card color, with a highlighted **Topic** badge on the project root and a manual-mastery indicator when overridden.
+- Open a node in a side drawer for the project learning goal, mastery selector, assessment history, related files, and notes. Attach text, Markdown, images, and PDFs up to 10 MiB each. Preview text and images in Arbor or save a local copy of any attachment.
 - Use **Create with AI** to generate starter questions, edit or remove suggestions, answer each one, then **Initialize project**. Initialization finishes setup, shows per-question assessment progress, then an onboarding summary of starter mastery before you enter the learning map. Resume unfinished setup from **Recent projects**, go back from review to regenerate, or continue manually.
-- Review AI-suggested prerequisites before adding them to an existing graph. **Assess answer** opens a dialog to type or attach a text answer; Arbor records the proposed mastery level automatically and keeps answer snapshots in history. You can delete an assessment later; mastery falls back to the newest remaining record. Editing the current answer marks older assessments stale without erasing history.
+- Review AI-suggested prerequisites before adding them to an existing graph. **Assess answer** opens a dialog to type or attach a text answer; Arbor records the proposed mastery level automatically and keeps answer snapshots in history. A node defaults to its highest assessed mastery level, and you can manually adjust mastery (or reset back to the highest assessed level) from the node drawer. Deleting an assessment falls back to the highest remaining record. Editing the current answer marks older assessments stale without erasing history.
 
 ## Configuration
 

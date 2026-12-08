@@ -36,7 +36,6 @@ function QuestionCard({ id, data, selected }: NodeProps<QuestionNode>) {
     <div
       data-node-context-trigger
       data-mastery={data.masteryLevel}
-      data-root={data.isRoot ? "true" : undefined}
       className={cn(
         "arbor-question-card",
         data.isRoot && "arbor-root-node",
