@@ -229,6 +229,7 @@ export function GraphWorkspace({ projectId }: { projectId: string }) {
           key={`${selectedNode.id}:${selection?.section ?? "mastery"}`}
           projectId={projectId}
           node={selectedNode}
+          goal={project.data.goal}
           isRoot={selectedNode.id === rootId}
           isCenter={selectedNode.id === centerId}
           canSetCenter={canArrange}

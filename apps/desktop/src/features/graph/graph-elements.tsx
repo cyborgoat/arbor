@@ -29,22 +29,34 @@ export type GraphEdge = Edge<{ points?: LayoutPoint[] }>;
 
 function QuestionCard({ id, data, selected }: NodeProps<QuestionNode>) {
   const actions = useContext(nodeContextActions);
+  const isStale = data.freshness === "Assessment stale";
+  const hasMeta = data.isRoot || data.isCenter || isStale;
   const card = (
     <div
       data-node-context-trigger
       data-mastery={data.masteryLevel}
-      className={cn("arbor-question-card", data.isCenter && "arbor-center-node", selected && "arbor-selected-node")}
+      data-root={data.isRoot ? "true" : undefined}
+      className={cn(
+        "arbor-question-card",
+        data.isRoot && "arbor-root-node",
+        data.isCenter && "arbor-center-node",
+        selected && "arbor-selected-node",
+      )}
     >
       <Handle id={graphInputHandle} type="target" position={Position.Top} />
       <span className="line-clamp-2 wrap-anywhere" title={data.question}>{data.question}</span>
-      <span className="arbor-node-meta">
-        {data.isRoot && <span title="Project topic"><Sprout size={13} aria-hidden="true" /></span>}
-        {data.isCenter && <span title="Graph center"><CircleDot size={13} aria-hidden="true" /></span>}
-        <span>{masteryLabel(data.masteryLevel)}</span>
-        {data.freshness === "Assessment stale" && (
-          <span title={data.freshness}><Clock3 size={13} aria-hidden="true" /></span>
-        )}
-      </span>
+      {hasMeta && (
+        <span className="arbor-node-meta">
+          {data.isRoot && (
+            <span className="arbor-root-badge" title="Project topic">
+              <Sprout size={11} aria-hidden="true" />
+              Topic
+            </span>
+          )}
+          {data.isCenter && <span title="Graph center"><CircleDot size={13} aria-hidden="true" /></span>}
+          {isStale && <span title={data.freshness}><Clock3 size={13} aria-hidden="true" /></span>}
+        </span>
+      )}
       <Handle id={graphOutputHandle} type="source" position={Position.Bottom} />
     </div>
   );

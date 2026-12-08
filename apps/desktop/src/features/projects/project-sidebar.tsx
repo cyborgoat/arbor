@@ -39,7 +39,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { ProjectSummary } from "@/lib/projects.gen";
 import { DeleteProjectDialog, EditProjectDialog } from "./project-dialogs";
-import { projectDetails, projectList, useSetProjectPinned } from "./queries";
+import { projectList, useSetProjectPinned } from "./queries";
 
 export function AppSidebar() {
   const navigate = useNavigate();
@@ -60,10 +60,6 @@ export function AppSidebar() {
     ?? null;
 
   const projects = useQuery(projectList);
-  const activeProject = useQuery({
-    ...projectDetails(activeProjectId ?? ""),
-    enabled: Boolean(activeProjectId),
-  });
   const togglePin = useSetProjectPinned();
 
   const [editingProject, setEditingProject] = useState<ProjectSummary | null>(null);
@@ -169,17 +165,6 @@ export function AppSidebar() {
         </SidebarHeader>
 
         <SidebarContent>
-          {activeProject.data?.goal && (
-            <SidebarGroup className="group-data-[collapsible=icon]:hidden">
-              <SidebarGroupLabel>Learning goal</SidebarGroupLabel>
-              <SidebarGroupContent>
-                <p className="rounded-xl border border-sidebar-border/80 bg-card/65 px-3 py-2.5 text-xs leading-relaxed whitespace-pre-wrap wrap-anywhere text-muted-foreground">
-                  {activeProject.data.goal}
-                </p>
-              </SidebarGroupContent>
-            </SidebarGroup>
-          )}
-
           {/* Hidden completely when sidebar is collapsed */}
           <SidebarGroup className="min-h-0 flex-1 group-data-[collapsible=icon]:hidden">
             <div className="flex items-center justify-between pr-1">

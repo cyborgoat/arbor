@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { useIsMutating, useQuery } from "@tanstack/react-query";
-import { BookOpen, CircleDot, Layers, MoreHorizontal, Sparkles, Trash2, X } from "lucide-react";
+import { BookOpen, CircleDot, Layers, MoreHorizontal, Sparkles, Target, Trash2, X } from "lucide-react";
 import type { Node } from "@/lib/graph.gen";
 import { attachments } from "@/lib/attachments-ipc";
 import { ActionMenu, ActionMenuItem, ActionMenuSeparator } from "@/components/ui/action-menu";
@@ -23,6 +23,7 @@ export type NodeDetailsSection = "mastery" | "materials";
 interface NodeDetailsDrawerProps {
   projectId: string;
   node: Node;
+  goal?: string | null;
   isRoot: boolean;
   isCenter: boolean;
   canSetCenter: boolean;
@@ -38,7 +39,7 @@ interface NodeDetailsDrawerProps {
 }
 
 export function NodeDetailsDrawer({
-  projectId, node, isRoot, isCenter, canSetCenter, arranging, arrangementError, section,
+  projectId, node, goal, isRoot, isCenter, canSetCenter, arranging, arrangementError, section,
   deleting, deleteError, onSetCenter, onDelete, onClose, onExpand,
 }: NodeDetailsDrawerProps) {
   const [activeTab, setActiveTab] = useState<NodeDetailsSection>(section ?? "mastery");
@@ -147,6 +148,21 @@ export function NodeDetailsDrawer({
           </div>
 
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4">
+            {goal && (
+              <section
+                aria-label="Project learning goal"
+                className="mb-5 rounded-xl border border-border/85 bg-muted/25 px-3.5 py-2.5"
+              >
+                <div className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
+                  <Target className="size-3.5 text-primary/80" aria-hidden="true" />
+                  <span>Learning goal</span>
+                </div>
+                <p className="text-xs leading-relaxed whitespace-pre-wrap wrap-anywhere text-foreground/85">
+                  {goal}
+                </p>
+              </section>
+            )}
+
             <TabsContent value="mastery" className="mt-0">
               <NodeLearning nodeId={node.id} />
             </TabsContent>

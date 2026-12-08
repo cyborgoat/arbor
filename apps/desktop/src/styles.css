@@ -239,6 +239,39 @@
   font-weight: 600;
 }
 
+.arbor-question-card.arbor-root-node {
+  border-width: 1.5px;
+  border-color: color-mix(in srgb, var(--primary) 68%, var(--mastery-accent));
+  background: linear-gradient(135deg, color-mix(in srgb, var(--primary) 9%, var(--mastery-tint)), var(--mastery-tint) 68%);
+  box-shadow:
+    inset 4.5px 0 0 var(--primary),
+    0 0 0 3px color-mix(in srgb, var(--primary) 14%, transparent),
+    0 4px 12px rgb(32 43 34 / 0.08);
+  font-weight: 600;
+}
+
+.react-flow__node:hover .arbor-question-card.arbor-root-node {
+  border-color: var(--primary);
+  box-shadow:
+    inset 4.5px 0 0 var(--primary),
+    0 0 0 3px color-mix(in srgb, var(--primary) 20%, transparent),
+    0 6px 16px rgb(32 43 34 / 0.11);
+}
+
+.arbor-root-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1.5px 6px;
+  border-radius: 9999px;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 1.2;
+}
+
 .arbor-node-meta {
   display: flex;
   align-items: center;
@@ -255,6 +288,14 @@
     inset 3.5px 0 0 var(--mastery-accent),
     0 0 0 2.5px color-mix(in srgb, var(--primary) 28%, transparent),
     0 6px 16px rgb(32 43 34 / 0.1);
+}
+
+.arbor-question-card.arbor-root-node.arbor-selected-node,
+.react-flow__node:focus-visible .arbor-question-card.arbor-root-node {
+  box-shadow:
+    inset 4.5px 0 0 var(--primary),
+    0 0 0 3px color-mix(in srgb, var(--primary) 34%, transparent),
+    0 8px 20px rgb(32 43 34 / 0.13);
 }
 
 .arbor-question-card .react-flow__handle {
