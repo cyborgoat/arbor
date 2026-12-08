@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useIsMutating, useQuery, useQueryClient } from "@tanstack/react-query";
+import { getRouteApi } from "@tanstack/react-router";
 import { toast } from "sonner";
 import {
   AlertDialog,
@@ -21,16 +22,22 @@ import { graphPositionKey, graphQuery, nodeNoteKey, useCreateEdge, useDeleteNode
 import { GraphCanvas } from "./graph-canvas";
 import { AddNodeDialog, LinkNodesDialog } from "./graph-edit-dialog";
 import { GraphToolbar } from "./graph-toolbar";
-import { NodeDetailsDrawer } from "./node-details-drawer";
+import { NodeDetailsDrawer, type NodeDetailsSection } from "./node-details-drawer";
 import { nodeContextActions } from "./node-context-actions";
 import { NodeListDialog } from "./node-list-dialog";
 import { ProposalDialog } from "./proposal-dialog";
 
+const projectRoute = getRouteApi("/projects/$projectId");
+
 export function GraphWorkspace({ projectId }: { projectId: string }) {
+  const search = projectRoute.useSearch();
+  const navigate = projectRoute.useNavigate();
   const graph = useQuery(graphQuery(projectId));
   const project = useQuery(projectDetails(projectId));
   const client = useQueryClient();
-  const [selection, setSelection] = useState<{ nodeId: string; section?: "attachments" } | null>(null);
+  const [selection, setSelection] = useState<{ nodeId: string; section?: NodeDetailsSection } | null>(
+    () => search.node ? { nodeId: search.node, section: search.section } : null,
+  );
   const [showNodeList, setShowNodeList] = useState(false);
   const [editor, setEditor] = useState<"add" | "link" | null>(null);
   const [edgeType, setEdgeType] = useState<EdgeType>("prerequisite");
@@ -103,8 +110,15 @@ export function GraphWorkspace({ projectId }: { projectId: string }) {
     setProposalTarget(node);
   }
 
-  function openDetails(nodeId: string | null, section?: "attachments") {
+  function clearProjectSearch() {
+    if (search.node || search.section) {
+      void navigate({ search: {}, replace: true });
+    }
+  }
+
+  function openDetails(nodeId: string | null, section?: NodeDetailsSection) {
     if (!arrangement.isPending) arrangement.reset();
+    clearProjectSearch();
     setSelection(nodeId ? { nodeId, section } : null);
   }
 
@@ -205,7 +219,7 @@ export function GraphWorkspace({ projectId }: { projectId: string }) {
 
       {selectedNode && (
         <NodeDetailsDrawer
-          key={selectedNode.id}
+          key={`${selectedNode.id}:${selection?.section ?? "mastery"}`}
           projectId={projectId}
           node={selectedNode}
           isRoot={selectedNode.id === rootId}
@@ -218,7 +232,10 @@ export function GraphWorkspace({ projectId }: { projectId: string }) {
           deleteError={deleteNode.variables?.nodeId === selectedNode.id ? deleteNode.error : null}
           onSetCenter={() => arrange(selectedNode.id)}
           onDelete={() => requestDeleteQuestion(selectedNode.id)}
-          onClose={() => setSelection(null)}
+          onClose={() => {
+            clearProjectSearch();
+            setSelection(null);
+          }}
           onExpand={() => openProposal(selectedNode)}
         />
       )}

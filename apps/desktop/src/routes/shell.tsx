@@ -4,6 +4,10 @@ import { AppSidebar } from "@/features/projects/project-sidebar";
 
 export function Shell() {
   const workspace = useMatch({ from: "/projects/$projectId", shouldThrow: false });
+  const material = useMatch({
+    from: "/projects/$projectId/nodes/$nodeId/materials/$materialId",
+    shouldThrow: false,
+  });
   const isProjects = Boolean(useMatch({ from: "/projects", shouldThrow: false }));
   const isSettings = Boolean(useMatch({ from: "/settings", shouldThrow: false }));
   const isSetup = Boolean(useMatch({ from: "/projects/$projectId/setup", shouldThrow: false }));
@@ -16,11 +20,13 @@ export function Shell() {
         ? "Project setup"
         : "New project";
 
+  const hideChrome = Boolean(workspace || material);
+
   return (
     <SidebarProvider>
       <AppSidebar />
       <SidebarInset>
-        {!workspace && (
+        {!hideChrome && (
           <header className="flex h-13 shrink-0 items-center gap-2.5 border-b border-border/75 bg-card/75 px-3 backdrop-blur-md sm:px-4">
             <span className="truncate text-sm font-medium text-muted-foreground">{pageLabel}</span>
           </header>

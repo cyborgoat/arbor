@@ -49,7 +49,15 @@ export function AppSidebar() {
   const isSettings = Boolean(useMatch({ from: "/settings", shouldThrow: false }));
   const workspaceMatch = useMatch({ from: "/projects/$projectId", shouldThrow: false });
   const setupMatch = useMatch({ from: "/projects/$projectId/setup", shouldThrow: false });
-  const activeProjectId = workspaceMatch?.params.projectId ?? setupMatch?.params.projectId ?? null;
+  const materialMatch = useMatch({
+    from: "/projects/$projectId/nodes/$nodeId/materials/$materialId",
+    shouldThrow: false,
+  });
+  const activeProjectId =
+    workspaceMatch?.params.projectId
+    ?? setupMatch?.params.projectId
+    ?? materialMatch?.params.projectId
+    ?? null;
 
   const projects = useQuery(projectList);
   const activeProject = useQuery({

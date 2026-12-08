@@ -1,7 +1,8 @@
 import { useRef, useState } from "react";
-import { useIsMutating, useMutationState } from "@tanstack/react-query";
-import { CircleDot, MoreHorizontal, Sparkles, Trash2, X } from "lucide-react";
+import { useIsMutating, useMutationState, useQuery } from "@tanstack/react-query";
+import { BookOpen, CircleDot, Layers, MoreHorizontal, Sparkles, Trash2, X } from "lucide-react";
 import type { Node } from "@/lib/graph.gen";
+import { attachments } from "@/lib/attachments-ipc";
 import { ActionMenu, ActionMenuItem, ActionMenuSeparator } from "@/components/ui/action-menu";
 import { Badge, masteryBadgeClass } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -11,12 +12,15 @@ import {
   DrawerContent,
   DrawerTitle,
 } from "@/components/ui/drawer";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { masteryLabel } from "@/features/learning/mastery";
 import { NodeLearning } from "@/features/learning/node-learning";
 import { nodeAnswerKey } from "@/features/learning/queries";
 import { nodeNoteKey, useSaveNodeNotes } from "./queries";
 import { NodeAttachments } from "./node-attachments";
+
+export type NodeDetailsSection = "mastery" | "materials";
 
 interface NodeDetailsDrawerProps {
   projectId: string;
@@ -26,7 +30,7 @@ interface NodeDetailsDrawerProps {
   canSetCenter: boolean;
   arranging: boolean;
   arrangementError: Error | null;
-  section?: "attachments";
+  section?: NodeDetailsSection;
   deleting: boolean;
   deleteError: Error | null;
   onSetCenter: () => void;
@@ -39,6 +43,7 @@ export function NodeDetailsDrawer({
   projectId, node, isRoot, isCenter, canSetCenter, arranging, arrangementError, section,
   deleting, deleteError, onSetCenter, onDelete, onClose, onExpand,
 }: NodeDetailsDrawerProps) {
+  const [activeTab, setActiveTab] = useState<NodeDetailsSection>(section ?? "mastery");
   const latestSave = useMutationState({
     filters: { mutationKey: nodeNoteKey(node.id), exact: true },
     select: (mutation) => mutation.state,
@@ -47,10 +52,16 @@ export function NodeDetailsDrawer({
   const [localNotes, setLocalNotes] = useState(latestDraft ?? node.notes ?? "");
   const saveNotes = useSaveNodeNotes(node.id);
   const questionRef = useRef<HTMLHeadingElement>(null);
-  const attachmentsRef = useRef<HTMLHeadingElement>(null);
+  const materialsRef = useRef<HTMLHeadingElement>(null);
   const isSaving = latestSave?.status === "pending";
   const isSavingAnswer = useIsMutating({ mutationKey: nodeAnswerKey(node.id) }) > 0;
   const saveError = latestSave?.status === "error" ? latestSave.error : null;
+
+  const attachmentList = useQuery({
+    queryKey: ["node-attachments", node.id, projectId],
+    queryFn: () => attachments.list({ projectId, nodeId: node.id }),
+  });
+  const attachmentCount = attachmentList.data?.length ?? 0;
 
   const handleNotesChange = (value: string) => {
     setLocalNotes(value);
@@ -66,7 +77,7 @@ export function NodeDetailsDrawer({
       <DrawerContent
         className="data-[swipe-axis=x]:[--drawer-content-width:min(100%,36rem)]"
         initialFocus={() =>
-          (section === "attachments" ? attachmentsRef.current : questionRef.current) ?? false
+          (section === "materials" ? materialsRef.current : questionRef.current) ?? false
         }
       >
         <header className="flex shrink-0 items-start justify-between gap-3 border-b border-border/80 bg-muted/20 px-5 py-4">
@@ -128,42 +139,73 @@ export function NodeDetailsDrawer({
           </div>
         </header>
 
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4">
-          <NodeLearning
-            nodeId={node.id}
-            materials={
-              <NodeAttachments projectId={projectId} nodeId={node.id} headingRef={attachmentsRef} />
-            }
-          />
+        <Tabs
+          value={activeTab}
+          onValueChange={(value) => setActiveTab(value as NodeDetailsSection)}
+          className="flex min-h-0 flex-1 flex-col gap-0"
+        >
+          <div className="shrink-0 border-b border-border/75 bg-card px-5 py-2.5">
+            <TabsList className="w-full sm:w-auto">
+              <TabsTrigger value="mastery">
+                <BookOpen className="size-3.5" aria-hidden="true" />
+                Mastery
+              </TabsTrigger>
+              <TabsTrigger value="materials">
+                <Layers className="size-3.5" aria-hidden="true" />
+                Materials
+                {attachmentCount > 0 && (
+                  <span className="ml-0.5 rounded-full bg-accent px-1.5 py-0 text-[10px] font-semibold text-primary">
+                    {attachmentCount}
+                  </span>
+                )}
+              </TabsTrigger>
+            </TabsList>
+          </div>
 
-          <section className="mt-6 space-y-2.5 border-t border-border/75 pt-6">
-            <div className="flex items-center justify-between gap-2">
-              <label htmlFor="notes" className="text-sm font-semibold text-foreground">
-                Notes
-              </label>
-              <span role="status" className="text-xs font-medium text-muted-foreground">
-                {isSaving ? "Saving…" : latestSave?.status === "success" ? "Saved" : ""}
-              </span>
-            </div>
-            <Textarea
-              id="notes"
-              aria-invalid={!!saveError}
-              aria-describedby={saveError ? "note-save-error" : undefined}
-              value={localNotes}
-              onChange={(e) => handleNotesChange(e.target.value)}
-              placeholder="Add your personal notes, references, or rough thoughts here…"
-              className="min-h-40 resize-y"
-            />
-            {saveError && (
-              <div className="space-y-2">
-                <p id="note-save-error" role="alert" className="text-sm text-destructive">{saveError.message}</p>
-                <Button variant="outline" size="compact" onClick={() => saveNotes.mutate(localNotes)}>
-                  Retry save
-                </Button>
-              </div>
-            )}
-          </section>
-        </div>
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4">
+            <TabsContent value="mastery" className="mt-0">
+              <NodeLearning nodeId={node.id} />
+            </TabsContent>
+
+            <TabsContent value="materials" className="mt-0 space-y-6">
+              <section className="space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <h3
+                    ref={materialsRef}
+                    tabIndex={-1}
+                    id="node-materials-notes"
+                    className="text-sm font-semibold text-foreground outline-none"
+                  >
+                    Notes
+                  </h3>
+                  <span role="status" className="text-xs font-medium text-muted-foreground">
+                    {isSaving ? "Saving…" : latestSave?.status === "success" ? "Saved" : ""}
+                  </span>
+                </div>
+                <Textarea
+                  id="notes"
+                  aria-labelledby="node-materials-notes"
+                  aria-invalid={!!saveError}
+                  aria-describedby={saveError ? "note-save-error" : undefined}
+                  value={localNotes}
+                  onChange={(e) => handleNotesChange(e.target.value)}
+                  placeholder="Add your personal notes, references, or rough thoughts here…"
+                  className="min-h-36 resize-y"
+                />
+                {saveError && (
+                  <div className="space-y-2">
+                    <p id="note-save-error" role="alert" className="text-sm text-destructive">{saveError.message}</p>
+                    <Button variant="outline" size="compact" onClick={() => saveNotes.mutate(localNotes)}>
+                      Retry save
+                    </Button>
+                  </div>
+                )}
+              </section>
+
+              <NodeAttachments projectId={projectId} nodeId={node.id} />
+            </TabsContent>
+          </div>
+        </Tabs>
       </DrawerContent>
     </Drawer>
   );

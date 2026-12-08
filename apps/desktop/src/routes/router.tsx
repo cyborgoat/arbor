@@ -1,10 +1,27 @@
 import { createRootRoute, createRoute, createRouter, Link } from "@tanstack/react-router";
 import { Home } from "./home";
+import { MaterialPage } from "./material";
 import { ProjectPage } from "./project";
 import { ProjectSetupPage } from "./project-setup";
 import { ProjectsPage } from "./projects";
 import { SettingsPage } from "./settings";
 import { Shell } from "./shell";
+
+export type ProjectSearch = {
+  node?: string;
+  section?: "materials";
+};
+
+function projectSearch(search: Record<string, unknown>): ProjectSearch {
+  const result: ProjectSearch = {};
+  if (typeof search.node === "string" && search.node.length > 0) {
+    result.node = search.node;
+  }
+  if (search.section === "materials") {
+    result.section = "materials";
+  }
+  return result;
+}
 
 const rootRoute = createRootRoute({
   component: Shell,
@@ -27,7 +44,14 @@ const projectsRoute = createRoute({
 const project = createRoute({
   getParentRoute: () => rootRoute,
   path: "/projects/$projectId",
+  validateSearch: projectSearch,
   component: ProjectPage,
+});
+
+const material = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/projects/$projectId/nodes/$nodeId/materials/$materialId",
+  component: MaterialPage,
 });
 
 const settings = createRoute({
@@ -45,7 +69,7 @@ const setup = createRoute({
 });
 
 export const router = createRouter({
-  routeTree: rootRoute.addChildren([home, projectsRoute, project, setup, settings]),
+  routeTree: rootRoute.addChildren([home, projectsRoute, project, material, setup, settings]),
 });
 
 declare module "@tanstack/react-router" {

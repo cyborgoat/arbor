@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState, type Ref } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
 import { Download, FileText, Image, MoreHorizontal, Paperclip, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { ActionMenu, ActionMenuItem, ActionMenuSeparator } from "@/components/ui/action-menu";
@@ -16,10 +17,17 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+  attachmentKindLabel,
+  isImageAttachment,
+  isPdfAttachment,
+  isTextAttachment,
+} from "@/features/materials/attachment-kind";
 import { attachments } from "@/lib/attachments-ipc";
 import type { Attachment, AttachmentNode } from "@/lib/attachments.gen";
 
-export function NodeAttachments({ projectId, nodeId, headingRef }: AttachmentNode & { headingRef: Ref<HTMLHeadingElement> }) {
+export function NodeAttachments({ projectId, nodeId }: AttachmentNode) {
+  const navigate = useNavigate();
   const client = useQueryClient();
   const node = { projectId, nodeId };
   const queryKey = ["node-attachments", nodeId, projectId];
@@ -51,11 +59,24 @@ export function NodeAttachments({ projectId, nodeId, headingRef }: AttachmentNod
   });
   const preview = list.data?.find((file) => file.id === previewId);
 
+  function openFile(file: Attachment) {
+    if (isTextAttachment(file)) {
+      void navigate({
+        to: "/projects/$projectId/nodes/$nodeId/materials/$materialId",
+        params: { projectId, nodeId, materialId: file.id },
+      });
+      return;
+    }
+    if (isImageAttachment(file)) {
+      setPreviewId((current) => current === file.id ? undefined : file.id);
+    }
+  }
+
   return (
     <section aria-labelledby="node-attachments-title" className="space-y-3">
       <div className="flex items-center justify-between gap-2">
-        <h3 ref={headingRef} tabIndex={-1} id="node-attachments-title" className="text-sm font-semibold text-foreground outline-none">
-          Related files
+        <h3 id="node-attachments-title" className="text-sm font-semibold text-foreground">
+          Files
         </h3>
         <Button
           size="compact"
@@ -93,8 +114,9 @@ export function NodeAttachments({ projectId, nodeId, headingRef }: AttachmentNod
       {list.data && list.data.length > 0 && (
         <ul className="divide-y divide-border/75 overflow-hidden rounded-xl border border-border/85 bg-card">
           {list.data.map((file) => {
-            const isImage = file.mime.startsWith("image/");
-            const isPdf = file.mime === "application/pdf";
+            const isImage = isImageAttachment(file);
+            const isPdf = isPdfAttachment(file);
+            const isText = isTextAttachment(file);
             const isPreviewing = file.id === previewId;
             return (
               <li
@@ -112,16 +134,16 @@ export function NodeAttachments({ projectId, nodeId, headingRef }: AttachmentNod
                   <button
                     type="button"
                     className="min-w-0 flex-1 truncate rounded text-left text-sm font-medium hover:text-primary hover:underline"
-                    aria-expanded={isPreviewing}
-                    aria-label={`Preview ${file.filename}`}
+                    aria-expanded={isImage ? isPreviewing : undefined}
+                    aria-label={isText ? `Open ${file.filename}` : `Preview ${file.filename}`}
                     title={file.filename}
-                    onClick={() => setPreviewId((current) => current === file.id ? undefined : file.id)}
+                    onClick={() => openFile(file)}
                   >
                     {file.filename}
                   </button>
                 )}
                 <Badge variant="muted" className="px-2 py-0 text-[10px]">
-                  {isPdf ? "PDF" : isImage ? "Image" : "Text"}
+                  {attachmentKindLabel(file)}
                 </Badge>
                 <ActionMenu
                   label={`Actions for ${file.filename}`}
@@ -129,6 +151,11 @@ export function NodeAttachments({ projectId, nodeId, headingRef }: AttachmentNod
                   iconOnly
                   disabled={action.isPending || add.isPending}
                 >
+                  {isText && (
+                    <ActionMenuItem onSelect={() => openFile(file)}>
+                      <FileText className="size-4 text-muted-foreground" aria-hidden="true" /> Open in reader
+                    </ActionMenuItem>
+                  )}
                   <ActionMenuItem
                     onSelect={() => {
                       add.reset();
@@ -155,7 +182,7 @@ export function NodeAttachments({ projectId, nodeId, headingRef }: AttachmentNod
         <p role="alert" className="text-xs font-medium text-destructive">{(add.error ?? action.error)?.message}</p>
       )}
 
-      {preview && (
+      {preview && isImageAttachment(preview) && (
         <AttachmentPreview key={preview.id} file={preview} node={node} onClose={() => setPreviewId(undefined)} />
       )}
 
@@ -190,23 +217,19 @@ export function NodeAttachments({ projectId, nodeId, headingRef }: AttachmentNod
   );
 }
 
-const textPreviewLength = 128 * 1024;
-
 function AttachmentPreview({ file, node, onClose }: { file: Attachment; node: AttachmentNode; onClose: () => void }) {
   const imageElement = useRef<HTMLImageElement>(null);
   const [brokenImage, setBrokenImage] = useState(false);
-  const isImage = file.mime.startsWith("image/");
   const query = useQuery({
     queryKey: ["attachment-preview", node.projectId, node.nodeId, file.id],
     queryFn: async () => {
       const response = await attachments.read({ node, materialId: file.id });
       const buffer = Array.isArray(response) ? Uint8Array.from(response).buffer : response;
-      return isImage ? new Blob([buffer], { type: file.mime }) : new TextDecoder().decode(buffer);
+      return new Blob([buffer], { type: file.mime });
     },
     gcTime: 0,
   });
-  const image = query.data instanceof Blob ? query.data : undefined;
-  const text = typeof query.data === "string" ? query.data : undefined;
+  const image = query.data;
 
   useEffect(() => {
     const element = imageElement.current;
@@ -235,14 +258,6 @@ function AttachmentPreview({ file, node, onClose }: { file: Attachment; node: At
             onError={() => setBrokenImage(true)}
             className="mx-auto max-h-64 max-w-full rounded-lg object-contain"
           />
-        )}
-        {text !== undefined && (
-          <>
-            <pre className="font-mono text-xs leading-relaxed whitespace-pre-wrap wrap-anywhere">{text.slice(0, textPreviewLength)}</pre>
-            {text.length > textPreviewLength && (
-              <p className="mt-2 text-xs text-muted-foreground">Save a copy to read the full file.</p>
-            )}
-          </>
         )}
       </div>
     </div>
