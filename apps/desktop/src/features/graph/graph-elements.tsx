@@ -9,7 +9,7 @@ import {
   type Node,
   type NodeProps,
 } from "@xyflow/react";
-import { CircleDot, Clock3, FileText, Paperclip, Sparkles, Sprout, Trash2 } from "lucide-react";
+import { CircleDot, Clock3, FileText, Paperclip, SlidersHorizontal, Sparkles, Sprout, Trash2 } from "lucide-react";
 import { useContext } from "react";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { masteryFreshness, masteryLabel } from "@/features/learning/mastery";
@@ -23,6 +23,7 @@ export type QuestionNode = Node<{
   isCenter: boolean;
   isRoot: boolean;
   masteryLevel: number;
+  isManualMastery: boolean;
   freshness: string;
 }, "question">;
 export type GraphEdge = Edge<{ points?: LayoutPoint[] }>;
@@ -30,7 +31,7 @@ export type GraphEdge = Edge<{ points?: LayoutPoint[] }>;
 function QuestionCard({ id, data, selected }: NodeProps<QuestionNode>) {
   const actions = useContext(nodeContextActions);
   const isStale = data.freshness === "Assessment stale";
-  const hasMeta = data.isRoot || data.isCenter || isStale;
+  const hasMeta = data.isRoot || data.isCenter || data.isManualMastery || isStale;
   const card = (
     <div
       data-node-context-trigger
@@ -54,6 +55,7 @@ function QuestionCard({ id, data, selected }: NodeProps<QuestionNode>) {
             </span>
           )}
           {data.isCenter && <span title="Graph center"><CircleDot size={13} aria-hidden="true" /></span>}
+          {data.isManualMastery && <span title="Manual mastery"><SlidersHorizontal size={12} aria-hidden="true" /></span>}
           {isStale && <span title={data.freshness}><Clock3 size={13} aria-hidden="true" /></span>}
         </span>
       )}
@@ -140,6 +142,7 @@ export function toFlowNodes(graph: ProjectGraph, rootId: string): QuestionNode[]
     const position = positions.get(node.id);
     const isCenter = node.id === graph.centerNodeId;
     const isRoot = node.id === rootId;
+    const isManualMastery = node.manualMasteryLevel !== null;
     const freshness = masteryFreshness(node.answerRevision, node.masteryRevision);
     const role = isCenter ? "Graph center: " : isRoot ? "Project topic: " : "";
     return {
@@ -147,8 +150,8 @@ export function toFlowNodes(graph: ProjectGraph, rootId: string): QuestionNode[]
       type: "question",
       ...graphCardSize,
       position: { x: position?.canvasX ?? 0, y: position?.canvasY ?? 0 },
-      data: { question: node.question, isCenter, isRoot, masteryLevel: node.masteryLevel, freshness },
-      ariaLabel: `${role}${node.question} · Mastery ${masteryLabel(node.masteryLevel)}. ${freshness}.`,
+      data: { question: node.question, isCenter, isRoot, masteryLevel: node.masteryLevel, isManualMastery, freshness },
+      ariaLabel: `${role}${node.question} · Mastery ${masteryLabel(node.masteryLevel)}${isManualMastery ? " (Manual)" : ""}. ${freshness}.`,
       ariaRole: "button",
       domAttributes: { "aria-haspopup": "dialog", "aria-keyshortcuts": "Shift+F10" },
       deletable: false,

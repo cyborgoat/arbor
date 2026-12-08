@@ -4,7 +4,7 @@ import { clampGraphDepth, fullGraphView, getGraphDepths, getVisibleNodeIds } fro
 
 function node(id: string): ProjectGraph["nodes"][number] {
   return {
-    id, question: id, notes: null, masteryLevel: 0, answerRevision: 0,
+    id, question: id, notes: null, masteryLevel: 0, manualMasteryLevel: null, answerRevision: 0,
     masteryRevision: null, createdAt: "", updatedAt: "",
   };
 }

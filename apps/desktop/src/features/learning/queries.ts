@@ -66,3 +66,17 @@ export function useDeleteAssessment(nodeId: string) {
     onSettled: () => client.invalidateQueries({ queryKey: nodeLearningQuery(nodeId).queryKey }),
   });
 }
+
+export function useSetManualMastery(nodeId: string) {
+  const client = useQueryClient();
+  const { queryKey } = nodeLearningQuery(nodeId);
+  return useMutation({
+    scope: { id: `learning:${nodeId}` },
+    mutationFn: (masteryLevel: number | null) => learning.setMastery({ nodeId, masteryLevel }),
+    onSuccess: async (answer) => {
+      client.setQueryData<NodeLearning>(queryKey, (record) => record && ({ ...record, answer }));
+      await client.invalidateQueries(containingGraphs(nodeId));
+    },
+    onSettled: () => client.invalidateQueries({ queryKey }),
+  });
+}

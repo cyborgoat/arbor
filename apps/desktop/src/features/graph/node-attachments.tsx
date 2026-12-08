@@ -137,13 +137,13 @@ export function NodeAttachments({ projectId, nodeId }: AttachmentNode) {
       )}
 
       {list.data?.length === 0 && (
-        <div className="rounded-xl border border-dashed border-input/90 bg-muted/25 px-4 py-6 text-center text-xs text-muted-foreground">
+        <div className="rounded-xl bg-muted/35 px-4 py-6 text-center text-xs text-muted-foreground">
           Create a markdown note or attach local text, Markdown, images, or PDFs up to 10 MiB. Everything stays on this device.
         </div>
       )}
 
       {list.data && list.data.length > 0 && (
-        <ul className="divide-y divide-border/75 overflow-hidden rounded-xl border border-border/85 bg-card">
+        <ul className="-mx-2 divide-y divide-border/60">
           {list.data.map((file) => {
             const isImage = isImageAttachment(file);
             const isPdf = isPdfAttachment(file);
@@ -157,7 +157,7 @@ export function NodeAttachments({ projectId, nodeId }: AttachmentNode) {
             return (
               <li
                 key={file.id}
-                className={`flex min-w-0 items-center gap-2.5 px-3 py-2 transition-colors ${isPreviewing ? "bg-accent/55" : "hover:bg-muted/45"}`}
+                className={`flex min-w-0 items-center gap-2.5 rounded-lg px-2 py-2.5 transition-colors ${isPreviewing ? "bg-accent/55" : "hover:bg-muted/45"}`}
               >
                 <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground">
                   {isImage ? <Image className="size-3.5" aria-hidden="true" /> : <FileText className="size-3.5" aria-hidden="true" />}

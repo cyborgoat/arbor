@@ -34,6 +34,14 @@ pub(crate) struct DeleteAssessmentInput {
     pub assessment_id: String,
 }
 
+#[derive(Debug, Deserialize)]
+#[cfg_attr(test, derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct SetManualMasteryInput {
+    pub node_id: String,
+    pub mastery_level: Option<u8>,
+}
+
 #[derive(Debug, Serialize)]
 #[cfg_attr(test, derive(TS))]
 #[serde(rename_all = "camelCase")]
@@ -49,6 +57,8 @@ pub(crate) struct AnswerState {
     #[cfg_attr(test, ts(type = "number"))]
     pub revision: i64,
     pub mastery_level: u8,
+    pub manual_mastery_level: Option<u8>,
+    pub assessed_mastery_level: u8,
     #[cfg_attr(test, ts(type = "number | null"))]
     pub mastery_revision: Option<i64>,
 }
@@ -183,6 +193,7 @@ pub(crate) enum LearningError {
     EmptyAnswer,
     AssessmentNotFound,
     InvalidReview,
+    InvalidMasteryLevel,
     InProgress,
     Stale,
     UnsupportedFile,
@@ -227,6 +238,7 @@ fn ipc_contracts_match() {
             SaveAnswerInput::decl(&config),
             AssessAnswerInput::decl(&config),
             DeleteAssessmentInput::decl(&config),
+            SetManualMasteryInput::decl(&config),
             PickedAnswerText::decl(&config),
             AnswerState::decl(&config),
             NodeLearning::decl(&config),

@@ -111,6 +111,7 @@ pub struct Node {
     pub question: String,
     pub notes: Option<String>,
     pub mastery_level: u8,
+    pub manual_mastery_level: Option<u8>,
     #[cfg_attr(test, ts(type = "number"))]
     pub answer_revision: i64,
     #[cfg_attr(test, ts(type = "number | null"))]

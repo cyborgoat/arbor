@@ -18,7 +18,7 @@ it("keeps every expansion inside its parent's wedge and never routes around the 
     centerNodeId: "topic",
     nodes: ids.map((id) => ({
       id, question: id, notes: null, createdAt: "", updatedAt: "",
-      masteryLevel: 0, answerRevision: 0, masteryRevision: null,
+      masteryLevel: 0, manualMasteryLevel: null, answerRevision: 0, masteryRevision: null,
     })),
     positions: ids.map((nodeId) => ({ nodeId, canvasX: 0, canvasY: 0 })),
     edges,
@@ -64,7 +64,7 @@ it("arranges questions in rings around the topic and routes around intervening c
     centerNodeId: "topic",
     nodes: ids.map((id, index) => ({
       id, question: id, notes: null, createdAt: "", updatedAt: "",
-      masteryLevel: index % 5, answerRevision: 2, masteryRevision: index ? 1 : null,
+      masteryLevel: index % 5, manualMasteryLevel: null, answerRevision: 2, masteryRevision: index ? 1 : null,
     })),
     positions: ids.map((nodeId) => ({ nodeId, canvasX: 0, canvasY: 0 })),
     edges,

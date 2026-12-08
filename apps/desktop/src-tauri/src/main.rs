@@ -90,6 +90,7 @@ fn main() {
             learning_commands::assess_node_answer,
             learning_commands::cancel_answer_assessment,
             learning_commands::delete_answer_assessment,
+            learning_commands::set_node_mastery_level,
             learning_commands::pick_answer_text_file,
             attachment_commands::list_node_attachments,
             attachment_commands::attach_node_file,

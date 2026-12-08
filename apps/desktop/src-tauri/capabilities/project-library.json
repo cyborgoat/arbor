@@ -38,6 +38,7 @@
     "allow-assess-node-answer",
     "allow-cancel-answer-assessment",
     "allow-delete-answer-assessment",
+    "allow-set-node-mastery-level",
     "allow-pick-answer-text-file",
     "allow-list-node-attachments",
     "allow-attach-node-file",

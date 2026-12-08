@@ -6,6 +6,7 @@ use super::ProjectStore;
 use crate::learning::{
     AnswerState, Assessment, AssessmentContext, AssessmentFeedback, DeleteAssessmentInput,
     LearningError, MAX_ANSWER_LENGTH, NodeLearning, RUBRIC_VERSION, SaveAnswerInput,
+    SetManualMasteryInput,
 };
 
 impl ProjectStore {
@@ -147,12 +148,33 @@ impl ProjectStore {
                 utc_now()?
             ],
         )?;
-        transaction.execute(
-            "UPDATE nodes SET mastery_level = ?1, mastery_revision = ?2, updated_at = ?3 WHERE id = ?4",
-            params![level, context.revision, utc_now()?, context.node_id],
-        )?;
+        sync_node_mastery(&transaction, &context.node_id, &utc_now()?)?;
         transaction.commit()?;
         Ok(())
+    }
+
+    pub(crate) fn set_manual_mastery(
+        &mut self,
+        input: SetManualMasteryInput,
+    ) -> Result<AnswerState, LearningError> {
+        let node_id = parse_node_id(&input.node_id)?;
+        if input.mastery_level.is_some_and(|level| level > 4) {
+            return Err(LearningError::InvalidMasteryLevel);
+        }
+        let transaction = self
+            .0
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let updated = transaction.execute(
+            "UPDATE nodes SET manual_mastery_level = ?1 WHERE id = ?2",
+            params![input.mastery_level, node_id],
+        )?;
+        if updated == 0 {
+            return Err(LearningError::NodeNotFound);
+        }
+        sync_node_mastery(&transaction, &node_id, &utc_now()?)?;
+        let answer = read_answer(&transaction, &node_id)?;
+        transaction.commit()?;
+        Ok(answer)
     }
 
     pub(crate) fn delete_assessment(
@@ -173,46 +195,76 @@ impl ProjectStore {
             .optional()?
             .ok_or(LearningError::AssessmentNotFound)?;
         transaction.execute("DELETE FROM assessments WHERE id = ?1", [id.to_string()])?;
-        let latest: Option<(u8, i64)> = transaction
-            .query_row(
-                "SELECT accepted_level, answer_revision FROM assessments
-                 WHERE node_id = ?1
-                 ORDER BY created_at DESC, rowid DESC
-                 LIMIT 1",
-                [&node_id],
-                |row| Ok((row.get(0)?, row.get(1)?)),
-            )
-            .optional()?;
-        match latest {
-            Some((level, revision)) => {
-                transaction.execute(
-                    "UPDATE nodes SET mastery_level = ?1, mastery_revision = ?2, updated_at = ?3 WHERE id = ?4",
-                    params![level, revision, utc_now()?, node_id],
-                )?;
-            }
-            None => {
-                transaction.execute(
-                    "UPDATE nodes SET mastery_level = 0, mastery_revision = NULL, updated_at = ?1 WHERE id = ?2",
-                    params![utc_now()?, node_id],
-                )?;
-            }
-        }
+        sync_node_mastery(&transaction, &node_id, &utc_now()?)?;
         transaction.commit()?;
         Ok(())
     }
 }
 
+fn highest_assessed_mastery(
+    connection: &Connection,
+    node_id: &str,
+) -> Result<Option<(u8, i64)>, LearningError> {
+    Ok(connection
+        .query_row(
+            "SELECT accepted_level, answer_revision FROM assessments
+             WHERE node_id = ?1
+             ORDER BY accepted_level DESC, created_at DESC, rowid DESC
+             LIMIT 1",
+            [node_id],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()?)
+}
+
+fn sync_node_mastery(
+    transaction: &rusqlite::Transaction,
+    node_id: &str,
+    now: &str,
+) -> Result<(), LearningError> {
+    let manual: Option<u8> = transaction
+        .query_row(
+            "SELECT manual_mastery_level FROM nodes WHERE id = ?1",
+            [node_id],
+            |row| row.get(0),
+        )
+        .optional()?
+        .ok_or(LearningError::NodeNotFound)?;
+    let highest = highest_assessed_mastery(transaction, node_id)?;
+    let (assessed_level, assessed_revision) = match highest {
+        Some((level, revision)) => (level, Some(revision)),
+        None => (0, None),
+    };
+    let manual = manual.filter(|&level| level != assessed_level);
+    let effective_level = manual.unwrap_or(assessed_level);
+    transaction.execute(
+        "UPDATE nodes
+         SET mastery_level = ?1, mastery_revision = ?2, manual_mastery_level = ?3, updated_at = ?4
+         WHERE id = ?5",
+        params![effective_level, assessed_revision, manual, now, node_id],
+    )?;
+    Ok(())
+}
+
 fn read_answer(connection: &Connection, node_id: &str) -> Result<AnswerState, LearningError> {
+    let assessed_mastery_level = highest_assessed_mastery(connection, node_id)?
+        .map(|(level, _)| level)
+        .unwrap_or(0);
     connection
         .query_row(
-            "SELECT answer, answer_revision, mastery_level, mastery_revision FROM nodes WHERE id = ?1",
+            "SELECT answer, answer_revision, mastery_level, manual_mastery_level, mastery_revision
+             FROM nodes WHERE id = ?1",
             [node_id],
-            |row: &Row<'_>| Ok(AnswerState {
-                text: row.get(0)?,
-                revision: row.get(1)?,
-                mastery_level: row.get(2)?,
-                mastery_revision: row.get(3)?,
-            }),
+            |row: &Row<'_>| {
+                Ok(AnswerState {
+                    text: row.get(0)?,
+                    revision: row.get(1)?,
+                    mastery_level: row.get(2)?,
+                    manual_mastery_level: row.get(3)?,
+                    assessed_mastery_level,
+                    mastery_revision: row.get(4)?,
+                })
+            },
         )
         .optional()?
         .ok_or(LearningError::NodeNotFound)
@@ -326,33 +378,55 @@ mod tests {
             .stage_assessment(correction, &context, "fixture", feedback(2, "The Moon"))
             .unwrap();
         let after_second = store.node_learning(&node_id).unwrap();
-        assert_eq!(after_second.answer.mastery_level, 2);
-        assert_eq!(after_second.answer.mastery_revision, Some(edited.revision));
+        assert_eq!(after_second.answer.mastery_level, 4);
+        assert_eq!(after_second.answer.assessed_mastery_level, 4);
+        assert_eq!(after_second.answer.manual_mastery_level, None);
+        assert_eq!(after_second.answer.mastery_revision, Some(first.revision));
         assert_eq!(after_second.assessments.len(), 2);
         assert_eq!(after_second.assessments[0].accepted_level, 2);
         assert_eq!(after_second.assessments[0].answer_text, edited.text);
         assert_eq!(after_second.assessments[1].accepted_level, 4);
 
-        store
-            .delete_assessment(DeleteAssessmentInput {
-                assessment_id: correction.to_string(),
+        let manual = store
+            .set_manual_mastery(SetManualMasteryInput {
+                node_id: node_id.clone(),
+                mastery_level: Some(1),
             })
             .unwrap();
-        let after_delete_latest = store.node_learning(&node_id).unwrap();
-        assert_eq!(after_delete_latest.answer.mastery_level, 4);
-        assert_eq!(
-            after_delete_latest.answer.mastery_revision,
-            Some(first.revision)
-        );
-        assert_eq!(after_delete_latest.assessments.len(), 1);
+        assert_eq!(manual.mastery_level, 1);
+        assert_eq!(manual.manual_mastery_level, Some(1));
+        assert_eq!(manual.assessed_mastery_level, 4);
+
+        let cleared_by_matching = store
+            .set_manual_mastery(SetManualMasteryInput {
+                node_id: node_id.clone(),
+                mastery_level: Some(4),
+            })
+            .unwrap();
+        assert_eq!(cleared_by_matching.mastery_level, 4);
+        assert_eq!(cleared_by_matching.manual_mastery_level, None);
 
         store
             .delete_assessment(DeleteAssessmentInput {
                 assessment_id: id.to_string(),
             })
             .unwrap();
+        let after_delete_highest = store.node_learning(&node_id).unwrap();
+        assert_eq!(after_delete_highest.answer.mastery_level, 2);
+        assert_eq!(
+            after_delete_highest.answer.mastery_revision,
+            Some(edited.revision)
+        );
+        assert_eq!(after_delete_highest.assessments.len(), 1);
+
+        store
+            .delete_assessment(DeleteAssessmentInput {
+                assessment_id: correction.to_string(),
+            })
+            .unwrap();
         let after_delete_all = store.node_learning(&node_id).unwrap();
         assert_eq!(after_delete_all.answer.mastery_level, 0);
+        assert_eq!(after_delete_all.answer.assessed_mastery_level, 0);
         assert_eq!(after_delete_all.answer.mastery_revision, None);
         assert!(after_delete_all.assessments.is_empty());
 

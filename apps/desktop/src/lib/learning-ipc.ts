@@ -1,7 +1,7 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import type {
   AnswerState, AssessAnswerInput, DeleteAssessmentInput, LearningError, NodeLearning,
-  PickedAnswerText, SaveAnswerInput,
+  PickedAnswerText, SaveAnswerInput, SetManualMasteryInput,
 } from "./learning.gen";
 import { providerErrorMessages } from "./provider-ipc";
 
@@ -11,6 +11,7 @@ interface LearningCommands {
   assess_node_answer: { args: { input: AssessAnswerInput }; result: void };
   cancel_answer_assessment: { args: { runId: string }; result: void };
   delete_answer_assessment: { args: { input: DeleteAssessmentInput }; result: void };
+  set_node_mastery_level: { args: { input: SetManualMasteryInput }; result: AnswerState };
   pick_answer_text_file: { args: Record<string, never>; result: PickedAnswerText | null };
 }
 
@@ -20,6 +21,7 @@ const messages: Record<Exclude<LearningError["code"], "provider">, string> = {
   emptyAnswer: "Write an answer before requesting feedback.",
   assessmentNotFound: "This assessment could not be found.",
   invalidReview: "This assessment could not be updated.",
+  invalidMasteryLevel: "Choose a mastery level from 0 to 4.",
   inProgress: "An assessment is already running.",
   stale: "The question or answer changed. Request feedback for the current answer.",
   unsupportedFile: "Choose a nonempty UTF-8 text or Markdown file.",
@@ -68,5 +70,6 @@ export const learning = {
   assess: (input: AssessAnswerInput) => call("assess_node_answer", { input }),
   cancel: (runId: string) => call("cancel_answer_assessment", { runId }),
   delete: (input: DeleteAssessmentInput) => call("delete_answer_assessment", { input }),
+  setMastery: (input: SetManualMasteryInput) => call("set_node_mastery_level", { input }),
   pickTextFile: () => call("pick_answer_text_file", {}),
 };

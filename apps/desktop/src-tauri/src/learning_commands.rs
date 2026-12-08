@@ -12,7 +12,7 @@ use crate::{
     learning::{
         ANSWER_TEXT_EXTENSIONS, AnswerState, AssessAnswerInput, AssessmentFeedback,
         DeleteAssessmentInput, LearningError, NodeLearning, PickedAnswerText, SaveAnswerInput,
-        answer_text_from_bytes, assessment_schema,
+        SetManualMasteryInput, answer_text_from_bytes, assessment_schema,
     },
     provider_commands::ProviderRuntime,
 };
@@ -132,6 +132,17 @@ pub(crate) fn delete_answer_assessment(
         .lock()
         .map_err(|_| LearningError::Storage)?
         .delete_assessment(input)
+}
+
+#[tauri::command]
+pub(crate) fn set_node_mastery_level(
+    state: State<'_, AppState>,
+    input: SetManualMasteryInput,
+) -> Result<AnswerState, LearningError> {
+    state
+        .lock()
+        .map_err(|_| LearningError::Storage)?
+        .set_manual_mastery(input)
 }
 
 #[tauri::command]

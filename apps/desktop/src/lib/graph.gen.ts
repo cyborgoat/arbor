@@ -10,7 +10,7 @@ export type CreateEdgeInput = { projectId: string, fromNodeId: string, toNodeId:
 
 export type EdgeType = "prerequisite" | "related";
 
-export type Node = { id: string, question: string, notes: string | null, masteryLevel: number, answerRevision: number, masteryRevision: number | null, createdAt: string, updatedAt: string, };
+export type Node = { id: string, question: string, notes: string | null, masteryLevel: number, manualMasteryLevel: number | null, answerRevision: number, masteryRevision: number | null, createdAt: string, updatedAt: string, };
 
 export type NodePosition = { nodeId: string, canvasX: number, canvasY: number, };
 

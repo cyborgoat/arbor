@@ -8,9 +8,11 @@ export type AssessAnswerInput = { nodeId: string, runId: string, answerRevision:
 
 export type DeleteAssessmentInput = { assessmentId: string, };
 
+export type SetManualMasteryInput = { nodeId: string, masteryLevel: number | null, };
+
 export type PickedAnswerText = { text: string, };
 
-export type AnswerState = { text: string, revision: number, masteryLevel: number, masteryRevision: number | null, };
+export type AnswerState = { text: string, revision: number, masteryLevel: number, manualMasteryLevel: number | null, assessedMasteryLevel: number, masteryRevision: number | null, };
 
 export type NodeLearning = { answer: AnswerState, assessments: Array<Assessment>, };
 
@@ -20,4 +22,4 @@ export type AssessmentFeedback = { proposedLevel: number, rubric: RubricScores, 
 
 export type RubricScores = { correctness: number, completeness: number, reasoning: number, application: number, misconceptions: number, };
 
-export type LearningError = { "code": "provider", "detail": ProviderError } | { "code": "nodeNotFound" } | { "code": "answerTooLong" } | { "code": "emptyAnswer" } | { "code": "assessmentNotFound" } | { "code": "invalidReview" } | { "code": "inProgress" } | { "code": "stale" } | { "code": "unsupportedFile" } | { "code": "fileTooLarge" } | { "code": "fileRead" } | { "code": "storage" };
+export type LearningError = { "code": "provider", "detail": ProviderError } | { "code": "nodeNotFound" } | { "code": "answerTooLong" } | { "code": "emptyAnswer" } | { "code": "assessmentNotFound" } | { "code": "invalidReview" } | { "code": "invalidMasteryLevel" } | { "code": "inProgress" } | { "code": "stale" } | { "code": "unsupportedFile" } | { "code": "fileTooLarge" } | { "code": "fileRead" } | { "code": "storage" };

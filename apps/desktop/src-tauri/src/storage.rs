@@ -34,6 +34,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0010_multiple_provider_profiles.sql"),
     include_str!("../migrations/0011_project_pinning.sql"),
     include_str!("../migrations/0012_assessment_answer_snapshots.sql"),
+    include_str!("../migrations/0013_manual_mastery.sql"),
 ];
 
 #[derive(Debug, thiserror::Error)]
@@ -287,7 +288,8 @@ impl ProjectStore {
             .0
             .prepare(
                 "SELECT n.id, n.question, n.notes, n.created_at, n.updated_at,
-                        n.mastery_level, n.answer_revision, n.mastery_revision
+                        n.mastery_level, n.answer_revision, n.mastery_revision,
+                        n.manual_mastery_level
                  FROM nodes n
                  JOIN project_nodes pn ON pn.node_id = n.id
                  WHERE pn.project_id = ?1
@@ -490,7 +492,8 @@ impl ProjectStore {
         let node = transaction
             .query_row(
                 "SELECT id, question, notes, created_at, updated_at,
-                        mastery_level, answer_revision, mastery_revision FROM nodes WHERE id = ?1",
+                        mastery_level, answer_revision, mastery_revision,
+                        manual_mastery_level FROM nodes WHERE id = ?1",
                 [node_id.to_string()],
                 read_graph_node,
             )
@@ -701,6 +704,7 @@ fn read_graph_node(row: &rusqlite::Row<'_>) -> rusqlite::Result<Node> {
         mastery_level: row.get(5)?,
         answer_revision: row.get(6)?,
         mastery_revision: row.get(7)?,
+        manual_mastery_level: row.get(8)?,
     })
 }
 
@@ -730,6 +734,7 @@ fn insert_project_node(
         question,
         notes: None,
         mastery_level: 0,
+        manual_mastery_level: None,
         answer_revision: 0,
         mastery_revision: None,
         created_at: now.to_owned(),

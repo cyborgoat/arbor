@@ -33,6 +33,7 @@ fn main() {
         "assess_node_answer",
         "cancel_answer_assessment",
         "delete_answer_assessment",
+        "set_node_mastery_level",
         "pick_answer_text_file",
         "list_node_attachments",
         "attach_node_file",
