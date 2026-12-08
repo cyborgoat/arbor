@@ -1,8 +1,6 @@
 import { CircleDot, Link2, Plus, Search, Sparkles, Undo2 } from "lucide-react";
 import { ActionMenu, ActionMenuItem } from "@/components/ui/action-menu";
 import { Button } from "@/components/ui/button";
-import { Separator } from "@/components/ui/separator";
-import { SidebarTrigger } from "@/components/ui/sidebar";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 interface GraphToolbarProps {
@@ -32,8 +30,6 @@ export function GraphToolbar({
 }: GraphToolbarProps) {
   return (
     <header className="z-20 flex h-13 shrink-0 items-center gap-2 border-b border-border/80 bg-card/85 px-3 backdrop-blur-md sm:px-4">
-      <SidebarTrigger />
-      <Separator orientation="vertical" className="h-4" />
       <div className="min-w-0 flex-1">
         <h1
           id="project-title"

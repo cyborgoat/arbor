@@ -199,6 +199,7 @@ export function GraphCanvas({
         onPaneClick={() => onNodeSelect(null)}
         nodesDraggable={!arranging}
         minZoom={0.15}
+        proOptions={{ hideAttribution: true }}
         className="arbor-canvas"
       >
         {showCanvasGrid && <Background gap={24} size={1} />}

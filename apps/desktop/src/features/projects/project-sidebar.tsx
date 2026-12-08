@@ -5,8 +5,8 @@ import { Link, useMatch, useNavigate } from "@tanstack/react-router";
 import {
   ArrowUpRight,
   FolderKanban,
-  HardDrive,
   MoreVertical,
+  PanelLeft,
   Pencil,
   Pin,
   PinOff,
@@ -43,7 +43,7 @@ import { projectDetails, projectList, useSetProjectPinned } from "./queries";
 
 export function AppSidebar() {
   const navigate = useNavigate();
-  const { isMobile, setOpenMobile, state } = useSidebar();
+  const { isMobile, setOpenMobile, state, toggleSidebar } = useSidebar();
   const isHome = Boolean(useMatch({ from: "/", shouldThrow: false }));
   const isProjectsPage = Boolean(useMatch({ from: "/projects", shouldThrow: false }));
   const isSettings = Boolean(useMatch({ from: "/settings", shouldThrow: false }));
@@ -82,15 +82,56 @@ export function AppSidebar() {
         <SidebarHeader>
           <SidebarMenu>
             <SidebarMenuItem>
-              <SidebarMenuButton asChild size="lg" tooltip="Arbor home" className="hover:bg-sidebar-accent/70">
-                <Link to="/" onClick={closeMobile} aria-label="Arbor home">
-                  <img src="/arbor-icon.svg" alt="" width={28} height={28} className="size-7 shrink-0" />
-                  <div className="grid flex-1 text-left leading-tight group-data-[collapsible=icon]:hidden">
-                    <span className="truncate font-sans text-base font-semibold tracking-tight text-foreground">Arbor</span>
-                    <span className="truncate text-[11px] font-medium text-muted-foreground">Learning map</span>
-                  </div>
+              <div className="flex h-9 items-center gap-1 group-data-[collapsible=icon]:justify-center">
+                <Link
+                  to="/"
+                  onClick={closeMobile}
+                  aria-label="Arbor home"
+                  className="flex h-9 min-w-0 flex-1 items-center gap-2.5 rounded-lg px-2.5 outline-none hover:bg-sidebar-accent/70 focus-visible:ring-2 focus-visible:ring-sidebar-ring/30 group-data-[collapsible=icon]:hidden"
+                >
+                  <img src="/arbor-icon.svg" alt="" width={24} height={24} className="size-6 shrink-0" />
+                  <span className="truncate font-sans text-base font-semibold tracking-tight text-foreground">Arbor</span>
                 </Link>
-              </SidebarMenuButton>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label="Collapse sidebar"
+                      className="size-8 shrink-0 text-muted-foreground hover:text-foreground group-data-[collapsible=icon]:hidden"
+                      onClick={toggleSidebar}
+                    >
+                      <PanelLeft className="size-4" aria-hidden="true" />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent side="bottom">Collapse sidebar (⌘B)</TooltipContent>
+                </Tooltip>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <button
+                      type="button"
+                      aria-label="Expand sidebar"
+                      onClick={toggleSidebar}
+                      className="group/logo relative hidden size-9 items-center justify-center rounded-lg outline-none hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-sidebar-ring/30 group-data-[collapsible=icon]:flex"
+                    >
+                      <img
+                        src="/arbor-icon.svg"
+                        alt=""
+                        width={24}
+                        height={24}
+                        className="size-6 transition-opacity group-hover/logo:opacity-0 group-focus-visible/logo:opacity-0"
+                      />
+                      <PanelLeft
+                        className="absolute size-4 text-foreground opacity-0 transition-opacity group-hover/logo:opacity-100 group-focus-visible/logo:opacity-100"
+                        aria-hidden="true"
+                      />
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent side="right" hidden={state !== "collapsed" || isMobile}>
+                    Expand sidebar (⌘B)
+                  </TooltipContent>
+                </Tooltip>
+              </div>
             </SidebarMenuItem>
 
             <SidebarMenuItem className="mt-1">
@@ -264,20 +305,6 @@ export function AppSidebar() {
         </SidebarContent>
 
         <SidebarFooter>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <div
-                className="flex h-8 items-center gap-2.5 rounded-lg px-2.5 text-xs font-medium text-muted-foreground select-none group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0"
-                aria-label="Stored on this device"
-              >
-                <HardDrive className="size-3.5 shrink-0" aria-hidden="true" />
-                <span className="truncate group-data-[collapsible=icon]:hidden">Stored on this device</span>
-              </div>
-            </TooltipTrigger>
-            <TooltipContent side="right" hidden={state !== "collapsed" || isMobile}>
-              Stored on this device
-            </TooltipContent>
-          </Tooltip>
           <SidebarSeparator />
           <SidebarMenu>
             <SidebarMenuItem>

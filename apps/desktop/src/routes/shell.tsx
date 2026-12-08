@@ -1,6 +1,5 @@
 import { Outlet, useMatch } from "@tanstack/react-router";
-import { Separator } from "@/components/ui/separator";
-import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
+import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/features/projects/project-sidebar";
 
 export function Shell() {
@@ -23,8 +22,6 @@ export function Shell() {
       <SidebarInset>
         {!workspace && (
           <header className="flex h-13 shrink-0 items-center gap-2.5 border-b border-border/75 bg-card/75 px-3 backdrop-blur-md sm:px-4">
-            <SidebarTrigger />
-            <Separator orientation="vertical" className="h-4" />
             <span className="truncate text-sm font-medium text-muted-foreground">{pageLabel}</span>
           </header>
         )}
