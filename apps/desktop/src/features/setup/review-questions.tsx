@@ -39,6 +39,7 @@ export function ReviewQuestions({
 
   return (
     <SetupFrame
+      projectId={project.id}
       project={project.title}
       step={1}
       title="Review your starter questions"

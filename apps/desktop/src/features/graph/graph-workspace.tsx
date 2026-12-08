@@ -168,6 +168,7 @@ export function GraphWorkspace({ projectId }: { projectId: string }) {
   return (
     <main className="flex min-h-0 flex-1 flex-col" aria-labelledby="project-title">
       <GraphToolbar
+        projectId={projectId}
         projectTitle={project.data.title}
         centerQuestion={center?.question ?? project.data.root.question}
         centeredOnTopic={centerId === rootId}

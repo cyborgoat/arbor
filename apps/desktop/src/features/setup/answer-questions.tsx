@@ -32,6 +32,7 @@ export function AnswerQuestions({ project, questions, onInitialize }: {
 
   return (
     <SetupFrame
+      projectId={project.id}
       project={project.title}
       step={2}
       title="Write your first answers"

@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { attachments } from "@/lib/attachments-ipc";
 import { graphQuery } from "@/features/graph/queries";
+import { homeCrumb, projectCrumb, projectsCrumb } from "@/features/navigation/crumbs";
 import { projectDetails } from "@/features/projects/queries";
 import { attachmentKindLabel, isMarkdownFilename, isTextAttachment } from "./attachment-kind";
 import { MarkdownContent } from "./markdown-content";
@@ -50,24 +51,16 @@ export function MaterialViewerPage() {
   const filename = file?.filename ?? "Material";
   const renderMarkdown = file ? isMarkdownFilename(file.filename) : false;
   const backSearch = { node: nodeId, section: "materials" as const };
+  const trail = [
+    homeCrumb(),
+    projectsCrumb(),
+    projectCrumb(projectId, projectTitle, { search: backSearch }),
+  ];
 
   if (list.isError || (list.isSuccess && !file)) {
     return (
       <main className="flex min-h-0 flex-1 flex-col">
-        <PageChrome
-          breadcrumbs={[
-            { label: "Projects", node: <Link to="/projects">Projects</Link> },
-            {
-              label: projectTitle,
-              node: (
-                <Link to="/projects/$projectId" params={{ projectId }} search={backSearch}>
-                  {projectTitle}
-                </Link>
-              ),
-            },
-            { label: "Missing file" },
-          ]}
-        />
+        <PageChrome breadcrumbs={[...trail, { label: "Missing file" }]} />
         <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col justify-center gap-4 px-5 py-10">
           <p role="alert" className="text-sm text-destructive">
             {list.error?.message ?? "This attachment is no longer on the node."}
@@ -85,20 +78,7 @@ export function MaterialViewerPage() {
   if (file && !isTextAttachment(file)) {
     return (
       <main className="flex min-h-0 flex-1 flex-col">
-        <PageChrome
-          breadcrumbs={[
-            { label: "Projects", node: <Link to="/projects">Projects</Link> },
-            {
-              label: projectTitle,
-              node: (
-                <Link to="/projects/$projectId" params={{ projectId }} search={backSearch}>
-                  {projectTitle}
-                </Link>
-              ),
-            },
-            { label: filename },
-          ]}
-        />
+        <PageChrome breadcrumbs={[...trail, { label: filename }]} />
         <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col justify-center gap-4 px-5 py-10">
           <p className="text-sm text-muted-foreground">
             Only text and Markdown attachments open in the reader. Save a copy to open this file elsewhere.
@@ -123,15 +103,7 @@ export function MaterialViewerPage() {
     <main className="flex min-h-0 flex-1 flex-col bg-[radial-gradient(120%_80%_at_50%_-10%,color-mix(in_srgb,var(--accent)_55%,transparent),transparent_55%)]">
       <PageChrome
         breadcrumbs={[
-          { label: "Projects", node: <Link to="/projects">Projects</Link> },
-          {
-            label: projectTitle,
-            node: (
-              <Link to="/projects/$projectId" params={{ projectId }} search={backSearch}>
-                {projectTitle}
-              </Link>
-            ),
-          },
+          ...trail,
           {
             label: nodeLabel,
             node: (

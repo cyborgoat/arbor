@@ -31,6 +31,7 @@ export function SetupSummary({
 
   return (
     <SetupFrame
+      projectId={project.id}
       project={project.title}
       step={3}
       title="Your learning map is ready"

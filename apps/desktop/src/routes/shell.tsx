@@ -1,28 +1,24 @@
-import { Outlet, useMatch } from "@tanstack/react-router";
+import { Outlet, useMatch, useRouterState } from "@tanstack/react-router";
+import { PageChrome } from "@/components/ui/breadcrumbs";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
+import { shellBreadcrumbs } from "@/features/navigation/crumbs";
 import { AppSidebar } from "@/features/projects/project-sidebar";
 import { cn } from "@/lib/utils";
 
 export function Shell() {
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
   const workspace = useMatch({ from: "/projects/$projectId", shouldThrow: false });
   const material = useMatch({
     from: "/projects/$projectId/nodes/$nodeId/materials/$materialId",
     shouldThrow: false,
   });
-  const isProjects = Boolean(useMatch({ from: "/projects", shouldThrow: false }));
+  const isHome = pathname === "/";
+  const isProjects = Boolean(useMatch({ from: "/projects", shouldThrow: false })) && pathname === "/projects";
   const isSettings = Boolean(useMatch({ from: "/settings", shouldThrow: false }));
   const isSetup = Boolean(useMatch({ from: "/projects/$projectId/setup", shouldThrow: false }));
 
-  const pageLabel = isSettings
-    ? "Settings"
-    : isProjects
-      ? "Projects"
-      : isSetup
-        ? "Project setup"
-        : "New project";
-
-  const hideChrome = Boolean(workspace || material);
-  // Setup uses nested ScrollPanels; keep the shell from owning the page scroll.
+  // Workspace, setup, and materials own their chrome (toolbar / PageChrome).
+  const hideChrome = Boolean(workspace || material || isSetup);
   const nestScroll = isSetup;
 
   return (
@@ -30,9 +26,10 @@ export function Shell() {
       <AppSidebar />
       <SidebarInset>
         {!hideChrome && (
-          <header className="flex h-13 shrink-0 items-center gap-2.5 border-b border-border/75 bg-card/75 px-3 backdrop-blur-md sm:px-4">
-            <span className="truncate text-sm font-medium text-muted-foreground">{pageLabel}</span>
-          </header>
+          <PageChrome
+            breadcrumbs={shellBreadcrumbs({ isHome, isProjects, isSettings })}
+            className="h-13 items-center px-3 py-0 sm:px-4"
+          />
         )}
         <div
           className={cn(

@@ -27,7 +27,7 @@ export function Breadcrumbs({
                   <ChevronRight className="size-3.5" />
                 </li>
               )}
-              <li className={cn("min-w-0 max-w-[18rem]", isLast && "font-medium text-foreground")}>
+              <li className={cn("min-w-0 max-w-[12rem] sm:max-w-[16rem]", isLast && "max-w-[14rem] font-medium text-foreground sm:max-w-[20rem]")}>
                 {isLast || !item.node ? (
                   <span className="block truncate" aria-current={isLast ? "page" : undefined} title={item.label}>
                     {item.label}
