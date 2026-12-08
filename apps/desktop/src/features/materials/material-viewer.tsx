@@ -1,28 +1,43 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
-import { Link, getRouteApi } from "@tanstack/react-router";
-import { ArrowLeft, Download, FileText } from "lucide-react";
+import { useEffect, useState } from "react";
+import { useMutation, useMutationState, useQuery } from "@tanstack/react-query";
+import { Link, getRouteApi, useNavigate } from "@tanstack/react-router";
+import { ArrowLeft, Download } from "lucide-react";
 import { toast } from "sonner";
 import { PageChrome } from "@/components/ui/breadcrumbs";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { attachments } from "@/lib/attachments-ipc";
 import { graphQuery } from "@/features/graph/queries";
 import { homeCrumb, projectCrumb, projectsCrumb } from "@/features/navigation/crumbs";
 import { projectDetails } from "@/features/projects/queries";
-import { attachmentKindLabel, isMarkdownFilename, isTextAttachment } from "./attachment-kind";
-import { MarkdownContent } from "./markdown-content";
+import { isMarkdownFilename, isTextAttachment } from "./attachment-kind";
+import { MarkdownEditorLazy } from "./markdown-editor";
+import { materialContentKey, useSaveMaterialContent } from "./material-queries";
 
 const route = getRouteApi("/projects/$projectId/nodes/$nodeId/materials/$materialId");
 
+function normalizeContent(value: string) {
+  return value.length > 0 ? value : "\n";
+}
+
+/** Drop seed markers that break MDXEditor rich-text parsing. */
+function sanitizeEditorMarkdown(value: string) {
+  return value
+    .replace(/^[ \t]*\[\/\/\]:[ \t]*#[ \t]*\(arbor-note:[^)]+\)[ \t]*\r?\n?/gm, "")
+    .replace(/\n{3,}/g, "\n\n");
+}
+
 export function MaterialViewerPage() {
   const { projectId, nodeId, materialId } = route.useParams();
+  const navigate = useNavigate();
+  const nodeRef = { projectId, nodeId };
   const project = useQuery(projectDetails(projectId));
   const graph = useQuery(graphQuery(projectId));
   const node = graph.data?.nodes.find((entry) => entry.id === nodeId);
   const list = useQuery({
     queryKey: ["node-attachments", nodeId, projectId],
-    queryFn: () => attachments.list({ projectId, nodeId }),
+    queryFn: () => attachments.list(nodeRef),
   });
   const file = list.data?.find((entry) => entry.id === materialId);
   const content = useQuery({
@@ -30,16 +45,62 @@ export function MaterialViewerPage() {
     enabled: Boolean(file && isTextAttachment(file)),
     queryFn: async () => {
       const response = await attachments.read({
-        node: { projectId, nodeId },
+        node: nodeRef,
         materialId,
       });
       const buffer = Array.isArray(response) ? Uint8Array.from(response).buffer : response;
-      return new TextDecoder().decode(buffer);
+      return sanitizeEditorMarkdown(new TextDecoder().decode(buffer));
     },
   });
 
+  const latestSave = useMutationState({
+    filters: { mutationKey: materialContentKey(nodeId, materialId), exact: true },
+    select: (mutation) => mutation.state,
+  }).at(-1);
+  const [draft, setDraft] = useState<{ materialId: string; content: string; filename: string } | null>(null);
+  const save = useSaveMaterialContent(nodeRef, materialId);
+
+  const activeDraft = draft?.materialId === materialId ? draft : null;
+  const draftContent = activeDraft?.content ?? content.data;
+  const draftFilename = activeDraft?.filename ?? file?.filename ?? "";
+
+  const { mutate: saveMaterial } = save;
+  useEffect(() => {
+    if (!file || content.data === undefined || !activeDraft) return;
+    if (activeDraft.content === content.data && activeDraft.filename === file.filename) return;
+    const failedVariables = latestSave?.status === "error"
+      ? latestSave.variables as { content: string; filename: string | null } | undefined
+      : undefined;
+    if (
+      failedVariables
+      && failedVariables.content === normalizeContent(activeDraft.content)
+      && (failedVariables.filename ?? file.filename) === activeDraft.filename
+    ) {
+      return;
+    }
+
+    const handle = window.setTimeout(() => {
+      const filenameChanged = activeDraft.filename !== file.filename;
+      saveMaterial({
+        content: normalizeContent(activeDraft.content),
+        filename: filenameChanged ? activeDraft.filename : null,
+      });
+    }, 400);
+    return () => window.clearTimeout(handle);
+  }, [activeDraft, content.data, file, latestSave, saveMaterial]);
+
+  useEffect(() => {
+    if (!save.isSuccess || !save.data) return;
+    if (save.data.id === materialId) return;
+    void navigate({
+      to: "/projects/$projectId/nodes/$nodeId/materials/$materialId",
+      params: { projectId, nodeId, materialId: save.data.id },
+      replace: true,
+    });
+  }, [save.data, save.isSuccess, materialId, navigate, projectId, nodeId]);
+
   const saveCopy = useMutation({
-    mutationFn: () => attachments.save({ node: { projectId, nodeId }, materialId }),
+    mutationFn: () => attachments.save({ node: nodeRef, materialId }),
     onSuccess: (saved) => {
       if (saved) toast.success("Copy saved.");
     },
@@ -49,25 +110,35 @@ export function MaterialViewerPage() {
   const projectTitle = project.data?.title ?? "Project";
   const nodeLabel = node?.question ?? "Node";
   const filename = file?.filename ?? "Material";
-  const renderMarkdown = file ? isMarkdownFilename(file.filename) : false;
   const backSearch = { node: nodeId, section: "materials" as const };
   const trail = [
     homeCrumb(),
     projectsCrumb(),
     projectCrumb(projectId, projectTitle, { search: backSearch }),
   ];
+  const isSaving = latestSave?.status === "pending";
+  const saveError = latestSave?.status === "error" ? latestSave.error : null;
+
+  function updateDraft(patch: Partial<{ content: string; filename: string }>) {
+    if (!file || content.data === undefined) return;
+    setDraft({
+      materialId,
+      content: patch.content ?? draftContent ?? content.data,
+      filename: patch.filename ?? draftFilename,
+    });
+  }
 
   if (list.isError || (list.isSuccess && !file)) {
     return (
       <main className="flex min-h-0 flex-1 flex-col">
         <PageChrome breadcrumbs={[...trail, { label: "Missing file" }]} />
-        <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col justify-center gap-4 px-5 py-10">
+        <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col justify-center gap-3 px-4 py-8 sm:px-5">
           <p role="alert" className="text-sm text-destructive">
             {list.error?.message ?? "This attachment is no longer on the node."}
           </p>
           <Button asChild variant="outline" size="compact" className="w-fit">
             <Link to="/projects/$projectId" params={{ projectId }} search={backSearch}>
-              <ArrowLeft className="size-3.5" aria-hidden="true" /> Back to node
+              <ArrowLeft className="size-3.5" aria-hidden="true" /> Back
             </Link>
           </Button>
         </div>
@@ -79,14 +150,14 @@ export function MaterialViewerPage() {
     return (
       <main className="flex min-h-0 flex-1 flex-col">
         <PageChrome breadcrumbs={[...trail, { label: filename }]} />
-        <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col justify-center gap-4 px-5 py-10">
+        <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col justify-center gap-3 px-4 py-8 sm:px-5">
           <p className="text-sm text-muted-foreground">
-            Only text and Markdown attachments open in the reader. Save a copy to open this file elsewhere.
+            Only text and Markdown materials open in the editor. Save a copy to open this file elsewhere.
           </p>
           <div className="flex flex-wrap gap-2">
             <Button asChild variant="outline" size="compact">
               <Link to="/projects/$projectId" params={{ projectId }} search={backSearch}>
-                <ArrowLeft className="size-3.5" aria-hidden="true" /> Back to node
+                <ArrowLeft className="size-3.5" aria-hidden="true" /> Back
               </Link>
             </Button>
             <Button size="compact" disabled={saveCopy.isPending} onClick={() => saveCopy.mutate()}>
@@ -112,37 +183,39 @@ export function MaterialViewerPage() {
               </Link>
             ),
           },
-          { label: filename },
+          { label: draftFilename || filename },
         ]}
-        actions={
-          <div className="flex shrink-0 items-center gap-2">
-            <Button asChild variant="outline" size="compact">
-              <Link to="/projects/$projectId" params={{ projectId }} search={backSearch}>
-                <ArrowLeft className="size-3.5" aria-hidden="true" /> Back to node
-              </Link>
-            </Button>
-            <Button
-              size="compact"
-              variant="ghost"
-              disabled={!file || saveCopy.isPending}
-              onClick={() => saveCopy.mutate()}
-            >
-              <Download className="size-3.5" aria-hidden="true" />
-              {saveCopy.isPending ? "Saving…" : "Save a copy"}
-            </Button>
-          </div>
-        }
       />
 
-      <article className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-5 py-8 sm:px-8 sm:py-10">
-        <header className="mb-8 space-y-3 border-b border-border/70 pb-6">
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="muted" className="gap-1 text-[11px]">
-              <FileText className="size-3" aria-hidden="true" />
-              {file ? attachmentKindLabel(file) : "Material"}
-            </Badge>
+      <article className="mx-auto flex w-full max-w-3xl min-h-0 flex-1 flex-col px-4 pt-4 pb-5 sm:px-5 sm:pt-5 sm:pb-6">
+        <header className="mb-3 space-y-1.5">
+          <div className="flex items-center justify-between gap-3">
+            <Button asChild variant="ghost" size="compact" className="-ml-2 text-muted-foreground hover:text-foreground">
+              <Link to="/projects/$projectId" params={{ projectId }} search={backSearch}>
+                <ArrowLeft className="size-3.5" aria-hidden="true" /> Back
+              </Link>
+            </Button>
+            <div className="flex shrink-0 items-center gap-2">
+              <span role="status" className="text-xs font-medium text-muted-foreground">
+                {isSaving ? "Saving…" : latestSave?.status === "success" ? "Saved" : ""}
+              </span>
+              <Button
+                size="compact"
+                variant="ghost"
+                disabled={!file || saveCopy.isPending}
+                onClick={() => saveCopy.mutate()}
+              >
+                <Download className="size-3.5" aria-hidden="true" />
+                {saveCopy.isPending ? "Saving…" : "Save a copy"}
+              </Button>
+            </div>
           </div>
-          <h1 className="arbor-heading-page text-foreground wrap-anywhere">{filename}</h1>
+          <Input
+            aria-label="Filename"
+            value={draftFilename}
+            onChange={(event) => updateDraft({ filename: event.target.value })}
+            className="h-auto border-0 bg-transparent px-0 text-2xl font-medium tracking-tight shadow-none focus-visible:ring-0 [font-family:var(--font-display)]"
+          />
           {node && (
             <p className="text-sm text-muted-foreground">
               From{" "}
@@ -158,7 +231,7 @@ export function MaterialViewerPage() {
           )}
         </header>
 
-        {(list.isPending || content.isPending || project.isPending) && (
+        {(list.isPending || content.isPending || project.isPending) && draftContent === undefined && (
           <div role="status" aria-label="Loading material" className="space-y-3">
             <Skeleton className="h-5 w-40" />
             <Skeleton className="h-4 w-full" />
@@ -177,14 +250,38 @@ export function MaterialViewerPage() {
           </div>
         )}
 
-        {content.data !== undefined && (
-          renderMarkdown ? (
-            <MarkdownContent>{content.data}</MarkdownContent>
-          ) : (
-            <pre className="rounded-2xl border border-border/80 bg-card/90 p-5 font-mono text-sm leading-7 whitespace-pre-wrap wrap-anywhere shadow-xs">
-              {content.data}
-            </pre>
-          )
+        {draftContent !== undefined && (
+          <div className="flex min-h-0 flex-1 flex-col gap-3">
+            <MarkdownEditorLazy
+              value={draftContent}
+              onChange={(next) => updateDraft({ content: next })}
+              fillHeight
+              placeholder={
+                isMarkdownFilename(draftFilename)
+                  ? "Write your note in Markdown…"
+                  : "Edit this text file…"
+              }
+            />
+            {saveError && (
+              <div className="space-y-2">
+                <p role="alert" className="text-sm text-destructive">
+                  {saveError instanceof Error ? saveError.message : "Couldn’t save this material."}
+                </p>
+                <Button
+                  variant="outline"
+                  size="compact"
+                  onClick={() =>
+                    save.mutate({
+                      content: normalizeContent(draftContent),
+                      filename: draftFilename === file?.filename ? null : draftFilename,
+                    })
+                  }
+                >
+                  Retry save
+                </Button>
+              </div>
+            )}
+          </div>
         )}
       </article>
     </main>

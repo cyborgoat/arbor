@@ -22,7 +22,7 @@ export function isMarkdownFilename(filename: string) {
 export function attachmentKindLabel(file: Pick<Attachment, "mime" | "filename">) {
   if (isPdfAttachment(file)) return "PDF";
   if (isImageAttachment(file)) return "Image";
-  if (isMarkdownFilename(file.filename)) return "Markdown";
+  if (isMarkdownFilename(file.filename)) return "Note";
   if (isTextAttachment(file)) return "Text";
   return "File";
 }

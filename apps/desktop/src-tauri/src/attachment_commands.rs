@@ -4,7 +4,7 @@ use tauri_plugin_dialog::DialogExt;
 use crate::{
     attachments::{
         Attachment, AttachmentError, AttachmentNode, AttachmentRef, EXTENSIONS, ImportFile,
-        save_copy,
+        UpdateAttachmentInput, save_copy,
     },
     commands::AppState,
 };
@@ -50,6 +50,28 @@ pub(crate) async fn attach_node_file(
     })
     .await
     .map_err(|_| AttachmentError::Storage)?
+}
+
+#[tauri::command]
+pub(crate) fn create_node_markdown_note(
+    state: State<'_, AppState>,
+    node: AttachmentNode,
+) -> Result<Attachment, AttachmentError> {
+    state
+        .lock()
+        .map_err(|_| AttachmentError::Storage)?
+        .create_markdown_note(&node)
+}
+
+#[tauri::command]
+pub(crate) fn update_node_attachment(
+    state: State<'_, AppState>,
+    input: UpdateAttachmentInput,
+) -> Result<Attachment, AttachmentError> {
+    state
+        .lock()
+        .map_err(|_| AttachmentError::Storage)?
+        .update_attachment(&input.item, &input.content, input.filename.as_deref())
 }
 
 #[tauri::command]

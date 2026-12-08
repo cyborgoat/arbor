@@ -4,6 +4,8 @@ export type AttachmentNode = { projectId: string, nodeId: string, };
 
 export type AttachmentRef = { node: AttachmentNode, materialId: string, };
 
+export type UpdateAttachmentInput = { item: AttachmentRef, content: string, filename: string | null, };
+
 export type Attachment = { id: string, filename: string, mime: string, size: number, createdAt: string, };
 
 export type AttachmentError = "nodeNotFound" | "notFound" | "unsupported" | "tooLarge" | "read" | "write" | "storage";

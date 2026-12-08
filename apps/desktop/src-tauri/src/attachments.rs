@@ -13,7 +13,7 @@ pub(crate) const EXTENSIONS: &[&str] = &[
     "txt", "md", "markdown", "png", "jpeg", "jpg", "webp", "gif", "pdf",
 ];
 
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 #[cfg_attr(test, derive(TS))]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct AttachmentNode {
@@ -21,12 +21,21 @@ pub(crate) struct AttachmentNode {
     pub node_id: String,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 #[cfg_attr(test, derive(TS))]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct AttachmentRef {
     pub node: AttachmentNode,
     pub material_id: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[cfg_attr(test, derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct UpdateAttachmentInput {
+    pub item: AttachmentRef,
+    pub content: String,
+    pub filename: Option<String>,
 }
 
 #[derive(Debug, PartialEq, Eq, Serialize)]
@@ -59,6 +68,35 @@ pub(crate) struct ImportFile {
     pub bytes: Vec<u8>,
 }
 
+pub(crate) fn sanitize_filename(name: &str) -> String {
+    let filename: String = name
+        .chars()
+        .map(|character| match character {
+            c if c.is_control() => '_',
+            '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|' => '_',
+            c => c,
+        })
+        .take(120)
+        .collect();
+    let filename = filename.trim_matches([' ', '.']);
+    if filename.is_empty() {
+        "attachment".to_owned()
+    } else {
+        filename.to_owned()
+    }
+}
+
+pub(crate) fn text_attachment_bytes(content: &str) -> Result<Vec<u8>, AttachmentError> {
+    let bytes = content.as_bytes();
+    if bytes.is_empty() || bytes.contains(&0) {
+        return Err(AttachmentError::Unsupported);
+    }
+    if bytes.len() > MAX_BYTES {
+        return Err(AttachmentError::TooLarge);
+    }
+    Ok(bytes.to_vec())
+}
+
 impl ImportFile {
     pub(crate) fn read(path: &Path) -> Result<Self, AttachmentError> {
         if !fs::metadata(path).is_ok_and(|metadata| metadata.is_file()) {
@@ -70,6 +108,14 @@ impl ImportFile {
             .read_to_end(&mut bytes)
             .map_err(|_| AttachmentError::Read)?;
         Self::validate(path, bytes)
+    }
+
+    pub(crate) fn markdown_note(filename: String, content: &str) -> Result<Self, AttachmentError> {
+        Ok(Self {
+            filename: sanitize_filename(&filename),
+            mime: "text/plain",
+            bytes: text_attachment_bytes(content)?,
+        })
     }
 
     pub(crate) fn validate(path: &Path, bytes: Vec<u8>) -> Result<Self, AttachmentError> {
@@ -99,24 +145,9 @@ impl ImportFile {
             .file_name()
             .ok_or(AttachmentError::Read)?
             .to_string_lossy();
-        let filename: String = name
-            .chars()
-            .map(|character| match character {
-                c if c.is_control() => '_',
-                '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|' => '_',
-                c => c,
-            })
-            .take(120)
-            .collect();
-        let filename = filename.trim_matches([' ', '.']);
 
         Ok(Self {
-            filename: if filename.is_empty() {
-                "attachment"
-            } else {
-                filename
-            }
-            .to_owned(),
+            filename: sanitize_filename(&name),
             mime,
             bytes,
         })
@@ -150,6 +181,7 @@ fn ipc_contracts_match() {
         &[
             AttachmentNode::decl(&config),
             AttachmentRef::decl(&config),
+            UpdateAttachmentInput::decl(&config),
             Attachment::decl(&config),
             AttachmentError::decl(&config),
         ],

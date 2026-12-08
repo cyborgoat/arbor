@@ -93,6 +93,8 @@ fn main() {
             learning_commands::pick_answer_text_file,
             attachment_commands::list_node_attachments,
             attachment_commands::attach_node_file,
+            attachment_commands::create_node_markdown_note,
+            attachment_commands::update_node_attachment,
             attachment_commands::read_node_attachment,
             attachment_commands::save_node_attachment,
             attachment_commands::remove_node_attachment,

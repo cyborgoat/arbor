@@ -1,10 +1,15 @@
+use std::path::Path;
+
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use sha2::{Digest, Sha256};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 use uuid::Uuid;
 
 use super::ProjectStore;
-use crate::attachments::{Attachment, AttachmentError, AttachmentNode, AttachmentRef, ImportFile};
+use crate::attachments::{
+    Attachment, AttachmentError, AttachmentNode, AttachmentRef, ImportFile, sanitize_filename,
+    text_attachment_bytes,
+};
 
 impl From<rusqlite::Error> for AttachmentError {
     fn from(_: rusqlite::Error) -> Self {
@@ -151,6 +156,189 @@ impl ProjectStore {
         transaction.commit()?;
         Ok(())
     }
+
+    pub(crate) fn create_markdown_note(
+        &mut self,
+        node: &AttachmentNode,
+    ) -> Result<Attachment, AttachmentError> {
+        let note_id = Uuid::new_v4().to_string();
+        // HTML comments keep empty notes uniquely hashed without breaking MDXEditor's
+        // rich-text parser (unlike markdown reference definitions).
+        let content = format!("# Note\n\n<!-- arbor-note:{note_id} -->\n");
+        let filenames = self.list_attachments(node)?;
+        let filename = next_note_filename(
+            filenames
+                .iter()
+                .map(|attachment| attachment.filename.as_str()),
+        );
+        self.add_attachment(node, ImportFile::markdown_note(filename, &content)?)
+    }
+
+    pub(crate) fn update_attachment(
+        &mut self,
+        item: &AttachmentRef,
+        content: &str,
+        filename: Option<&str>,
+    ) -> Result<Attachment, AttachmentError> {
+        let bytes = text_attachment_bytes(content)?;
+        let hash = Sha256::digest(&bytes);
+        let next_filename = filename.map(sanitize_filename).filter(|name| {
+            let extension = Path::new(name)
+                .extension()
+                .and_then(|extension| extension.to_str())
+                .unwrap_or_default()
+                .to_ascii_lowercase();
+            matches!(extension.as_str(), "txt" | "md" | "markdown")
+        });
+        if filename.is_some() && next_filename.is_none() {
+            return Err(AttachmentError::Unsupported);
+        }
+
+        let transaction = self
+            .0
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        require_membership(&transaction, &item.node)?;
+        let current = transaction
+            .query_row(
+                "SELECT nm.filename, nm.created_at, m.mime, m.sha256
+                 FROM node_materials nm JOIN materials m ON m.id = nm.material_id
+                 WHERE nm.node_id = ?1 AND m.id = ?2",
+                params![item.node.node_id, item.material_id],
+                |row| {
+                    Ok((
+                        row.get::<_, String>(0)?,
+                        row.get::<_, String>(1)?,
+                        row.get::<_, String>(2)?,
+                        row.get::<_, Vec<u8>>(3)?,
+                    ))
+                },
+            )
+            .optional()?
+            .ok_or(AttachmentError::NotFound)?;
+        let (current_filename, created_at, mime, current_hash) = current;
+        if mime != "text/plain" {
+            return Err(AttachmentError::Unsupported);
+        }
+
+        let filename = next_filename.unwrap_or(current_filename);
+        if current_hash.as_slice() == hash.as_slice() {
+            transaction.execute(
+                "UPDATE node_materials SET filename = ?1
+                 WHERE node_id = ?2 AND material_id = ?3",
+                params![filename, item.node.node_id, item.material_id],
+            )?;
+            let attachment = transaction.query_row(
+                "SELECT m.id, nm.filename, m.mime, length(m.bytes), nm.created_at
+                 FROM node_materials nm JOIN materials m ON m.id = nm.material_id
+                 WHERE nm.node_id = ?1 AND m.id = ?2",
+                params![item.node.node_id, item.material_id],
+                read_attachment,
+            )?;
+            transaction.commit()?;
+            return Ok(attachment);
+        }
+
+        let link_count: i64 = transaction.query_row(
+            "SELECT COUNT(*) FROM node_materials WHERE material_id = ?1",
+            [&item.material_id],
+            |row| row.get(0),
+        )?;
+
+        let material_id = if link_count <= 1 {
+            let existing: Option<String> = transaction
+                .query_row(
+                    "SELECT id FROM materials WHERE sha256 = ?1",
+                    [hash.as_slice()],
+                    |row| row.get(0),
+                )
+                .optional()?;
+            if let Some(existing_id) = existing {
+                if existing_id != item.material_id {
+                    transaction.execute(
+                        "DELETE FROM node_materials WHERE node_id = ?1 AND material_id = ?2",
+                        params![item.node.node_id, item.material_id],
+                    )?;
+                    transaction.execute(
+                        "INSERT INTO node_materials (node_id, material_id, filename, created_at)
+                         VALUES (?1, ?2, ?3, ?4)
+                         ON CONFLICT(node_id, material_id) DO UPDATE SET filename = excluded.filename",
+                        params![item.node.node_id, existing_id, filename, created_at],
+                    )?;
+                    existing_id
+                } else {
+                    transaction.execute(
+                        "UPDATE node_materials SET filename = ?1
+                         WHERE node_id = ?2 AND material_id = ?3",
+                        params![filename, item.node.node_id, item.material_id],
+                    )?;
+                    item.material_id.clone()
+                }
+            } else {
+                transaction.execute(
+                    "UPDATE materials SET sha256 = ?1, mime = ?2, bytes = ?3 WHERE id = ?4",
+                    params![hash.as_slice(), "text/plain", bytes, item.material_id],
+                )?;
+                transaction.execute(
+                    "UPDATE node_materials SET filename = ?1
+                     WHERE node_id = ?2 AND material_id = ?3",
+                    params![filename, item.node.node_id, item.material_id],
+                )?;
+                item.material_id.clone()
+            }
+        } else {
+            transaction.execute(
+                "INSERT INTO materials (id, sha256, mime, bytes) VALUES (?1, ?2, ?3, ?4)
+                 ON CONFLICT(sha256) DO NOTHING",
+                params![
+                    Uuid::new_v4().to_string(),
+                    hash.as_slice(),
+                    "text/plain",
+                    bytes
+                ],
+            )?;
+            let material_id: String = transaction.query_row(
+                "SELECT id FROM materials WHERE sha256 = ?1",
+                [hash.as_slice()],
+                |row| row.get(0),
+            )?;
+            transaction.execute(
+                "DELETE FROM node_materials WHERE node_id = ?1 AND material_id = ?2",
+                params![item.node.node_id, item.material_id],
+            )?;
+            transaction.execute(
+                "INSERT INTO node_materials (node_id, material_id, filename, created_at)
+                 VALUES (?1, ?2, ?3, ?4)
+                 ON CONFLICT(node_id, material_id) DO UPDATE SET filename = excluded.filename",
+                params![item.node.node_id, material_id, filename, created_at],
+            )?;
+            material_id
+        };
+
+        let attachment = transaction.query_row(
+            "SELECT m.id, nm.filename, m.mime, length(m.bytes), nm.created_at
+             FROM node_materials nm JOIN materials m ON m.id = nm.material_id
+             WHERE nm.node_id = ?1 AND m.id = ?2",
+            params![item.node.node_id, material_id],
+            read_attachment,
+        )?;
+        transaction.commit()?;
+        Ok(attachment)
+    }
+}
+
+fn next_note_filename<'a>(existing: impl IntoIterator<Item = &'a str>) -> String {
+    let taken: std::collections::HashSet<_> = existing.into_iter().collect();
+    if !taken.contains("Note.md") {
+        return "Note.md".to_owned();
+    }
+    let mut index = 2_u32;
+    loop {
+        let candidate = format!("Note {index}.md");
+        if !taken.contains(candidate.as_str()) {
+            return candidate;
+        }
+        index += 1;
+    }
 }
 
 #[cfg(test)]
@@ -233,4 +421,139 @@ fn attachments_survive_reopening_and_remove_only_unlinked_bytes() {
         .query_row("SELECT COUNT(*) FROM materials", [], |row| row.get(0))
         .unwrap();
     assert_eq!(count, 0);
+}
+
+#[cfg(test)]
+#[test]
+fn markdown_notes_create_and_copy_on_write() {
+    use crate::projects::CreateProjectInput;
+    use std::path::Path;
+
+    let directory = tempfile::tempdir().unwrap();
+    let database = directory.path().join("arbor.sqlite3");
+    let mut store = ProjectStore::open(&database).unwrap();
+    let project = store
+        .create(
+            CreateProjectInput {
+                title: "Notes".into(),
+                goal: None,
+            },
+            false,
+        )
+        .unwrap();
+    let node = AttachmentNode {
+        project_id: project.id.clone(),
+        node_id: project.root.id.clone(),
+    };
+    let other = store
+        .create(
+            CreateProjectInput {
+                title: "Shared".into(),
+                goal: None,
+            },
+            false,
+        )
+        .unwrap();
+    let other_node = AttachmentNode {
+        project_id: other.id,
+        node_id: other.root.id,
+    };
+
+    let first = store.create_markdown_note(&node).unwrap();
+    assert_eq!(first.filename, "Note.md");
+    let second = store.create_markdown_note(&node).unwrap();
+    assert_eq!(second.filename, "Note 2.md");
+    assert_ne!(first.id, second.id);
+
+    let shared = store
+        .add_attachment(
+            &node,
+            ImportFile::validate(Path::new("shared.md"), b"shared body".to_vec()).unwrap(),
+        )
+        .unwrap();
+    let linked = store
+        .add_attachment(
+            &other_node,
+            ImportFile::validate(Path::new("shared.md"), b"shared body".to_vec()).unwrap(),
+        )
+        .unwrap();
+    assert_eq!(shared.id, linked.id);
+
+    let exclusive = store
+        .update_attachment(
+            &AttachmentRef {
+                node: node.clone(),
+                material_id: first.id.clone(),
+            },
+            "# Edited note\n\nBody\n",
+            Some("Renamed.md"),
+        )
+        .unwrap();
+    assert_eq!(exclusive.id, first.id);
+    assert_eq!(exclusive.filename, "Renamed.md");
+    assert_eq!(
+        store
+            .attachment_bytes(&AttachmentRef {
+                node: node.clone(),
+                material_id: first.id.clone(),
+            })
+            .unwrap(),
+        b"# Edited note\n\nBody\n"
+    );
+
+    let updated = store
+        .update_attachment(
+            &AttachmentRef {
+                node: node.clone(),
+                material_id: shared.id.clone(),
+            },
+            "edited body",
+            Some("shared-renamed.md"),
+        )
+        .unwrap();
+    assert_eq!(updated.filename, "shared-renamed.md");
+    assert_ne!(updated.id, shared.id);
+    assert_eq!(
+        store
+            .attachment_bytes(&AttachmentRef {
+                node: other_node.clone(),
+                material_id: linked.id.clone(),
+            })
+            .unwrap(),
+        b"shared body"
+    );
+    assert_eq!(
+        store
+            .attachment_bytes(&AttachmentRef {
+                node: node.clone(),
+                material_id: updated.id.clone(),
+            })
+            .unwrap(),
+        b"edited body"
+    );
+
+    let renamed = store
+        .update_attachment(
+            &AttachmentRef {
+                node,
+                material_id: updated.id.clone(),
+            },
+            "edited body",
+            Some("final.md"),
+        )
+        .unwrap();
+    assert_eq!(renamed.filename, "final.md");
+    assert_eq!(renamed.id, updated.id);
+
+    assert_eq!(
+        store.update_attachment(
+            &AttachmentRef {
+                node: other_node,
+                material_id: linked.id,
+            },
+            "",
+            None,
+        ),
+        Err(AttachmentError::Unsupported)
+    );
 }

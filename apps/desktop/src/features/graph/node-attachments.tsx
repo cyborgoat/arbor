@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { Download, FileText, Image, MoreHorizontal, Paperclip, Trash2, X } from "lucide-react";
+import { Download, FilePlus2, FileText, Image, MoreHorizontal, Paperclip, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { ActionMenu, ActionMenuItem, ActionMenuSeparator } from "@/components/ui/action-menu";
 import {
@@ -20,6 +20,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import {
   attachmentKindLabel,
   isImageAttachment,
+  isMarkdownFilename,
   isPdfAttachment,
   isTextAttachment,
 } from "@/features/materials/attachment-kind";
@@ -35,9 +36,21 @@ export function NodeAttachments({ projectId, nodeId }: AttachmentNode) {
   const [previewId, setPreviewId] = useState<string>();
   const [pendingRemove, setPendingRemove] = useState<Attachment | null>(null);
   const invalidate = () => client.invalidateQueries({ queryKey: ["node-attachments", nodeId] });
+
   const add = useMutation({
     mutationFn: () => attachments.add(node),
     onSuccess: (file) => file ? invalidate() : undefined,
+  });
+  const createNote = useMutation({
+    mutationFn: () => attachments.createNote(node),
+    onSuccess: async (file) => {
+      await invalidate();
+      void navigate({
+        to: "/projects/$projectId/nodes/$nodeId/materials/$materialId",
+        params: { projectId, nodeId, materialId: file.id },
+      });
+    },
+    onError: (error: Error) => toast.error(error.message),
   });
   const action = useMutation({
     mutationFn: async ({ file, type }: { file: Attachment; type: "remove" | "save" }) => {
@@ -58,6 +71,7 @@ export function NodeAttachments({ projectId, nodeId }: AttachmentNode) {
     },
   });
   const preview = list.data?.find((file) => file.id === previewId);
+  const busy = add.isPending || createNote.isPending || action.isPending;
 
   function openFile(file: Attachment) {
     if (isTextAttachment(file)) {
@@ -73,26 +87,43 @@ export function NodeAttachments({ projectId, nodeId }: AttachmentNode) {
   }
 
   return (
-    <section aria-labelledby="node-attachments-title" className="space-y-3">
-      <div className="flex items-center justify-between gap-2">
-        <h3 id="node-attachments-title" className="text-sm font-semibold text-foreground">
-          Files
+    <section aria-labelledby="node-materials-title" className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 id="node-materials-title" className="text-sm font-semibold text-foreground">
+          Materials
         </h3>
-        <Button
-          size="compact"
-          variant="outline"
-          disabled={add.isPending || action.isPending}
-          onClick={() => {
-            action.reset();
-            add.mutate();
-          }}
-        >
-          <Paperclip className="size-3.5" aria-hidden="true" /> {add.isPending ? "Attaching…" : "Attach file"}
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            size="compact"
+            variant="outline"
+            disabled={busy}
+            onClick={() => {
+              action.reset();
+              add.reset();
+              createNote.mutate();
+            }}
+          >
+            <FilePlus2 className="size-3.5" aria-hidden="true" />
+            {createNote.isPending ? "Creating…" : "New note"}
+          </Button>
+          <Button
+            size="compact"
+            variant="outline"
+            disabled={busy}
+            onClick={() => {
+              action.reset();
+              createNote.reset();
+              add.mutate();
+            }}
+          >
+            <Paperclip className="size-3.5" aria-hidden="true" />
+            {add.isPending ? "Attaching…" : "Attach file"}
+          </Button>
+        </div>
       </div>
 
       {list.isPending && (
-        <div role="status" aria-label="Loading attachments" className="space-y-2">
+        <div role="status" aria-label="Loading materials" className="space-y-2">
           <Skeleton className="h-10 w-full rounded-xl" />
           <Skeleton className="h-10 w-full rounded-xl" />
         </div>
@@ -107,7 +138,7 @@ export function NodeAttachments({ projectId, nodeId }: AttachmentNode) {
 
       {list.data?.length === 0 && (
         <div className="rounded-xl border border-dashed border-input/90 bg-muted/25 px-4 py-6 text-center text-xs text-muted-foreground">
-          Attach local text, Markdown, images, or PDFs up to 10 MiB. Files stay on this device.
+          Create a markdown note or attach local text, Markdown, images, or PDFs up to 10 MiB. Everything stays on this device.
         </div>
       )}
 
@@ -118,6 +149,11 @@ export function NodeAttachments({ projectId, nodeId }: AttachmentNode) {
             const isPdf = isPdfAttachment(file);
             const isText = isTextAttachment(file);
             const isPreviewing = file.id === previewId;
+            const openLabel = isMarkdownFilename(file.filename)
+              ? `Edit ${file.filename}`
+              : isText
+                ? `Open ${file.filename}`
+                : `Preview ${file.filename}`;
             return (
               <li
                 key={file.id}
@@ -135,7 +171,7 @@ export function NodeAttachments({ projectId, nodeId }: AttachmentNode) {
                     type="button"
                     className="min-w-0 flex-1 truncate rounded text-left text-sm font-medium hover:text-primary hover:underline"
                     aria-expanded={isImage ? isPreviewing : undefined}
-                    aria-label={isText ? `Open ${file.filename}` : `Preview ${file.filename}`}
+                    aria-label={openLabel}
                     title={file.filename}
                     onClick={() => openFile(file)}
                   >
@@ -149,16 +185,18 @@ export function NodeAttachments({ projectId, nodeId }: AttachmentNode) {
                   label={`Actions for ${file.filename}`}
                   icon={<MoreHorizontal className="size-4" aria-hidden="true" />}
                   iconOnly
-                  disabled={action.isPending || add.isPending}
+                  disabled={busy}
                 >
                   {isText && (
                     <ActionMenuItem onSelect={() => openFile(file)}>
-                      <FileText className="size-4 text-muted-foreground" aria-hidden="true" /> Open in reader
+                      <FileText className="size-4 text-muted-foreground" aria-hidden="true" />
+                      {isMarkdownFilename(file.filename) ? "Edit note" : "Open"}
                     </ActionMenuItem>
                   )}
                   <ActionMenuItem
                     onSelect={() => {
                       add.reset();
+                      createNote.reset();
                       action.mutate({ file, type: "save" });
                     }}
                   >
@@ -169,7 +207,7 @@ export function NodeAttachments({ projectId, nodeId }: AttachmentNode) {
                     className="text-destructive data-highlighted:bg-destructive/10 data-highlighted:text-destructive"
                     onSelect={() => setPendingRemove(file)}
                   >
-                    <Trash2 className="size-4" aria-hidden="true" /> Remove attachment
+                    <Trash2 className="size-4" aria-hidden="true" /> Remove
                   </ActionMenuItem>
                 </ActionMenu>
               </li>
@@ -178,8 +216,10 @@ export function NodeAttachments({ projectId, nodeId }: AttachmentNode) {
         </ul>
       )}
 
-      {(add.error ?? action.error) && (
-        <p role="alert" className="text-xs font-medium text-destructive">{(add.error ?? action.error)?.message}</p>
+      {(add.error ?? action.error ?? createNote.error) && (
+        <p role="alert" className="text-xs font-medium text-destructive">
+          {(add.error ?? action.error ?? createNote.error)?.message}
+        </p>
       )}
 
       {preview && isImageAttachment(preview) && (
@@ -189,11 +229,11 @@ export function NodeAttachments({ projectId, nodeId }: AttachmentNode) {
       <AlertDialog open={Boolean(pendingRemove)} onOpenChange={(open) => { if (!open) setPendingRemove(null); }}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Remove attachment?</AlertDialogTitle>
+            <AlertDialogTitle>Remove material?</AlertDialogTitle>
             <AlertDialogDescription>
               {pendingRemove
                 ? `Remove “${pendingRemove.filename}” from this node?`
-                : "Remove this attachment from this node?"}
+                : "Remove this material from this node?"}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -205,6 +245,7 @@ export function NodeAttachments({ projectId, nodeId }: AttachmentNode) {
                 const file = pendingRemove;
                 setPendingRemove(null);
                 add.reset();
+                createNote.reset();
                 action.mutate({ file, type: "remove" });
               }}
             >

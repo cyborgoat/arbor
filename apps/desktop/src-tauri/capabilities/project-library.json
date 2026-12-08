@@ -41,6 +41,8 @@
     "allow-pick-answer-text-file",
     "allow-list-node-attachments",
     "allow-attach-node-file",
+    "allow-create-node-markdown-note",
+    "allow-update-node-attachment",
     "allow-read-node-attachment",
     "allow-save-node-attachment",
     "allow-remove-node-attachment"

@@ -36,6 +36,8 @@ fn main() {
         "pick_answer_text_file",
         "list_node_attachments",
         "attach_node_file",
+        "create_node_markdown_note",
+        "update_node_attachment",
         "read_node_attachment",
         "save_node_attachment",
         "remove_node_attachment",

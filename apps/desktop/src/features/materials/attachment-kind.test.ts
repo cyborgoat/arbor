@@ -20,7 +20,7 @@ describe("attachment-kind", () => {
   });
 
   it("labels attachment kinds for the UI", () => {
-    expect(attachmentKindLabel({ mime: "text/plain", filename: "a.md" })).toBe("Markdown");
+    expect(attachmentKindLabel({ mime: "text/plain", filename: "a.md" })).toBe("Note");
     expect(attachmentKindLabel({ mime: "text/plain", filename: "a.txt" })).toBe("Text");
     expect(attachmentKindLabel({ mime: "image/webp", filename: "a.webp" })).toBe("Image");
     expect(attachmentKindLabel({ mime: "application/pdf", filename: "a.pdf" })).toBe("PDF");

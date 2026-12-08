@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { useIsMutating, useMutationState, useQuery } from "@tanstack/react-query";
+import { useIsMutating, useQuery } from "@tanstack/react-query";
 import { BookOpen, CircleDot, Layers, MoreHorizontal, Sparkles, Trash2, X } from "lucide-react";
 import type { Node } from "@/lib/graph.gen";
 import { attachments } from "@/lib/attachments-ipc";
@@ -13,11 +13,9 @@ import {
   DrawerTitle,
 } from "@/components/ui/drawer";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Textarea } from "@/components/ui/textarea";
 import { masteryLabel } from "@/features/learning/mastery";
 import { NodeLearning } from "@/features/learning/node-learning";
 import { nodeAnswerKey } from "@/features/learning/queries";
-import { nodeNoteKey, useSaveNodeNotes } from "./queries";
 import { NodeAttachments } from "./node-attachments";
 
 export type NodeDetailsSection = "mastery" | "materials";
@@ -44,29 +42,15 @@ export function NodeDetailsDrawer({
   deleting, deleteError, onSetCenter, onDelete, onClose, onExpand,
 }: NodeDetailsDrawerProps) {
   const [activeTab, setActiveTab] = useState<NodeDetailsSection>(section ?? "mastery");
-  const latestSave = useMutationState({
-    filters: { mutationKey: nodeNoteKey(node.id), exact: true },
-    select: (mutation) => mutation.state,
-  }).at(-1);
-  const latestDraft = typeof latestSave?.variables === "string" ? latestSave.variables : null;
-  const [localNotes, setLocalNotes] = useState(latestDraft ?? node.notes ?? "");
-  const saveNotes = useSaveNodeNotes(node.id);
   const questionRef = useRef<HTMLHeadingElement>(null);
   const materialsRef = useRef<HTMLHeadingElement>(null);
-  const isSaving = latestSave?.status === "pending";
   const isSavingAnswer = useIsMutating({ mutationKey: nodeAnswerKey(node.id) }) > 0;
-  const saveError = latestSave?.status === "error" ? latestSave.error : null;
 
   const attachmentList = useQuery({
     queryKey: ["node-attachments", node.id, projectId],
     queryFn: () => attachments.list({ projectId, nodeId: node.id }),
   });
   const attachmentCount = attachmentList.data?.length ?? 0;
-
-  const handleNotesChange = (value: string) => {
-    setLocalNotes(value);
-    saveNotes.mutate(value);
-  };
 
   return (
     <Drawer
@@ -121,7 +105,7 @@ export function NodeDetailsDrawer({
                     <ActionMenuItem
                       className="text-destructive data-highlighted:bg-destructive/10 data-highlighted:text-destructive"
                       onSelect={onDelete}
-                      disabled={arranging || isSaving || isSavingAnswer || deleting}
+                      disabled={arranging || isSavingAnswer || deleting}
                     >
                       <Trash2 className="size-4" aria-hidden="true" /> Delete node
                     </ActionMenuItem>
@@ -167,41 +151,14 @@ export function NodeDetailsDrawer({
               <NodeLearning nodeId={node.id} />
             </TabsContent>
 
-            <TabsContent value="materials" className="mt-0 space-y-6">
-              <section className="space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <h3
-                    ref={materialsRef}
-                    tabIndex={-1}
-                    id="node-materials-notes"
-                    className="text-sm font-semibold text-foreground outline-none"
-                  >
-                    Notes
-                  </h3>
-                  <span role="status" className="text-xs font-medium text-muted-foreground">
-                    {isSaving ? "Saving…" : latestSave?.status === "success" ? "Saved" : ""}
-                  </span>
-                </div>
-                <Textarea
-                  id="notes"
-                  aria-labelledby="node-materials-notes"
-                  aria-invalid={!!saveError}
-                  aria-describedby={saveError ? "note-save-error" : undefined}
-                  value={localNotes}
-                  onChange={(e) => handleNotesChange(e.target.value)}
-                  placeholder="Add your personal notes, references, or rough thoughts here…"
-                  className="min-h-36 resize-y"
-                />
-                {saveError && (
-                  <div className="space-y-2">
-                    <p id="note-save-error" role="alert" className="text-sm text-destructive">{saveError.message}</p>
-                    <Button variant="outline" size="compact" onClick={() => saveNotes.mutate(localNotes)}>
-                      Retry save
-                    </Button>
-                  </div>
-                )}
-              </section>
-
+            <TabsContent value="materials" className="mt-0">
+              <h3
+                ref={materialsRef}
+                tabIndex={-1}
+                className="sr-only outline-none"
+              >
+                Materials
+              </h3>
               <NodeAttachments projectId={projectId} nodeId={node.id} />
             </TabsContent>
           </div>
