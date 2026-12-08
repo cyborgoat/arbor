@@ -5,8 +5,8 @@ use time::{OffsetDateTime, macros::format_description};
 use uuid::Uuid;
 
 use crate::graph::{
-    CreateEdgeInput, CreateNodeInput, Edge, EdgeType, GraphError, Node, NodePosition, ProjectGraph,
-    UpdateNodeInput, UpdateNodePositionInput,
+    CreateEdgeInput, CreateLinkedNodeInput, CreateNodeInput, Edge, EdgeType, GraphError, Node,
+    NodePosition, ProjectGraph, UpdateNodeInput, UpdateNodePositionInput,
 };
 use crate::projects::{
     CreateProjectInput, Project, ProjectError, ProjectSummary, RootNode, UpdateProjectInput,
@@ -340,6 +340,7 @@ impl ProjectStore {
         })
     }
 
+    #[cfg(test)]
     pub fn create_node(&mut self, input: CreateNodeInput) -> Result<Node, GraphError> {
         let CreateNodeInput {
             project_id,
@@ -378,6 +379,58 @@ impl ProjectStore {
             project_id,
             question,
             (canvas_x, canvas_y),
+            &now,
+        )?;
+        transaction.commit().map_err(graph_storage_error)?;
+        Ok(node)
+    }
+
+    pub fn create_linked_node(&mut self, input: CreateLinkedNodeInput) -> Result<Node, GraphError> {
+        let CreateLinkedNodeInput {
+            project_id,
+            question,
+            linked_node_id,
+            edge_type,
+            canvas_x,
+            canvas_y,
+        } = input;
+        let CreateNodeInput { question, .. } = CreateNodeInput {
+            project_id: project_id.clone(),
+            question,
+            canvas_x,
+            canvas_y,
+        }
+        .validate()?;
+        let project_uuid = Uuid::parse_str(&project_id).map_err(|_| GraphError::ProjectNotFound)?;
+        let linked_id = Uuid::parse_str(&linked_node_id).map_err(|_| GraphError::NodeNotFound)?;
+        let now = OffsetDateTime::now_utc()
+            .format(format_description!(
+                "[year]-[month]-[day]T[hour]:[minute]:[second].[subsecond digits:3]Z"
+            ))
+            .map_err(|_| GraphError::Storage)?;
+
+        let transaction = self.0.transaction().map_err(graph_storage_error)?;
+        let project_exists: bool = transaction
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM projects WHERE id = ?1)",
+                [project_uuid.to_string()],
+                |row| row.get(0),
+            )
+            .map_err(graph_storage_error)?;
+        if !project_exists {
+            return Err(GraphError::ProjectNotFound);
+        }
+        let position = match (canvas_x, canvas_y) {
+            (None, None) => next_node_position(&transaction, project_uuid)?,
+            (x, y) => (x.unwrap_or_default(), y.unwrap_or_default()),
+        };
+        let node = insert_project_node(&transaction, project_uuid, question, position, &now)?;
+        insert_project_edge(
+            &transaction,
+            &project_uuid.to_string(),
+            &node.id,
+            &linked_id.to_string(),
+            edge_type,
             &now,
         )?;
         transaction.commit().map_err(graph_storage_error)?;
@@ -517,6 +570,7 @@ impl ProjectStore {
             return Err(GraphError::NodeNotFound);
         }
 
+        ensure_connected(&transaction, &project_id.to_string())?;
         transaction.commit().map_err(graph_storage_error)?;
         Ok(())
     }
@@ -578,7 +632,61 @@ impl ProjectStore {
             )
             .map_err(graph_storage_error)?;
 
+        ensure_connected(&transaction, &project_id.to_string())?;
         transaction.commit().map_err(graph_storage_error)
+    }
+}
+
+/// Every node in a project must be reachable from the root through edges of
+/// either type, so edits may never leave an isolated node or component.
+fn ensure_connected(
+    transaction: &rusqlite::Transaction,
+    project_id: &str,
+) -> Result<(), GraphError> {
+    let root: String = transaction
+        .query_row(
+            "SELECT root_node_id FROM projects WHERE id = ?1",
+            [project_id],
+            |row| row.get(0),
+        )
+        .map_err(graph_storage_error)?;
+    let nodes: Vec<String> = transaction
+        .prepare("SELECT node_id FROM project_nodes WHERE project_id = ?1")
+        .map_err(graph_storage_error)?
+        .query_map([project_id], |row| row.get(0))
+        .map_err(graph_storage_error)?
+        .collect::<Result<_, _>>()
+        .map_err(graph_storage_error)?;
+    let edges: Vec<(String, String)> = transaction
+        .prepare(
+            "SELECT e.from_node_id, e.to_node_id FROM edges e
+             JOIN project_edges pe ON pe.edge_id = e.id WHERE pe.project_id = ?1",
+        )
+        .map_err(graph_storage_error)?
+        .query_map([project_id], |row| Ok((row.get(0)?, row.get(1)?)))
+        .map_err(graph_storage_error)?
+        .collect::<Result<_, _>>()
+        .map_err(graph_storage_error)?;
+
+    let mut neighbors: std::collections::HashMap<&str, Vec<&str>> =
+        std::collections::HashMap::new();
+    for (from, to) in &edges {
+        neighbors.entry(from).or_default().push(to);
+        neighbors.entry(to).or_default().push(from);
+    }
+    let mut seen = std::collections::HashSet::from([root.as_str()]);
+    let mut stack = vec![root.as_str()];
+    while let Some(node) = stack.pop() {
+        for &next in neighbors.get(node).into_iter().flatten() {
+            if seen.insert(next) {
+                stack.push(next);
+            }
+        }
+    }
+    if nodes.iter().all(|node| seen.contains(node.as_str())) {
+        Ok(())
+    } else {
+        Err(GraphError::WouldDisconnect)
     }
 }
 
@@ -877,6 +985,14 @@ mod tests {
                 edge_type: EdgeType::Related,
             })
             .unwrap();
+        store
+            .create_edge(CreateEdgeInput {
+                project_id: project.id.clone(),
+                from_node_id: node2.id.clone(),
+                to_node_id: project.root.id.clone(),
+                edge_type: EdgeType::Prerequisite,
+            })
+            .unwrap();
         store.delete_edge(&project.id, &related.id).unwrap();
 
         drop(store);
@@ -884,7 +1000,7 @@ mod tests {
 
         let graph = store.get_graph(&project.id).unwrap();
         assert_eq!(graph.nodes.len(), 3);
-        assert_eq!(graph.edges.len(), 1);
+        assert_eq!(graph.edges.len(), 2);
 
         let retrieved_node1 = graph.nodes.iter().find(|n| n.id == node1.id).unwrap();
         assert_eq!(retrieved_node1.notes.as_deref(), Some("Test notes"));
@@ -1075,11 +1191,96 @@ mod tests {
             })
             .unwrap();
 
+        store
+            .create_edge(CreateEdgeInput {
+                project_id: project.id.clone(),
+                from_node_id: node2.id.clone(),
+                to_node_id: project.root.id.clone(),
+                edge_type: EdgeType::Prerequisite,
+            })
+            .unwrap();
+        store
+            .create_edge(CreateEdgeInput {
+                project_id: project.id.clone(),
+                from_node_id: node1.id.clone(),
+                to_node_id: project.root.id.clone(),
+                edge_type: EdgeType::Related,
+            })
+            .unwrap();
+
         store.delete_node(&project.id, &node1.id).unwrap();
 
         let graph = store.get_graph(&project.id).unwrap();
         assert_eq!(graph.nodes.len(), 2);
-        assert_eq!(graph.edges.len(), 0);
+        assert_eq!(graph.edges.len(), 1);
+        assert!(
+            graph
+                .edges
+                .iter()
+                .all(|edge| edge.from_node_id != node1.id && edge.to_node_id != node1.id)
+        );
+    }
+
+    #[test]
+    fn graphs_stay_connected() {
+        let mut store = ProjectStore::open(Path::new(":memory:")).unwrap();
+        let project = store
+            .create(
+                CreateProjectInput {
+                    title: "Connected".into(),
+                    goal: None,
+                },
+                false,
+            )
+            .unwrap();
+        let linked = |store: &mut ProjectStore, question: &str, to: &str| {
+            store
+                .create_linked_node(CreateLinkedNodeInput {
+                    project_id: project.id.clone(),
+                    question: question.into(),
+                    linked_node_id: to.into(),
+                    edge_type: EdgeType::Prerequisite,
+                    canvas_x: None,
+                    canvas_y: None,
+                })
+                .unwrap()
+        };
+        let middle = linked(&mut store, "Middle", &project.root.id);
+        let leaf = linked(&mut store, "Leaf", &middle.id);
+
+        assert_eq!(
+            store.create_linked_node(CreateLinkedNodeInput {
+                project_id: project.id.clone(),
+                question: "Ghost".into(),
+                linked_node_id: Uuid::new_v4().to_string(),
+                edge_type: EdgeType::Prerequisite,
+                canvas_x: None,
+                canvas_y: None,
+            }),
+            Err(GraphError::NodeNotFound)
+        );
+        assert_eq!(store.get_graph(&project.id).unwrap().nodes.len(), 3);
+
+        assert_eq!(
+            store.delete_node(&project.id, &middle.id),
+            Err(GraphError::WouldDisconnect)
+        );
+        let bridge_edge = store
+            .get_graph(&project.id)
+            .unwrap()
+            .edges
+            .into_iter()
+            .find(|edge| edge.from_node_id == middle.id)
+            .unwrap();
+        assert_eq!(
+            store.delete_edge(&project.id, &bridge_edge.id),
+            Err(GraphError::WouldDisconnect)
+        );
+        assert_eq!(store.get_graph(&project.id).unwrap().edges.len(), 2);
+
+        store.delete_node(&project.id, &leaf.id).unwrap();
+        store.delete_node(&project.id, &middle.id).unwrap();
+        assert_eq!(store.get_graph(&project.id).unwrap().nodes.len(), 1);
     }
 
     #[test]

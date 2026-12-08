@@ -40,14 +40,25 @@ function EditDialog({ title, onClose, children }: {
   );
 }
 
-export function AddNodeDialog({ projectId, onClose }: { projectId: string; onClose: () => void }) {
+export function AddNodeDialog({ projectId, nodes, defaultLinkedNodeId, onClose }: {
+  projectId: string;
+  nodes: Node[];
+  defaultLinkedNodeId: string;
+  onClose: () => void;
+}) {
   const [question, setQuestion] = useState("");
+  const [linkedNodeId, setLinkedNodeId] = useState(defaultLinkedNodeId);
+  const [edgeType, setEdgeType] = useState<EdgeType>("prerequisite");
   const createNode = useCreateNode(projectId);
+  const canAdd = Boolean(question.trim()) && nodes.some(({ id }) => id === linkedNodeId);
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (!question.trim() || createNode.isPending) return;
-    createNode.mutate({ projectId, question: question.trim(), canvasX: null, canvasY: null }, { onSuccess: onClose });
+    if (!canAdd || createNode.isPending) return;
+    createNode.mutate(
+      { projectId, question: question.trim(), linkedNodeId, edgeType, canvasX: null, canvasY: null },
+      { onSuccess: onClose },
+    );
   }
 
   return (
@@ -64,13 +75,42 @@ export function AddNodeDialog({ projectId, onClose }: { projectId: string; onClo
               placeholder="Add a question…"
             />
           </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="add-node-linked">Connect to</Label>
+            <Select value={linkedNodeId} onValueChange={setLinkedNodeId} disabled={createNode.isPending}>
+              <SelectTrigger id="add-node-linked">
+                <SelectValue placeholder="Select a node" />
+              </SelectTrigger>
+              <SelectContent>
+                {nodes.map(({ id, question: text }) => (
+                  <SelectItem key={id} value={id}>{text}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="add-node-type">Relationship</Label>
+            <Select
+              value={edgeType}
+              disabled={createNode.isPending}
+              onValueChange={(value) => setEdgeType(value === "related" ? "related" : "prerequisite")}
+            >
+              <SelectTrigger id="add-node-type">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="prerequisite">Prerequisite of the selected node</SelectItem>
+                <SelectItem value="related">Related to the selected node</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
           {createNode.error && <p role="alert" className="text-xs font-medium text-destructive">{createNode.error.message}</p>}
         </div>
         <DialogFooter>
           <DialogClose asChild>
             <Button variant="outline" size="compact">Cancel</Button>
           </DialogClose>
-          <Button size="compact" type="submit" disabled={!question.trim() || createNode.isPending}>
+          <Button size="compact" type="submit" disabled={!canAdd || createNode.isPending}>
             {createNode.isPending ? "Adding…" : "Add node"}
           </Button>
         </DialogFooter>

@@ -5,7 +5,7 @@ export const graphInputHandle = "prerequisite-in";
 export const graphOutputHandle = "prerequisite-out";
 
 type Arrangement = Omit<SaveGraphLayoutInput, "projectId">;
-type RingNode = { id: string; parentId?: string };
+type TreeNode = { id: string; children: TreeNode[]; leaves: number; depth: number; angle: number };
 type Placement = { center: LayoutPoint; radius: number; angle: number };
 
 const fullCircle = 2 * Math.PI;
@@ -24,7 +24,9 @@ function polarPoint(radius: number, angle: number): LayoutPoint {
   return { x: radius * Math.cos(angle), y: radius * Math.sin(angle) };
 }
 
-function graphRings(graph: ProjectGraph, rootId: string): RingNode[][] {
+// Breadth-first spanning tree from the center. Projects are connected; any
+// legacy disconnected component hangs off the center for placement only.
+function spanningTree(graph: ProjectGraph, rootId: string): TreeNode {
   const neighbors = new Map(graph.nodes.map(({ id }) => [id, new Set<string>()]));
   for (const edge of graph.edges) {
     neighbors.get(edge.fromNodeId)?.add(edge.toNodeId);
@@ -32,58 +34,65 @@ function graphRings(graph: ProjectGraph, rootId: string): RingNode[][] {
   }
 
   const visited = new Set<string>();
-  function componentRings(startId: string): RingNode[][] {
-    const rings: RingNode[][] = [[{ id: startId }]];
+  const grow = (startId: string, depth: number): TreeNode => {
+    const root: TreeNode = { id: startId, children: [], leaves: 1, depth, angle: 0 };
     visited.add(startId);
-    for (const ring of rings) {
-      const next: RingNode[] = [];
-      for (const { id } of ring) {
-        for (const neighbor of neighbors.get(id) ?? []) {
-          if (visited.has(neighbor)) continue;
-          visited.add(neighbor);
-          next.push({ id: neighbor, parentId: id });
-        }
+    const queue = [root];
+    for (const node of queue) {
+      for (const neighbor of neighbors.get(node.id) ?? []) {
+        if (visited.has(neighbor)) continue;
+        visited.add(neighbor);
+        const child: TreeNode = { id: neighbor, children: [], leaves: 1, depth: node.depth + 1, angle: 0 };
+        node.children.push(child);
+        queue.push(child);
       }
-      if (next.length) rings.push(next);
     }
-    return rings;
-  }
+    return root;
+  };
 
-  const connected = componentRings(rootId);
-  const disconnected: RingNode[][] = [];
+  const root = grow(rootId, 0);
   for (const { id } of graph.nodes) {
-    if (visited.has(id)) continue;
-    componentRings(id).forEach((ring, index) => {
-      const output = disconnected[index] ?? (disconnected[index] = []);
-      for (const node of ring) output.push(node);
-    });
+    if (!visited.has(id)) root.children.push(grow(id, 1));
   }
-  return connected.concat(disconnected);
+  const countLeaves = (node: TreeNode): number => {
+    node.leaves = node.children.length ? node.children.reduce((sum, child) => sum + countLeaves(child), 0) : 1;
+    return node.leaves;
+  };
+  countLeaves(root);
+  return root;
 }
 
-function placeRings(rings: RingNode[][]): Map<string, Placement> {
-  const placements = new Map<string, Placement>();
-  let radius = 0;
-  rings.forEach((ring, depth) => {
-    const step = fullCircle / ring.length;
-    if (depth > 0) {
-      const minimumRadius = ring.length > 1 ? ringGap / (2 * Math.sin(step / 2)) : 0;
-      radius = Math.max(radius + ringGap, minimumRadius);
+// Each node's children share the angular wedge of their parent, so a node's
+// expansion stays beside it instead of spreading around the whole ring.
+function placeTree(root: TreeNode): Map<string, Placement> {
+  const levels: TreeNode[][] = [];
+  const assign = (node: TreeNode, start: number, end: number) => {
+    node.angle = (start + end) / 2;
+    (levels[node.depth] ??= []).push(node);
+    let cursor = start;
+    for (const child of node.children) {
+      const span = (end - start) * child.leaves / node.leaves;
+      assign(child, cursor, cursor + span);
+      cursor += span;
     }
+  };
+  assign(root, firstAngle, firstAngle + fullCircle);
 
-    // Keep the ring rotated toward its parent branches without crowding siblings.
-    const rotation = ring.reduce((sum, { parentId }, index) => {
-      const parent = parentId ? placements.get(parentId) : undefined;
-      if (!parent?.radius) return sum;
-      const offset = parent.angle - index * step;
-      return { x: sum.x + Math.cos(offset), y: sum.y + Math.sin(offset) };
-    }, { x: 0, y: 0 });
-    const start = Math.hypot(rotation.x, rotation.y) > 1e-8 ? Math.atan2(rotation.y, rotation.x) : firstAngle;
-    ring.forEach(({ id }, index) => {
-      const angle = start + index * step;
-      placements.set(id, { center: polarPoint(radius, angle), radius, angle });
+  const placements = new Map<string, Placement>([[root.id, { center: { x: 0, y: 0 }, radius: 0, angle: 0 }]]);
+  let radius = 0;
+  for (const level of levels.slice(1)) {
+    const angles = level.map(({ angle }) => angle).sort((a, b) => a - b);
+    let gap = fullCircle;
+    angles.forEach((angle, index) => {
+      const next = index + 1 < angles.length ? angles[index + 1] : angles[0] + fullCircle;
+      if (angles.length > 1) gap = Math.min(gap, next - angle);
     });
-  });
+    const minimumRadius = angles.length > 1 ? ringGap / (2 * Math.sin(Math.min(gap, Math.PI) / 2)) : 0;
+    radius = Math.max(radius + ringGap, minimumRadius);
+    for (const { id, angle } of level) {
+      placements.set(id, { center: polarPoint(radius, angle), radius, angle });
+    }
+  }
   return placements;
 }
 
@@ -100,36 +109,45 @@ function intersectsCard(start: LayoutPoint, end: LayoutPoint, center: LayoutPoin
     && Math.abs(offsetX * halfY - offsetY * halfX) <= width * Math.abs(halfY) + height * Math.abs(halfX);
 }
 
-function routeBetween(
-  source: Placement,
-  target: Placement,
-  cards: readonly Placement[],
-): LayoutPoint[] {
+function isClear(points: readonly LayoutPoint[], others: readonly Placement[]): boolean {
+  return points.slice(1).every((end, index) =>
+    others.every((card) => !intersectsCard(points[index], end, card.center)));
+}
+
+function routeBetween(source: Placement, target: Placement, cards: readonly Placement[]): LayoutPoint[] {
+  const others = cards.filter((card) => card !== source && card !== target);
   const start = getCardAnchor(source.center, target.center);
   const end = getCardAnchor(target.center, source.center);
-  const blocked = cards.some((card) =>
-    card !== source && card !== target && intersectsCard(start, end, card.center));
-  if (!blocked) return [start, end];
+  if (isClear([start, end], others)) return [start, end];
 
-  // Every edge stays within one ring or joins adjacent rings. Use the empty
-  // space between rings when a direct line would pass through another card.
-  const radius = source.radius === target.radius
-    ? source.radius + ringGap / 2
-    : (source.radius + target.radius) / 2;
-  const delta = Math.atan2(Math.sin(target.angle - source.angle), Math.cos(target.angle - source.angle));
-  const maxStep = Math.min(Math.PI / 12, Math.sqrt(16 / radius));
-  const steps = Math.max(1, Math.ceil(Math.abs(delta) / maxStep));
-  const bendPoints = Array.from({ length: steps + 1 }, (_, index) =>
-    polarPoint(radius, source.angle + delta * index / steps));
-  return [
-    getCardAnchor(source.center, bendPoints[0]),
-    ...bendPoints,
-    getCardAnchor(target.center, bendPoints[steps]),
-  ];
+  // Bend one quadratic curve around whatever blocks the straight line, trying
+  // the smallest sideways offsets first.
+  const midX = (source.center.x + target.center.x) / 2;
+  const midY = (source.center.y + target.center.y) / 2;
+  const dx = target.center.x - source.center.x;
+  const dy = target.center.y - source.center.y;
+  const length = Math.hypot(dx, dy);
+  for (const bend of [0.2, 0.35, 0.5, 0.75, 1]) {
+    for (const side of [1, -1]) {
+      const control = { x: midX - side * dy * bend, y: midY + side * dx * bend };
+      const from = getCardAnchor(source.center, control);
+      const to = getCardAnchor(target.center, control);
+      const steps = Math.max(8, Math.ceil(length * bend / 24));
+      const curve = Array.from({ length: steps + 1 }, (_, index) => {
+        const t = index / steps;
+        const a = (1 - t) ** 2;
+        const b = 2 * (1 - t) * t;
+        const c = t ** 2;
+        return { x: a * from.x + b * control.x + c * to.x, y: a * from.y + b * control.y + c * to.y };
+      });
+      if (isClear(curve, others)) return curve;
+    }
+  }
+  return [start, end];
 }
 
 export function arrangeGraph(graph: ProjectGraph, centerNodeId: string): Arrangement {
-  const placements = placeRings(graphRings(graph, centerNodeId));
+  const placements = placeTree(spanningTree(graph, centerNodeId));
   const cards = [...placements.values()];
   const positions: NodePosition[] = [];
   for (const [nodeId, { center }] of placements) {

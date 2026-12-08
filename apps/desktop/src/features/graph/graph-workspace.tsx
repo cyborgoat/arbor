@@ -222,7 +222,12 @@ export function GraphWorkspace({ projectId }: { projectId: string }) {
           onExpand={() => openProposal(selectedNode)}
         />
       )}
-      {editor === "add" && <AddNodeDialog projectId={projectId} onClose={() => setEditor(null)} />}
+      {editor === "add" && <AddNodeDialog
+          projectId={projectId}
+          nodes={currentGraph.nodes}
+          defaultLinkedNodeId={selectedNodeId ?? currentGraph.centerNodeId}
+          onClose={() => setEditor(null)}
+        />}
       {editor === "link" && (
         <LinkNodesDialog
           nodes={currentGraph.nodes}

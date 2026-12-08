@@ -306,6 +306,26 @@ mod tests {
         assert_eq!(store.get_graph(&project.id).unwrap(), moved);
 
         store.save_graph_layout(layout(moved, 20.0)).unwrap();
+        let bridge = store
+            .create_linked_node(crate::graph::CreateLinkedNodeInput {
+                project_id: project.id.clone(),
+                question: "Bridge".into(),
+                linked_node_id: project.root.id.clone(),
+                edge_type: EdgeType::Related,
+                canvas_x: None,
+                canvas_y: None,
+            })
+            .unwrap();
+        store
+            .create_edge(CreateEdgeInput {
+                project_id: project.id.clone(),
+                from_node_id: bridge.id.clone(),
+                to_node_id: node.id.clone(),
+                edge_type: EdgeType::Related,
+            })
+            .unwrap();
+        let moved = store.get_graph(&project.id).unwrap();
+        store.save_graph_layout(layout(moved, 20.0)).unwrap();
         let before_delete = store.get_graph(&project.id).unwrap();
         store.delete_edge(&project.id, &prerequisite.id).unwrap();
         assert_eq!(

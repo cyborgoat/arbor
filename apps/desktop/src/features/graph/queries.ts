@@ -3,7 +3,7 @@ import * as graphIpc from "@/lib/graph-ipc";
 import { nodeAnswerKey, nodeLearningQuery } from "@/features/learning/queries";
 import type {
   CreateEdgeInput,
-  CreateNodeInput,
+  CreateLinkedNodeInput,
   ProjectGraph,
   UpdateNodePositionInput,
 } from "@/lib/graph.gen";
@@ -23,7 +23,7 @@ export const graphQuery = (projectId: string) =>
 export function useCreateNode(projectId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (input: CreateNodeInput) => graphIpc.createNode(input),
+    mutationFn: (input: CreateLinkedNodeInput) => graphIpc.createNode(input),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["graph", projectId] });
     },

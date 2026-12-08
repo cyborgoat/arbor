@@ -3,6 +3,52 @@ import type { Edge, LayoutPoint, ProjectGraph } from "@/lib/graph.gen";
 import { arrangeGraph, graphCardSize } from "./graph-layout";
 import { toFlowNodes } from "./graph-elements";
 
+it("keeps every expansion inside its parent's wedge and never routes around the whole ring", () => {
+  const edge = (from: string, to: string): Edge => ({
+    id: `${from}-${to}`, fromNodeId: from, toNodeId: to, edgeType: "prerequisite", createdAt: "",
+  });
+  const ids = ["topic", "a", "b", "c", "a1", "a2", "b1", "a1x", "a1y", "b1x"];
+  const edges = [
+    edge("a", "topic"), edge("b", "topic"), edge("c", "topic"),
+    edge("a1", "a"), edge("a2", "a"), edge("b1", "b"),
+    edge("a1x", "a1"), edge("a1y", "a1"), edge("b1x", "b1"),
+    edge("a2", "b1"), edge("a1x", "b1x"),
+  ];
+  const graph: ProjectGraph = {
+    centerNodeId: "topic",
+    nodes: ids.map((id) => ({
+      id, question: id, notes: null, createdAt: "", updatedAt: "",
+      masteryLevel: 0, answerRevision: 0, masteryRevision: null,
+    })),
+    positions: ids.map((nodeId) => ({ nodeId, canvasX: 0, canvasY: 0 })),
+    edges,
+    layoutRoutes: [],
+  };
+  const { positions, routes } = arrangeGraph(graph, "topic");
+  const center = (id: string) => {
+    const { canvasX, canvasY } = positions.find((position) => position.nodeId === id)!;
+    return { x: canvasX + graphCardSize.width / 2, y: canvasY + graphCardSize.height / 2 };
+  };
+  const angle = (id: string) => Math.atan2(center(id).y, center(id).x);
+  const difference = (first: string, second: string) => {
+    const delta = Math.abs(angle(first) - angle(second)) % (2 * Math.PI);
+    return Math.min(delta, 2 * Math.PI - delta);
+  };
+  // Descendants sit closer in angle to their own parent than to a sibling branch.
+  expect(difference("a1x", "a1")).toBeLessThan(difference("a1x", "b1"));
+  expect(difference("a1y", "a1")).toBeLessThan(difference("a1y", "c"));
+  expect(difference("b1x", "b1")).toBeLessThan(difference("b1x", "a1"));
+
+  const outer = Math.max(...ids.map((id) => Math.hypot(center(id).x, center(id).y)));
+  for (const { edgeId, points } of routes) {
+    // No route may wander beyond the ring of cards or loop around the center.
+    for (const point of points) expect(Math.hypot(point.x, point.y)).toBeLessThanOrEqual(outer + graphCardSize.width);
+    const { fromNodeId: from, toNodeId: to } = edges.find(({ id }) => id === edgeId)!;
+    const length = points.reduce((sum, point, index) => index ? sum + Math.hypot(point.x - points[index - 1].x, point.y - points[index - 1].y) : 0, 0);
+    expect(length).toBeLessThan(Math.hypot(center(from).x - center(to).x, center(from).y - center(to).y) * 2);
+  }
+});
+
 it("arranges questions in rings around the topic and routes around intervening cards", () => {
   const ids = ["topic", "recursion", "iteration", "base cases", "unlinked", "unlinked detail"];
   const edges: Edge[] = [
@@ -11,6 +57,7 @@ it("arranges questions in rings around the topic and routes around intervening c
     { id: "recursion-iteration", fromNodeId: "recursion", toNodeId: "iteration", edgeType: "prerequisite", createdAt: "" },
     { id: "base-recursion", fromNodeId: "base cases", toNodeId: "recursion", edgeType: "prerequisite", createdAt: "" },
     { id: "base-iteration", fromNodeId: "base cases", toNodeId: "iteration", edgeType: "prerequisite", createdAt: "" },
+    { id: "related-link", fromNodeId: "base cases", toNodeId: "unlinked", edgeType: "related", createdAt: "" },
     { id: "related", fromNodeId: "unlinked", toNodeId: "unlinked detail", edgeType: "related", createdAt: "" },
   ];
   const graph: ProjectGraph = {

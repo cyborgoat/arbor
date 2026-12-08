@@ -1,6 +1,6 @@
 // Generated from Rust IPC types. See AGENTS.md.
 
-export type CreateNodeInput = { projectId: string, question: string, canvasX: number | null, canvasY: number | null, };
+export type CreateLinkedNodeInput = { projectId: string, question: string, linkedNodeId: string, edgeType: EdgeType, canvasX: number | null, canvasY: number | null, };
 
 export type UpdateNodeInput = { nodeId: string, question: string | null, notes: string | null, };
 
@@ -24,4 +24,4 @@ export type Edge = { id: string, fromNodeId: string, toNodeId: string, edgeType:
 
 export type ProjectGraph = { centerNodeId: string, nodes: Array<Node>, positions: Array<NodePosition>, edges: Array<Edge>, layoutRoutes: Array<LayoutRoute>, };
 
-export type GraphError = "invalidQuestion" | "invalidNotes" | "invalidEdge" | "cycleDetected" | "nodeNotFound" | "edgeNotFound" | "projectNotFound" | "duplicateEdge" | "invalidLayout" | "layoutChanged" | "storage";
+export type GraphError = "invalidQuestion" | "invalidNotes" | "invalidEdge" | "cycleDetected" | "nodeNotFound" | "edgeNotFound" | "projectNotFound" | "duplicateEdge" | "invalidLayout" | "layoutChanged" | "wouldDisconnect" | "storage";

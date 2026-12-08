@@ -1,7 +1,7 @@
 import { invoke, isTauri, type InvokeArgs } from "@tauri-apps/api/core";
 import type {
   CreateEdgeInput,
-  CreateNodeInput,
+  CreateLinkedNodeInput,
   Edge,
   GraphError,
   Node,
@@ -22,6 +22,7 @@ const messages: Record<GraphError, string> = {
   duplicateEdge: "This link already exists.",
   invalidLayout: "Arbor couldn’t save this arrangement. Try Arrange graph again.",
   layoutChanged: "The graph changed while it was being arranged. Try Arrange graph again.",
+  wouldDisconnect: "Every question must stay linked to the rest of the project. Link it to another question first.",
   storage: "Arbor couldn’t save or load your graph. Try again.",
 };
 
@@ -43,7 +44,7 @@ export async function getGraph(projectId: string): Promise<ProjectGraph> {
   return call<ProjectGraph>("get_graph", { projectId });
 }
 
-export async function createNode(input: CreateNodeInput): Promise<Node> {
+export async function createNode(input: CreateLinkedNodeInput): Promise<Node> {
   return call<Node>("create_node", { input });
 }
 

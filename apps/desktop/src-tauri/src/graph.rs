@@ -30,6 +30,19 @@ impl CreateNodeInput {
 #[derive(Debug, Deserialize)]
 #[cfg_attr(test, derive(TS))]
 #[serde(rename_all = "camelCase")]
+pub struct CreateLinkedNodeInput {
+    pub project_id: String,
+    pub question: String,
+    // Existing node the new node attaches to; projects have no isolated nodes.
+    pub linked_node_id: String,
+    pub edge_type: EdgeType,
+    pub canvas_x: Option<f64>,
+    pub canvas_y: Option<f64>,
+}
+
+#[derive(Debug, Deserialize)]
+#[cfg_attr(test, derive(TS))]
+#[serde(rename_all = "camelCase")]
 pub struct UpdateNodeInput {
     pub node_id: String,
     pub question: Option<String>,
@@ -180,6 +193,7 @@ pub enum GraphError {
     DuplicateEdge,
     InvalidLayout,
     LayoutChanged,
+    WouldDisconnect,
     Storage,
 }
 
@@ -194,7 +208,7 @@ mod tests {
             "graph.gen.ts",
             &[],
             &[
-                CreateNodeInput::decl(&config),
+                CreateLinkedNodeInput::decl(&config),
                 UpdateNodeInput::decl(&config),
                 UpdateNodePositionInput::decl(&config),
                 CreateEdgeInput::decl(&config),

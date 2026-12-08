@@ -4,7 +4,7 @@ use tauri::State;
 
 use crate::{
     graph::{
-        CreateEdgeInput, CreateNodeInput, Edge, GraphError, Node, ProjectGraph,
+        CreateEdgeInput, CreateLinkedNodeInput, Edge, GraphError, Node, ProjectGraph,
         SaveGraphLayoutInput, UpdateNodeInput, UpdateNodePositionInput,
     },
     projects::{CreateProjectInput, Project, ProjectError, ProjectSummary, UpdateProjectInput},
@@ -87,10 +87,13 @@ pub fn get_graph(
 }
 
 #[tauri::command]
-pub fn create_node(state: State<'_, AppState>, input: CreateNodeInput) -> Result<Node, GraphError> {
+pub fn create_node(
+    state: State<'_, AppState>,
+    input: CreateLinkedNodeInput,
+) -> Result<Node, GraphError> {
     lock(&state)
         .map_err(|_| GraphError::Storage)?
-        .create_node(input)
+        .create_linked_node(input)
 }
 
 #[tauri::command]
