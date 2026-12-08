@@ -1,5 +1,5 @@
 import { useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
-import { RotateCw, Sparkles } from "lucide-react";
+import { RotateCw, Sprout } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -7,6 +7,7 @@ import { projectSetup } from "@/features/projects/queries";
 import { ProviderSettingsPanel, providerSettingsQuery } from "@/features/settings/provider-settings";
 import { proposals, ProposalRequestError } from "@/lib/proposals-ipc";
 import type { Project } from "@/lib/projects.gen";
+import { cn } from "@/lib/utils";
 import { SetupFrame } from "./setup-frame";
 
 export function GenerateQuestions({ project, autoStart, onAutoStart, finishManual, finishing, finishError }: {
@@ -74,8 +75,13 @@ export function GenerateQuestions({ project, autoStart, onAutoStart, finishManua
         <Card>
           <CardContent className="space-y-5 pt-6">
             <div className="flex min-w-0 items-start gap-4">
-              <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-accent text-primary">
-                <Sparkles className="size-5" aria-hidden="true" />
+              <span
+                className={cn(
+                  "relative grid size-11 shrink-0 place-items-center overflow-hidden rounded-xl bg-accent text-primary",
+                  activity && "setup-sprout-shine",
+                )}
+              >
+                <Sprout className="relative z-10 size-5" aria-hidden="true" />
               </span>
               <div className="min-w-0">
                 <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Project topic</p>

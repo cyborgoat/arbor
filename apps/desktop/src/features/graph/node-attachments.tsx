@@ -55,7 +55,7 @@ export function NodeAttachments({ projectId, nodeId, headingRef }: AttachmentNod
     <section aria-labelledby="node-attachments-title" className="space-y-3">
       <div className="flex items-center justify-between gap-2">
         <h3 ref={headingRef} tabIndex={-1} id="node-attachments-title" className="text-sm font-semibold text-foreground outline-none">
-          Attachments
+          Related files
         </h3>
         <Button
           size="compact"

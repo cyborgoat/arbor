@@ -5,12 +5,16 @@ import { Button } from "@/components/ui/button";
 
 const steps = ["Generate questions", "Review questions", "Write answers"];
 
-export function SetupFrame({ project, step, title, description, children }: {
+export function SetupFrame({
+  project, step, title, description, children, onBackToGenerate, backDisabled,
+}: {
   project: string;
   step: number;
   title: string;
   description: string;
   children: ReactNode;
+  onBackToGenerate?: () => void;
+  backDisabled?: boolean;
 }) {
   const page = useRef<HTMLElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -35,18 +39,16 @@ export function SetupFrame({ project, step, title, description, children }: {
         {steps.map((label, index) => {
           const isActive = index === step;
           const isComplete = index < step;
-          return (
-            <li
-              key={label}
-              aria-current={isActive ? "step" : undefined}
-              className={`flex min-w-0 items-center gap-2.5 rounded-xl border px-3 py-2.5 text-xs font-semibold transition-colors duration-150 sm:px-3.5 sm:text-sm ${
-                isActive
-                  ? "border-primary/40 bg-accent/80 text-primary shadow-xs"
-                  : isComplete
-                    ? "border-border/85 bg-card text-foreground"
-                    : "border-border/75 bg-card/70 text-muted-foreground"
-              }`}
-            >
+          const canGoBackToGenerate = index === 0 && step === 1 && Boolean(onBackToGenerate);
+          const className = `flex min-w-0 items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left text-xs font-semibold transition-colors duration-150 sm:px-3.5 sm:text-sm ${
+            isActive
+              ? "border-primary/40 bg-accent/80 text-primary shadow-xs"
+              : isComplete
+                ? "border-border/85 bg-card text-foreground"
+                : "border-border/75 bg-card/70 text-muted-foreground"
+          } ${canGoBackToGenerate ? "cursor-pointer hover:border-primary/35 hover:bg-accent/50" : ""}`;
+          const content = (
+            <>
               <span
                 className={`grid size-6 shrink-0 place-items-center rounded-full text-xs transition-colors ${
                   isActive || isComplete
@@ -59,6 +61,22 @@ export function SetupFrame({ project, step, title, description, children }: {
               </span>
               <span className="truncate">{label}</span>
               {isComplete && <span className="sr-only"> completed</span>}
+            </>
+          );
+          return (
+            <li key={label} aria-current={isActive ? "step" : undefined}>
+              {canGoBackToGenerate ? (
+                <button
+                  type="button"
+                  className={`w-full ${className}`}
+                  disabled={backDisabled}
+                  onClick={onBackToGenerate}
+                >
+                  {content}
+                </button>
+              ) : (
+                <div className={className}>{content}</div>
+              )}
             </li>
           );
         })}

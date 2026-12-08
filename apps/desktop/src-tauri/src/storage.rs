@@ -33,6 +33,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0009_node_attachments.sql"),
     include_str!("../migrations/0010_multiple_provider_profiles.sql"),
     include_str!("../migrations/0011_project_pinning.sql"),
+    include_str!("../migrations/0012_assessment_answer_snapshots.sql"),
 ];
 
 #[derive(Debug, thiserror::Error)]

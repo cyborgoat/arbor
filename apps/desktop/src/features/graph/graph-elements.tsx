@@ -9,7 +9,7 @@ import {
   type Node,
   type NodeProps,
 } from "@xyflow/react";
-import { CircleDot, Clock3, FileText, Paperclip, Sparkles, Trash2 } from "lucide-react";
+import { CircleDot, Clock3, FileText, Paperclip, Sparkles, Sprout, Trash2 } from "lucide-react";
 import { useContext } from "react";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { masteryFreshness, masteryLabel } from "@/features/learning/mastery";
@@ -38,6 +38,7 @@ function QuestionCard({ id, data, selected }: NodeProps<QuestionNode>) {
       <Handle id={graphInputHandle} type="target" position={Position.Top} />
       <span className="line-clamp-2 wrap-anywhere" title={data.question}>{data.question}</span>
       <span className="arbor-node-meta">
+        {data.isRoot && <span title="Project topic"><Sprout size={13} aria-hidden="true" /></span>}
         {data.isCenter && <span title="Graph center"><CircleDot size={13} aria-hidden="true" /></span>}
         <span>{masteryLabel(data.masteryLevel)}</span>
         {data.freshness === "Assessment stale" && (

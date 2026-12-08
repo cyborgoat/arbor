@@ -52,15 +52,16 @@ export function useAssessAnswer(nodeId: string) {
     mutationKey: nodeAssessmentKey(nodeId),
     mutationFn: ({ answerRevision, runId }: { answerRevision: number; runId: string }) =>
       learning.assess({ nodeId, answerRevision, runId }),
+    onSuccess: () => client.invalidateQueries(containingGraphs(nodeId)),
     onSettled: () => client.invalidateQueries({ queryKey: nodeLearningQuery(nodeId).queryKey }),
   });
 }
 
-export function useReviewAssessment(nodeId: string) {
+export function useDeleteAssessment(nodeId: string) {
   const client = useQueryClient();
   return useMutation({
     scope: { id: `learning:${nodeId}` },
-    mutationFn: learning.review,
+    mutationFn: (assessmentId: string) => learning.delete({ assessmentId }),
     onSuccess: () => client.invalidateQueries(containingGraphs(nodeId)),
     onSettled: () => client.invalidateQueries({ queryKey: nodeLearningQuery(nodeId).queryKey }),
   });

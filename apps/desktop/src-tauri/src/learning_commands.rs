@@ -1,15 +1,18 @@
 use std::sync::Mutex;
 
-use tauri::{AppHandle, Manager, State, async_runtime};
+use tauri::{AppHandle, Manager, State, WebviewWindow, async_runtime};
+use tauri_plugin_dialog::DialogExt;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use crate::{
     ai::{Keychain, ProviderError},
+    attachments::ImportFile,
     commands::AppState,
     learning::{
-        AnswerState, AssessAnswerInput, AssessmentFeedback, LearningError, NodeLearning,
-        ReviewAssessmentInput, SaveAnswerInput, assessment_schema,
+        ANSWER_TEXT_EXTENSIONS, AnswerState, AssessAnswerInput, AssessmentFeedback,
+        DeleteAssessmentInput, LearningError, NodeLearning, PickedAnswerText, SaveAnswerInput,
+        answer_text_from_bytes, assessment_schema,
     },
     provider_commands::ProviderRuntime,
 };
@@ -121,12 +124,51 @@ pub(crate) fn cancel_answer_assessment(
 }
 
 #[tauri::command]
-pub(crate) fn review_answer_assessment(
+pub(crate) fn delete_answer_assessment(
     state: State<'_, AppState>,
-    input: ReviewAssessmentInput,
+    input: DeleteAssessmentInput,
 ) -> Result<(), LearningError> {
     state
         .lock()
         .map_err(|_| LearningError::Storage)?
-        .review_assessment(input)
+        .delete_assessment(input)
+}
+
+#[tauri::command]
+pub(crate) async fn pick_answer_text_file(
+    window: WebviewWindow,
+) -> Result<Option<PickedAnswerText>, LearningError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let Some(file) = window
+            .dialog()
+            .file()
+            .set_parent(&window)
+            .add_filter("Text and Markdown", ANSWER_TEXT_EXTENSIONS)
+            .blocking_pick_file()
+        else {
+            return Ok(None);
+        };
+        let path = file.into_path().map_err(|_| LearningError::FileRead)?;
+        let extension = path
+            .extension()
+            .and_then(|value| value.to_str())
+            .unwrap_or_default()
+            .to_ascii_lowercase();
+        if !ANSWER_TEXT_EXTENSIONS.contains(&extension.as_str()) {
+            return Err(LearningError::UnsupportedFile);
+        }
+        let file = ImportFile::read(&path).map_err(|error| match error {
+            crate::attachments::AttachmentError::TooLarge => LearningError::FileTooLarge,
+            crate::attachments::AttachmentError::Unsupported => LearningError::UnsupportedFile,
+            _ => LearningError::FileRead,
+        })?;
+        if file.mime != "text/plain" {
+            return Err(LearningError::UnsupportedFile);
+        }
+        Ok(Some(PickedAnswerText {
+            text: answer_text_from_bytes(&file.bytes)?,
+        }))
+    })
+    .await
+    .map_err(|_| LearningError::Storage)?
 }

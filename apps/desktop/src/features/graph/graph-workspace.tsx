@@ -21,7 +21,7 @@ import { graphPositionKey, graphQuery, nodeNoteKey, useCreateEdge, useDeleteNode
 import { GraphCanvas } from "./graph-canvas";
 import { AddNodeDialog, LinkNodesDialog } from "./graph-edit-dialog";
 import { GraphToolbar } from "./graph-toolbar";
-import { NodeDetailsDialog } from "./node-details-dialog";
+import { NodeDetailsDrawer } from "./node-details-drawer";
 import { nodeContextActions } from "./node-context-actions";
 import { NodeListDialog } from "./node-list-dialog";
 import { ProposalDialog } from "./proposal-dialog";
@@ -204,7 +204,7 @@ export function GraphWorkspace({ projectId }: { projectId: string }) {
       </div>
 
       {selectedNode && (
-        <NodeDetailsDialog
+        <NodeDetailsDrawer
           key={selectedNode.id}
           projectId={projectId}
           node={selectedNode}

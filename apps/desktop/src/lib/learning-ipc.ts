@@ -1,6 +1,7 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import type {
-  AnswerState, AssessAnswerInput, LearningError, NodeLearning, ReviewAssessmentInput, SaveAnswerInput,
+  AnswerState, AssessAnswerInput, DeleteAssessmentInput, LearningError, NodeLearning,
+  PickedAnswerText, SaveAnswerInput,
 } from "./learning.gen";
 import { providerErrorMessages } from "./provider-ipc";
 
@@ -9,7 +10,8 @@ interface LearningCommands {
   save_node_answer: { args: { input: SaveAnswerInput }; result: AnswerState };
   assess_node_answer: { args: { input: AssessAnswerInput }; result: void };
   cancel_answer_assessment: { args: { runId: string }; result: void };
-  review_answer_assessment: { args: { input: ReviewAssessmentInput }; result: void };
+  delete_answer_assessment: { args: { input: DeleteAssessmentInput }; result: void };
+  pick_answer_text_file: { args: Record<string, never>; result: PickedAnswerText | null };
 }
 
 const messages: Record<Exclude<LearningError["code"], "provider">, string> = {
@@ -17,9 +19,12 @@ const messages: Record<Exclude<LearningError["code"], "provider">, string> = {
   answerTooLong: "Keep your answer within 12,000 characters.",
   emptyAnswer: "Write an answer before requesting feedback.",
   assessmentNotFound: "This assessment could not be found.",
-  invalidReview: "This assessment could not be reviewed with the selected level.",
+  invalidReview: "This assessment could not be updated.",
   inProgress: "An assessment is already running.",
   stale: "The question or answer changed. Request feedback for the current answer.",
+  unsupportedFile: "Choose a nonempty UTF-8 text or Markdown file.",
+  fileTooLarge: "Choose a text file up to 10 MiB.",
+  fileRead: "Arbor couldn’t read the selected file.",
   storage: "Arbor couldn’t save or load the learning record.",
 };
 
@@ -62,5 +67,6 @@ export const learning = {
   save: (input: SaveAnswerInput) => call("save_node_answer", { input }),
   assess: (input: AssessAnswerInput) => call("assess_node_answer", { input }),
   cancel: (runId: string) => call("cancel_answer_assessment", { runId }),
-  review: (input: ReviewAssessmentInput) => call("review_answer_assessment", { input }),
+  delete: (input: DeleteAssessmentInput) => call("delete_answer_assessment", { input }),
+  pickTextFile: () => call("pick_answer_text_file", {}),
 };

@@ -30,9 +30,15 @@ pub(crate) struct AssessAnswerInput {
 #[derive(Debug, Deserialize)]
 #[cfg_attr(test, derive(TS))]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct ReviewAssessmentInput {
+pub(crate) struct DeleteAssessmentInput {
     pub assessment_id: String,
-    pub accepted_level: u8,
+}
+
+#[derive(Debug, Serialize)]
+#[cfg_attr(test, derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct PickedAnswerText {
+    pub text: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -65,7 +71,8 @@ pub(crate) struct Assessment {
     pub model: String,
     pub rubric_version: u8,
     pub feedback: AssessmentFeedback,
-    pub accepted_level: Option<u8>,
+    pub accepted_level: u8,
+    pub answer_text: String,
     pub created_at: String,
 }
 
@@ -178,7 +185,23 @@ pub(crate) enum LearningError {
     InvalidReview,
     InProgress,
     Stale,
+    UnsupportedFile,
+    FileTooLarge,
+    FileRead,
     Storage,
+}
+
+pub(crate) const ANSWER_TEXT_EXTENSIONS: &[&str] = &["txt", "md", "markdown"];
+
+pub(crate) fn answer_text_from_bytes(bytes: &[u8]) -> Result<String, LearningError> {
+    if bytes.is_empty() || bytes.contains(&0) {
+        return Err(LearningError::UnsupportedFile);
+    }
+    let text = std::str::from_utf8(bytes).map_err(|_| LearningError::UnsupportedFile)?;
+    if text.chars().count() > MAX_ANSWER_LENGTH {
+        return Err(LearningError::AnswerTooLong);
+    }
+    Ok(text.to_owned())
 }
 
 impl From<ProviderError> for LearningError {
@@ -203,7 +226,8 @@ fn ipc_contracts_match() {
         &[
             SaveAnswerInput::decl(&config),
             AssessAnswerInput::decl(&config),
-            ReviewAssessmentInput::decl(&config),
+            DeleteAssessmentInput::decl(&config),
+            PickedAnswerText::decl(&config),
             AnswerState::decl(&config),
             NodeLearning::decl(&config),
             Assessment::decl(&config),
@@ -212,4 +236,23 @@ fn ipc_contracts_match() {
             LearningError::decl(&config),
         ],
     );
+}
+
+#[cfg(test)]
+#[test]
+fn answer_text_from_bytes_accepts_utf8_within_limit() {
+    assert_eq!(answer_text_from_bytes(b"Hello").unwrap(), "Hello");
+    assert!(matches!(
+        answer_text_from_bytes(b""),
+        Err(LearningError::UnsupportedFile)
+    ));
+    assert!(matches!(
+        answer_text_from_bytes(&[0xff, 0xfe]),
+        Err(LearningError::UnsupportedFile)
+    ));
+    let too_long: String = "a".repeat(MAX_ANSWER_LENGTH + 1);
+    assert!(matches!(
+        answer_text_from_bytes(too_long.as_bytes()),
+        Err(LearningError::AnswerTooLong)
+    ));
 }

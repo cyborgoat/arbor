@@ -1,16 +1,16 @@
 # Arbor — Product and Engineering Specification v3
 
-Milestone 5 is in progress. Offline answers, revision-linked assessments, and learner-reviewed mastery levels are implemented. Guided next-question recommendations and bounded tutoring remain planned. Local node attachments are the first part of Milestone 6. See the [README](README.md) for current features and setup.
+Milestone 5 is in progress. Offline answers, revision-linked assessments with auto-recorded mastery, and assessment history (including deletes with mastery fallback) are implemented. Guided next-question recommendations and bounded tutoring remain planned. Local node attachments are the first part of Milestone 6. See the [README](README.md) for current features and setup.
 
 ## 1. Product vision
 Arbor is a local-first, graph-first learning environment. Start with a concept, question, URL or file; discover the questions you must answer to understand it; build and retain your own explanations and evidence. The graph is the learning map, each node is a learning workspace, and AI is the navigator. Measure understanding, not content consumed.
 
 ## 2. User experience
 - Home opens with a topic or question and an optional learning goal. Guided setup is the default, and manual creation works offline. The collapsible sidebar and inline list both provide access to **Recent projects**, including unfinished setup.
-- Guided setup creates the project and root, prompts for a provider if needed, then generates 4–6 starter questions on a dedicated progress page with cancellation and retry. Learners review the questions they keep and save an answer to each before opening the graph. [Guided setup decision](specs/adr/0005-guided-project-setup.md)
+- Guided setup creates the project and root, prompts for a provider if needed, then generates 4–6 starter questions on a dedicated progress page with cancellation and retry. Learners edit or remove suggestions, answer each question, then **Initialize project**, which finishes setup, assesses starter answers with a progress list, shows an onboarding summary of starter mastery, and lets the learner enter the graph. Review can go back to regenerate; answers do not undo an accepted question set. [Guided setup decision](specs/adr/0005-guided-project-setup.md)
 - The workspace has a collapsible project sidebar, a React Flow canvas with pan, zoom, fit and selection, and a searchable node list. It starts in full view, with controls for prerequisite depth and branch direction. Learners can arrange the graph around any node and return to the project topic. [Graph center decision](specs/adr/0007-graph-centers-and-node-attachments.md)
-- Node details open in a dialog and include a plain-text answer, separate notes, attachments, and assessment history. Graph creation and linking are available without AI. AI expansion requires an explicit request and approval.
-- Mastery levels 0–4 use labels as well as color. The learner can revise the AI proposal before recording a level. Freshness is shown separately as unassessed, current, or stale. See [Mastery and learning](#7-mastery-and-learning).
+- Node details open in a side drawer ordered as mastery and progress history, related files, and notes. **Assess answer** opens a dialog to type an answer or attach text/Markdown; mastery is recorded automatically. Graph creation and linking are available without AI. AI expansion requires an explicit request and approval.
+- Mastery levels 0–4 use labels as well as color. Assessments auto-record the model’s proposed level; learners can delete records and mastery falls back to the newest remaining assessment. Freshness is shown separately as unassessed, current, or stale. See [Mastery and learning](#7-mastery-and-learning).
 - Guided next-question recommendations, contextual tutor chat, rich-text answers, and a review-due state are planned. A recommendation should explain its relevance and allow the learner to skip it.
 
 ## 3. Stack and architecture
@@ -58,7 +58,7 @@ Use UUID identifiers, UTC timestamps, forward-only migrations, and foreign keys.
 | `nodes`, `node_questions` | Canonical questions, notes, answers, mastery and revision data, plus the FTS5 question index |
 | `project_nodes`, `project_graph_centers`, `project_layout_routes` | Project membership, canvas positions, selected center, and saved prerequisite routes |
 | `edges`, `project_edges` | Canonical prerequisite and related links and their project memberships |
-| `graph_proposals`, `assessments` | Staged graph changes and revision-linked answer feedback with the learner’s accepted level |
+| `graph_proposals`, `assessments` | Staged graph changes and revision-linked assessments with auto-recorded mastery, answer snapshots, and history |
 | `materials`, `node_materials` | Content-addressed attachment bytes and each node’s attachment filenames |
 | `provider_profiles` | Active endpoint, model, limits, capability settings, and saved-key indicator |
 
@@ -119,7 +119,7 @@ flowchart TD
   ACCEPT -->|No| DISCARD[Discard staged change]
 ```
 
-Cancellation and timeout apply throughout. Read-only summaries and tutor messages need no graph mutation approval; graph changes and suggested mastery changes remain staged. Structured outputs are validated against their task-specific schemas.
+Cancellation and timeout apply throughout. Read-only summaries and tutor messages need no graph mutation approval; graph changes remain staged for review. Answer assessments auto-commit the proposed mastery level with an answer snapshot. Structured outputs are validated against their task-specific schemas.
 
 ## 7. Mastery and learning
 Ask users to explain in their own words before revealing answers where practical. Restore the five-level mastery model from the original specification. Each level represents demonstrated evidence, not time spent or content consumed.
@@ -132,9 +132,9 @@ Ask users to explain in their own words before revealing answers where practical
 | 3 | Applied | Independently solves a representative problem or uses the concept correctly | Calculates attention for a small example |
 | 4 | Transferred | Applies the concept in a new situation and justifies the reasoning | Reasons about adapting attention to a new task and its trade-offs |
 
-Evaluate correctness, completeness, reasoning, application and misconceptions using a configurable 0–3 rubric per dimension (absent, partial, adequate, strong). This rubric is separate from the ordinal 0–4 mastery level; do not mechanically average rubric scores into mastery. Use evidence appropriate to the proposed level: explanation for level 2, representative application for level 3, novel transfer for level 4. A counterexample can help expose misconceptions. Do not require every intermediate assessment if the user already demonstrates higher-level evidence. Do not grade confidence, verbosity or writing fluency as knowledge. Allow self-assessment and corrections; distinguish user overrides from AI suggestions.
+Evaluate correctness, completeness, reasoning, application and misconceptions using a configurable 0–3 rubric per dimension (absent, partial, adequate, strong). This rubric is separate from the ordinal 0–4 mastery level; do not mechanically average rubric scores into mastery. Use evidence appropriate to the proposed level: explanation for level 2, representative application for level 3, novel transfer for level 4. A counterexample can help expose misconceptions. Do not require every intermediate assessment if the user already demonstrates higher-level evidence. Do not grade confidence, verbosity or writing fluency as knowledge. Learners can re-assess with a revised answer or delete an auto-recorded assessment to correct progress history.
 
-Arbor persists mastery as a level from 0 to 4, with a default of 0. The current answer revision and the last reviewed revision determine freshness. Assessment history records the proposal, evidence, model, rubric version, and answer revision. A learner can accept a lower or higher mastery level than proposed. The last reviewed level remains visible after an edit makes it stale. Future progress summaries should report counts by level and prerequisite coverage. Guided recommendations should prioritize unmet prerequisites relevant to the goal. [Revision-linked assessment decision](specs/adr/0004-revision-linked-assessments.md)
+Arbor persists mastery as a level from 0 to 4, with a default of 0. The current answer revision and the last recorded mastery revision determine freshness. Assessment history records the proposal, evidence, model, rubric version, answer revision, and a snapshot of the assessed answer. Assessments auto-record the proposed level; deleting a record recalculates mastery from the newest remaining assessment. The last recorded level remains visible after an edit makes it stale. Future progress summaries should report counts by level and prerequisite coverage. Guided recommendations should prioritize unmet prerequisites relevant to the goal. [Revision-linked assessment decision](specs/adr/0004-revision-linked-assessments.md)
 
 ### Target learning lifecycle
 
@@ -150,10 +150,7 @@ flowchart TD
   EXPAND -->|Yes| PROPOSE[Preview and approve graph expansion]
   PROPOSE --> CHOOSE
   EXPAND -->|No| ANSWER
-  GAP -->|No| LEVEL[Propose evidence-supported mastery level]
-  LEVEL --> CONFIRM{Accept or revise?}
-  CONFIRM -->|Accept| SAVE[Record assessment and refresh graph]
-  CONFIRM -->|Revise| ANSWER
+  GAP -->|No| SAVE[Auto-record mastery and refresh graph]
   SAVE --> NEXT[Recommend next question or finish session]
   NEXT -->|Continue| CHOOSE
 ```
@@ -183,10 +180,10 @@ Offline manual graph editing, notes and attachments must work without AI. Transa
 ## 10. Implementation milestones and acceptance criteria
 
 1. Scaffold: Tauri + Vite React, shadcn/Tailwind, TanStack Router/Query/Form, lint/typecheck/test scripts, SQLite migration and typed IPC. Acceptance: launch app, create/list/reopen project offline; CI runs checks.
-2. Graph workspace: root, manual nodes and links, node details dialog, notes autosave, layout, zoom, and persistence. Acceptance: the graph survives restart, prerequisite cycles are rejected, and the node list works by keyboard.
+2. Graph workspace: root, manual nodes and links, node details drawer, notes autosave, layout, zoom, and persistence. Acceptance: the graph survives restart, prerequisite cycles are rejected, and the node list works by keyboard.
 3. Provider layer: settings, credential store, connection test, mock provider, streaming/cancellation. Acceptance: fixture tests for success, malformed output, timeout and unsupported capability; no secrets in logs.
 4. AI graph generation/expansion: structured proposals, preview, validation, commit, dedup suggestions. Acceptance: invalid output cannot mutate graph; accepted proposals survive restart.
-5. Learning loop: answer editor, rubric assessment, feedback history, guided next recommendation, bounded tutor tools. Acceptance: tutor retrieves relevant nodes and proposes changes; user approval required to write graph; assessment linked to answer revision; tests distinguish all five mastery levels, support evidence-based jumps and corrections, and mark stale assessments without erasing history.
+5. Learning loop: assess dialog, auto-recorded rubric assessment, feedback history with delete fallback, guided next recommendation, bounded tutor tools. Acceptance: tutor retrieves relevant nodes and proposes changes; user approval required to write graph; assessment linked to answer revision with answer snapshots; tests distinguish all five mastery levels, support evidence-based jumps and corrections, and mark stale assessments without erasing history.
 6. Materials: attachments, local extraction and search, citations, privacy controls; export/import and backup. Acceptance: attach a PDF, find text by page, cite it in tutoring, reopen after restart; unsupported files show clear state.
 7. Polish and release: accessibility, performance on large graphs, packaging for target OS, security review and end-to-end learning scenario. Prioritize macOS initially if desired; validate other platforms before claiming support.
 

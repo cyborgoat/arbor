@@ -1,0 +1,125 @@
+import { useMutation } from "@tanstack/react-query";
+import { CirclePlay, Paperclip } from "lucide-react";
+import { useId, useState } from "react";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { learning } from "@/lib/learning-ipc";
+import { useAssessAnswer, useSaveAnswer } from "./queries";
+
+export function AssessAnswerDialog({
+  nodeId,
+  initialText,
+  open,
+  assessing,
+  onOpenChange,
+}: {
+  nodeId: string;
+  initialText: string;
+  open: boolean;
+  assessing: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const id = useId();
+  const [text, setText] = useState(initialText);
+  const [error, setError] = useState<string | null>(null);
+  const save = useSaveAnswer(nodeId);
+  const assess = useAssessAnswer(nodeId);
+  const pick = useMutation({
+    mutationFn: learning.pickTextFile,
+    onSuccess: (file) => {
+      if (!file) return;
+      setText(file.text);
+      setError(null);
+    },
+    onError: (reason) => setError(reason.message),
+  });
+  const busy = save.isPending || assess.isPending || pick.isPending || assessing;
+  const canSubmit = Boolean(text.trim()) && !busy;
+
+  async function submit() {
+    const trimmed = text.trim();
+    if (!trimmed || busy) return;
+    setError(null);
+    try {
+      const saved = await save.mutateAsync(trimmed);
+      await assess.mutateAsync({
+        answerRevision: saved.revision,
+        runId: crypto.randomUUID(),
+      });
+      onOpenChange(false);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Assessment failed.");
+    }
+  }
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (busy && !next) return;
+        onOpenChange(next);
+      }}
+    >
+      <DialogContent className="max-w-xl">
+        <DialogHeader>
+          <DialogTitle>Assess your answer</DialogTitle>
+          <DialogDescription>
+            Explain the topic in your own words, or attach a text or Markdown file, then start the assessment.
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="space-y-3 px-5 py-1">
+          <div className="flex items-center justify-between gap-2">
+            <Label htmlFor={id}>Your answer</Label>
+            <Button
+              type="button"
+              size="compact"
+              variant="outline"
+              disabled={busy}
+              onClick={() => {
+                pick.reset();
+                pick.mutate();
+              }}
+            >
+              <Paperclip className="size-3.5" aria-hidden="true" />
+              {pick.isPending ? "Opening…" : "Attach text file"}
+            </Button>
+          </div>
+          <Textarea
+            id={id}
+            value={text}
+            disabled={busy}
+            onChange={(event) => setText(event.currentTarget.value)}
+            placeholder="Explain it in your own words…"
+            className="min-h-44 resize-y"
+            aria-invalid={Boolean(error)}
+          />
+          <p className="text-xs text-muted-foreground">
+            Assessment sends this answer and the question to your configured provider. Mastery is recorded automatically.
+          </p>
+          {error && <p role="alert" className="text-xs font-medium text-destructive">{error}</p>}
+        </div>
+
+        <DialogFooter>
+          <DialogClose asChild>
+            <Button type="button" variant="outline" disabled={busy}>Cancel</Button>
+          </DialogClose>
+          <Button type="button" disabled={!canSubmit} onClick={() => void submit()}>
+            <CirclePlay className="size-3.5" aria-hidden="true" />
+            {save.isPending || assess.isPending || assessing ? "Starting…" : "Start assessment"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}

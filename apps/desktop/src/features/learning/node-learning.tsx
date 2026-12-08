@@ -1,19 +1,27 @@
-import { useId, useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { useMutation, useMutationState, useQuery } from "@tanstack/react-query";
-import { ChevronDown, Sparkles } from "lucide-react";
-import { Badge, masteryBadgeClass } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Skeleton } from "@/components/ui/skeleton";
-import { Textarea } from "@/components/ui/textarea";
-import { learning } from "@/lib/learning-ipc";
-import type { Assessment, NodeLearning as LearningRecord, ReviewAssessmentInput } from "@/lib/learning.gen";
+import { ChevronDown, CirclePlay, Trash2 } from "lucide-react";
 import {
-  nodeAnswerKey, nodeAssessmentKey, nodeLearningQuery, useAssessAnswer, useReviewAssessment, useSaveAnswer,
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Badge, masteryBadgeClass } from "@/components/ui/badge";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { Skeleton } from "@/components/ui/skeleton";
+import { learning } from "@/lib/learning-ipc";
+import type { Assessment, NodeLearning as LearningRecord } from "@/lib/learning.gen";
+import { AssessAnswerDialog } from "./assess-answer-dialog";
+import {
+  nodeAssessmentKey, nodeLearningQuery, useDeleteAssessment,
 } from "./queries";
-import { masteryFreshness, masteryLabel, masteryLevels } from "./mastery";
+import { masteryFreshness, masteryLabel } from "./mastery";
 
 const rubricLabels = {
   correctness: "Correctness",
@@ -23,7 +31,7 @@ const rubricLabels = {
   misconceptions: "Absence of misconceptions",
 } as const;
 
-export function NodeLearning({ nodeId }: { nodeId: string }) {
+export function NodeLearning({ nodeId, materials }: { nodeId: string; materials?: ReactNode }) {
   const record = useQuery(nodeLearningQuery(nodeId));
   if (!record.data) {
     return record.error ? (
@@ -41,152 +49,177 @@ export function NodeLearning({ nodeId }: { nodeId: string }) {
     );
   }
 
-  return <AnswerEditor nodeId={nodeId} record={record.data} />;
+  return <LearningWorkspace nodeId={nodeId} record={record.data} materials={materials} />;
 }
 
-function AnswerEditor({ nodeId, record }: { nodeId: string; record: LearningRecord }) {
+function LearningWorkspace({
+  nodeId,
+  record,
+  materials,
+}: {
+  nodeId: string;
+  record: LearningRecord;
+  materials?: ReactNode;
+}) {
   const { answer, assessments } = record;
   const id = useId();
-  const latestSave = useMutationState({
-    filters: { mutationKey: nodeAnswerKey(nodeId), exact: true },
-    select: (mutation) => mutation.state,
-  }).at(-1);
-  const [draft, setDraft] = useState(() =>
-    typeof latestSave?.variables === "string" && latestSave.status !== "success"
-      ? latestSave.variables
-      : null,
-  );
+  const [assessOpen, setAssessOpen] = useState(false);
   const latestAssessment = useMutationState({
     filters: { mutationKey: nodeAssessmentKey(nodeId), exact: true },
     select: (mutation) => mutation.state,
   }).at(-1);
-  const save = useSaveAnswer(nodeId);
-  const assess = useAssessAnswer(nodeId);
   const cancel = useMutation({ mutationFn: learning.cancel });
-  const review = useReviewAssessment(nodeId);
-  const isSaving = latestSave?.status === "pending";
-  const saveError = latestSave?.status === "error" ? latestSave.error : null;
+  const remove = useDeleteAssessment(nodeId);
+  const [pendingDelete, setPendingDelete] = useState<Assessment | null>(null);
   const isAssessing = latestAssessment?.status === "pending";
   const runId = (latestAssessment?.variables as { runId: string } | undefined)?.runId;
   const revisionStatus = masteryFreshness(answer.revision, answer.masteryRevision);
-  const text = draft ?? answer.text;
-  const canReview = !isSaving && !saveError && text === answer.text && !review.isPending;
-
-  function saveText(value: string) {
-    setDraft(value);
-    save.mutate(value);
-  }
 
   return (
-    <section aria-labelledby={`${id}-label`} className="space-y-4">
-      <div className="space-y-2">
-        <div className="flex items-center justify-between gap-2">
-          <Label id={`${id}-label`} htmlFor={id} className="text-sm font-semibold">
-            Your answer
-          </Label>
-          <span role="status" className="text-xs font-medium text-muted-foreground">
-            {isSaving ? "Saving…" : latestSave?.status === "success" ? "Saved" : ""}
-          </span>
-        </div>
-        <Textarea
-          id={id}
-          value={text}
-          onChange={(event) => saveText(event.target.value)}
-          placeholder="Explain it in your own words…"
-          className="min-h-36 resize-y"
-          aria-invalid={Boolean(saveError)}
-          aria-describedby={saveError ? `${id}-error` : undefined}
-        />
-        {saveError && (
-          <div className="space-y-2">
-            <p id={`${id}-error`} role="alert" className="text-xs font-medium text-destructive">{saveError.message}</p>
-            <Button variant="outline" size="compact" onClick={() => save.mutate(text)}>Retry save</Button>
+    <div className="space-y-6">
+      <section aria-labelledby={`${id}-mastery`} className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="space-y-1">
+            <h4 id={`${id}-mastery`} className="text-sm font-semibold text-foreground">
+              Mastery
+            </h4>
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge variant="outline" className={masteryBadgeClass(answer.masteryLevel)}>
+                {masteryLabel(answer.masteryLevel)}
+              </Badge>
+              <Badge variant="muted" role="status">{revisionStatus}</Badge>
+            </div>
           </div>
-        )}
-      </div>
-
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/80 bg-muted/35 px-3.5 py-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge variant="outline" className={masteryBadgeClass(answer.masteryLevel)}>
-            Mastery: {masteryLabel(answer.masteryLevel)}
-          </Badge>
-          <Badge variant="muted" role="status">{revisionStatus}</Badge>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            size="compact"
-            onClick={() => {
-              cancel.reset();
-              assess.mutate({ answerRevision: answer.revision, runId: crypto.randomUUID() });
-            }}
-            disabled={isAssessing || !canReview || !text.trim()}
-          >
-            <Sparkles className="size-3.5" aria-hidden="true" />
-            {isAssessing ? "Assessing…" : "Assess answer"}
-          </Button>
-          {isAssessing && runId && (
+          <div className="flex flex-wrap items-center gap-2">
             <Button
               size="compact"
-              variant="outline"
-              disabled={cancel.isPending || cancel.isSuccess}
-              onClick={() => cancel.mutate(runId)}
+              onClick={() => {
+                cancel.reset();
+                setAssessOpen(true);
+              }}
+              disabled={isAssessing}
             >
-              {cancel.isSuccess ? "Cancelling…" : "Cancel"}
+              <CirclePlay className="size-3.5" aria-hidden="true" />
+              {isAssessing ? "Assessing…" : "Assess answer"}
             </Button>
-          )}
+            {isAssessing && runId && (
+              <Button
+                size="compact"
+                variant="outline"
+                disabled={cancel.isPending || cancel.isSuccess}
+                onClick={() => cancel.mutate(runId)}
+              >
+                {cancel.isSuccess ? "Cancelling…" : "Cancel"}
+              </Button>
+            )}
+          </div>
         </div>
-      </div>
+        {(cancel.error ?? latestAssessment?.error ?? remove.error) && (
+          <p role="alert" className="text-xs font-medium text-destructive">
+            {(cancel.error ?? latestAssessment?.error ?? remove.error)?.message}
+          </p>
+        )}
+        {assessments.length > 0 ? (
+          <div className="space-y-2.5">
+            <h5 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+              Progress history
+            </h5>
+            {assessments.map((assessment, index) => (
+              <AssessmentDetails
+                key={assessment.id}
+                assessment={assessment}
+                latest={index === 0}
+                current={assessment.answerRevision === answer.revision}
+                deleting={remove.isPending && remove.variables === assessment.id}
+                onDelete={() => setPendingDelete(assessment)}
+              />
+            ))}
+          </div>
+        ) : (
+          <p className="text-sm text-muted-foreground">No assessments yet. Assess an answer to start your progress history.</p>
+        )}
+      </section>
 
-      <p className="text-xs text-muted-foreground">
-        Assessment sends the saved answer and question to your configured provider.
-      </p>
+      {materials}
 
-      {(cancel.error ?? latestAssessment?.error ?? review.error) && (
-        <p role="alert" className="text-xs font-medium text-destructive">
-          {(cancel.error ?? latestAssessment?.error ?? review.error)?.message}
+      {answer.text.trim() ? (
+        <section aria-labelledby={`${id}-answer`} className="space-y-2">
+          <h4 id={`${id}-answer`} className="text-sm font-semibold text-foreground">
+            Current answer
+          </h4>
+          <p className="text-xs text-muted-foreground">
+            Reference for this topic. Use Assess answer to submit a new attempt.
+          </p>
+          <blockquote className="rounded-xl border border-border/80 bg-muted/30 px-3.5 py-3 text-sm leading-relaxed whitespace-pre-wrap wrap-anywhere text-foreground/90">
+            {answer.text}
+          </blockquote>
+        </section>
+      ) : (
+        <p className="text-sm text-muted-foreground">
+          No answer saved yet. Assess answer to write or attach one.
         </p>
       )}
 
-      {assessments.length > 0 && (
-        <div className="space-y-2.5 pt-1">
-          <h4 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Feedback history</h4>
-          {assessments.map((assessment, index) => (
-            <AssessmentDetails
-              key={assessment.id}
-              assessment={assessment}
-              latest={index === 0}
-              current={assessment.answerRevision === answer.revision}
-              canReview={canReview}
-              onReview={review.mutate}
-            />
-          ))}
-        </div>
+      {assessOpen && (
+        <AssessAnswerDialog
+          nodeId={nodeId}
+          initialText={answer.text}
+          open={assessOpen}
+          assessing={isAssessing}
+          onOpenChange={setAssessOpen}
+        />
       )}
-    </section>
+
+      <AlertDialog open={Boolean(pendingDelete)} onOpenChange={(open) => { if (!open) setPendingDelete(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete this assessment?</AlertDialogTitle>
+            <AlertDialogDescription>
+              The recorded mastery for this attempt will be removed. Current mastery falls back to the newest remaining assessment.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              className={buttonVariants({ variant: "destructive" })}
+              onClick={() => {
+                if (!pendingDelete) return;
+                remove.mutate(pendingDelete.id);
+                setPendingDelete(null);
+              }}
+            >
+              Delete assessment
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
   );
 }
 
-function AssessmentDetails({ assessment, latest, current, canReview, onReview }: {
+function AssessmentDetails({
+  assessment,
+  latest,
+  current,
+  deleting,
+  onDelete,
+}: {
   assessment: Assessment;
   latest: boolean;
   current: boolean;
-  canReview: boolean;
-  onReview: (input: ReviewAssessmentInput) => void;
+  deleting: boolean;
+  onDelete: () => void;
 }) {
-  const { id, feedback, acceptedLevel } = assessment;
+  const { feedback, acceptedLevel, answerText } = assessment;
   const [open, setOpen] = useState(latest);
-  const [selectedLevel, setSelectedLevel] = useState(feedback.proposedLevel);
-  const pending = acceptedLevel === null;
   const date = new Date(assessment.createdAt).toLocaleString();
-  const displayLevel = acceptedLevel ?? feedback.proposedLevel;
 
   return (
     <Collapsible open={open} onOpenChange={setOpen} className="overflow-hidden rounded-xl border border-border/85 bg-card">
       <CollapsibleTrigger className="flex w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left text-sm font-medium transition-colors hover:bg-muted/55">
         <div className="flex flex-wrap items-center gap-2">
-          <Badge variant="outline" className={`text-[11px] ${masteryBadgeClass(displayLevel)}`}>
-            {pending ? "Proposed" : "Recorded"}: {masteryLabel(displayLevel)}
+          <Badge variant="outline" className={`text-[11px] ${masteryBadgeClass(acceptedLevel)}`}>
+            {masteryLabel(acceptedLevel)}
           </Badge>
           {!current && <Badge variant="muted" className="text-[11px]">Stale</Badge>}
         </div>
@@ -197,6 +230,14 @@ function AssessmentDetails({ assessment, latest, current, canReview, onReview }:
       </CollapsibleTrigger>
       <CollapsibleContent>
         <div className="space-y-3 border-t border-border/75 p-3.5 text-sm">
+          {answerText.trim() ? (
+            <div className="space-y-1.5">
+              <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Answer at assessment</p>
+              <blockquote className="rounded-lg border border-border/70 bg-muted/35 px-3 py-2 text-xs leading-relaxed whitespace-pre-wrap wrap-anywhere text-muted-foreground">
+                {answerText}
+              </blockquote>
+            </div>
+          ) : null}
           <p className="leading-relaxed whitespace-pre-wrap wrap-anywhere">{feedback.feedback}</p>
           {feedback.evidence && (
             <blockquote className="rounded-lg border-l-2 border-primary/40 bg-muted/45 px-3 py-2 text-xs leading-relaxed whitespace-pre-wrap wrap-anywhere text-muted-foreground">
@@ -220,43 +261,25 @@ function AssessmentDetails({ assessment, latest, current, canReview, onReview }:
               );
             })}
           </dl>
-          <p className="text-[11px] wrap-anywhere text-muted-foreground">
-            {date} · Answer rev {assessment.answerRevision} · Rubric v{assessment.rubricVersion} · {assessment.model}
-          </p>
-          {!pending && acceptedLevel !== feedback.proposedLevel && (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-[11px] wrap-anywhere text-muted-foreground">
+              {date} · Answer rev {assessment.answerRevision} · Rubric v{assessment.rubricVersion} · {assessment.model}
+            </p>
+            <Button
+              size="compact"
+              variant="outline"
+              className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+              disabled={deleting}
+              onClick={onDelete}
+            >
+              <Trash2 className="size-3.5" aria-hidden="true" />
+              {deleting ? "Deleting…" : "Delete"}
+            </Button>
+          </div>
+          {acceptedLevel !== feedback.proposedLevel && (
             <p className="text-xs text-muted-foreground">
               Model proposed {masteryLabel(feedback.proposedLevel)}.
             </p>
-          )}
-          {current && pending && (
-            <div className="space-y-2.5 rounded-lg border border-border/80 bg-muted/25 p-3">
-              <Label className="text-xs font-semibold">Mastery level to record</Label>
-              <div className="flex flex-wrap items-center gap-2">
-                <Select
-                  value={String(selectedLevel)}
-                  onValueChange={(value) => setSelectedLevel(Number(value))}
-                  disabled={!canReview}
-                >
-                  <SelectTrigger className="h-8 min-w-44 flex-1 text-xs">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {masteryLevels.map((_, index) => (
-                      <SelectItem key={index} value={String(index)}>
-                        {masteryLabel(index)}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <Button
-                  size="compact"
-                  disabled={!canReview}
-                  onClick={() => onReview({ assessmentId: id, acceptedLevel: selectedLevel })}
-                >
-                  Record mastery
-                </Button>
-              </div>
-            </div>
           )}
         </div>
       </CollapsibleContent>

@@ -1,13 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Navigate, getRouteApi } from "@tanstack/react-router";
+import { useCallback, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { graphQuery } from "@/features/graph/queries";
 import { projectDetails, projectList, projectSetup } from "@/features/projects/queries";
 import { AnswerQuestions } from "@/features/setup/answer-questions";
 import { GenerateQuestions } from "@/features/setup/generate-questions";
+import { InitializeProject } from "@/features/setup/initialize-project";
 import { ReviewQuestions } from "@/features/setup/review-questions";
 import { projects } from "@/lib/project-ipc";
 import { proposals } from "@/lib/proposals-ipc";
+import type { SetupQuestion } from "@/lib/setup.gen";
 
 const route = getRouteApi("/projects/$projectId/setup");
 
@@ -22,6 +25,7 @@ function ProjectSetupWizard({ projectId }: { projectId: string }) {
   const client = useQueryClient();
   const details = useQuery(projectDetails(projectId));
   const setup = useQuery(projectSetup(projectId));
+  const [initializingQuestions, setInitializingQuestions] = useState<SetupQuestion[] | null>(null);
   const approve = useMutation({
     mutationFn: proposals.accept,
     onSettled: async () => {
@@ -29,6 +33,12 @@ function ProjectSetupWizard({ projectId }: { projectId: string }) {
         client.invalidateQueries({ queryKey: projectSetup(projectId).queryKey }),
         client.invalidateQueries({ queryKey: graphQuery(projectId).queryKey }),
       ]);
+    },
+  });
+  const discardPreview = useMutation({
+    mutationFn: proposals.discard,
+    onSettled: async () => {
+      await client.invalidateQueries({ queryKey: projectSetup(projectId).queryKey });
     },
   });
   const finish = useMutation({
@@ -39,8 +49,13 @@ function ProjectSetupWizard({ projectId }: { projectId: string }) {
       void client.invalidateQueries({ queryKey: projectList.queryKey });
       void client.invalidateQueries({ queryKey: graphQuery(projectId).queryKey });
     },
-    onError: () => client.invalidateQueries({ queryKey: projectSetup(projectId).queryKey }),
+    onError: () => {
+      void client.invalidateQueries({ queryKey: projectSetup(projectId).queryKey });
+    },
   });
+  const openMap = useCallback(() => {
+    void navigate({ to: "/projects/$projectId", params: { projectId }, replace: true });
+  }, [navigate, projectId]);
 
   const project = details.data;
   const state = setup.data;
@@ -57,17 +72,46 @@ function ProjectSetupWizard({ projectId }: { projectId: string }) {
       </main>
     );
   }
+  if (initializingQuestions) {
+    return (
+      <InitializeProject
+        project={project}
+        questions={initializingQuestions}
+        onReady={openMap}
+        onCancel={() => setInitializingQuestions(null)}
+      />
+    );
+  }
   if (state.step === "complete") {
     return <Navigate to="/projects/$projectId" params={{ projectId }} replace />;
   }
   if (state.step === "answers") {
-    return <AnswerQuestions project={project} questions={state.questions} finish={() => finish.mutate(false)}
-      finishError={finish.error} finishing={finish.isPending} />;
+    return (
+      <AnswerQuestions
+        project={project}
+        questions={state.questions}
+        onInitialize={() => setInitializingQuestions(state.questions)}
+      />
+    );
   }
   if (state.proposal) {
-    return <ReviewQuestions key={state.proposal.id} project={project} proposal={state.proposal}
-      approve={approve.mutate} finishManual={() => finish.mutate(true)} busy={approve.isPending || finish.isPending}
-      error={(approve.variables?.proposalId === state.proposal.id ? approve.error : null) ?? finish.error} />;
+    return (
+      <ReviewQuestions
+        key={state.proposal.id}
+        project={project}
+        proposal={state.proposal}
+        approve={approve.mutate}
+        finishManual={() => finish.mutate(true)}
+        busy={approve.isPending || finish.isPending}
+        backing={discardPreview.isPending}
+        onBack={() => discardPreview.mutate(state.proposal!.id)}
+        error={
+          (approve.variables?.proposalId === state.proposal.id ? approve.error : null)
+          ?? (discardPreview.variables === state.proposal.id ? discardPreview.error : null)
+          ?? finish.error
+        }
+      />
+    );
   }
   return <GenerateQuestions project={project} autoStart={Boolean(start)}
     onAutoStart={() => {

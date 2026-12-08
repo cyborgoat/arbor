@@ -4,8 +4,8 @@ use uuid::Uuid;
 
 use super::ProjectStore;
 use crate::learning::{
-    AnswerState, Assessment, AssessmentContext, AssessmentFeedback, LearningError,
-    MAX_ANSWER_LENGTH, NodeLearning, RUBRIC_VERSION, ReviewAssessmentInput, SaveAnswerInput,
+    AnswerState, Assessment, AssessmentContext, AssessmentFeedback, DeleteAssessmentInput,
+    LearningError, MAX_ANSWER_LENGTH, NodeLearning, RUBRIC_VERSION, SaveAnswerInput,
 };
 
 impl ProjectStore {
@@ -14,7 +14,8 @@ impl ProjectStore {
         let read = self.0.unchecked_transaction()?;
         let answer = read_answer(&read, &node_id)?;
         let mut statement = read.prepare(
-            "SELECT id, answer_revision, model, rubric_version, feedback_json, accepted_level, created_at
+            "SELECT id, answer_revision, model, rubric_version, feedback_json, accepted_level,
+                    answer_text, created_at
              FROM assessments WHERE node_id = ?1 ORDER BY created_at DESC, rowid DESC",
         )?;
         let assessments = statement
@@ -28,6 +29,7 @@ impl ProjectStore {
                     feedback,
                     row.get(5)?,
                     row.get(6)?,
+                    row.get(7)?,
                 ))
             })?
             .map(|row| {
@@ -38,6 +40,7 @@ impl ProjectStore {
                     rubric_version,
                     feedback,
                     accepted_level,
+                    answer_text,
                     created_at,
                 ) = row?;
                 Ok(Assessment {
@@ -48,6 +51,7 @@ impl ProjectStore {
                     feedback: serde_json::from_str(&feedback)
                         .map_err(|_| LearningError::Storage)?,
                     accepted_level,
+                    answer_text,
                     created_at,
                 })
             })
@@ -118,6 +122,7 @@ impl ProjectStore {
     ) -> Result<(), LearningError> {
         let feedback = context.validate(feedback)?;
         let feedback_json = serde_json::to_string(&feedback).map_err(|_| LearningError::Storage)?;
+        let level = feedback.proposed_level;
         let transaction = self
             .0
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -125,52 +130,73 @@ impl ProjectStore {
             return Err(LearningError::Stale);
         }
         transaction.execute(
-            "INSERT INTO assessments (id, node_id, answer_revision, model, rubric_version, feedback_json, created_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-            params![id.to_string(), context.node_id, context.revision, model, RUBRIC_VERSION, feedback_json, utc_now()?],
+            "INSERT INTO assessments (
+                id, node_id, answer_revision, model, rubric_version, feedback_json,
+                accepted_level, answer_text, created_at
+             )
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+            params![
+                id.to_string(),
+                context.node_id,
+                context.revision,
+                model,
+                RUBRIC_VERSION,
+                feedback_json,
+                level,
+                context.answer,
+                utc_now()?
+            ],
+        )?;
+        transaction.execute(
+            "UPDATE nodes SET mastery_level = ?1, mastery_revision = ?2, updated_at = ?3 WHERE id = ?4",
+            params![level, context.revision, utc_now()?, context.node_id],
         )?;
         transaction.commit()?;
         Ok(())
     }
 
-    pub(crate) fn review_assessment(
+    pub(crate) fn delete_assessment(
         &mut self,
-        input: ReviewAssessmentInput,
+        input: DeleteAssessmentInput,
     ) -> Result<(), LearningError> {
         let id =
             Uuid::parse_str(&input.assessment_id).map_err(|_| LearningError::AssessmentNotFound)?;
-        if input.accepted_level > 4 {
-            return Err(LearningError::InvalidReview);
-        }
         let transaction = self
             .0
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let (node_id, revision, accepted_level): (String, i64, Option<u8>) = transaction
+        let node_id: String = transaction
             .query_row(
-                "SELECT node_id, answer_revision, accepted_level FROM assessments WHERE id = ?1",
+                "SELECT node_id FROM assessments WHERE id = ?1",
                 [id.to_string()],
-                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+                |row| row.get(0),
             )
             .optional()?
             .ok_or(LearningError::AssessmentNotFound)?;
-        if let Some(level) = accepted_level {
-            return if level == input.accepted_level {
-                Ok(())
-            } else {
-                Err(LearningError::InvalidReview)
-            };
+        transaction.execute("DELETE FROM assessments WHERE id = ?1", [id.to_string()])?;
+        let latest: Option<(u8, i64)> = transaction
+            .query_row(
+                "SELECT accepted_level, answer_revision FROM assessments
+                 WHERE node_id = ?1
+                 ORDER BY created_at DESC, rowid DESC
+                 LIMIT 1",
+                [&node_id],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .optional()?;
+        match latest {
+            Some((level, revision)) => {
+                transaction.execute(
+                    "UPDATE nodes SET mastery_level = ?1, mastery_revision = ?2, updated_at = ?3 WHERE id = ?4",
+                    params![level, revision, utc_now()?, node_id],
+                )?;
+            }
+            None => {
+                transaction.execute(
+                    "UPDATE nodes SET mastery_level = 0, mastery_revision = NULL, updated_at = ?1 WHERE id = ?2",
+                    params![utc_now()?, node_id],
+                )?;
+            }
         }
-        if read_answer(&transaction, &node_id)?.revision != revision {
-            return Err(LearningError::Stale);
-        }
-        transaction.execute(
-            "UPDATE assessments SET accepted_level = ?1 WHERE id = ?2",
-            params![input.accepted_level, id.to_string()],
-        )?;
-        transaction.execute(
-            "UPDATE nodes SET mastery_level = ?1, mastery_revision = ?2, updated_at = ?3 WHERE id = ?4",
-            params![input.accepted_level, revision, utc_now()?, node_id],
-        )?;
         transaction.commit()?;
         Ok(())
     }
@@ -230,7 +256,7 @@ mod tests {
     }
 
     #[test]
-    fn learning_persists_with_explicit_review_and_revision_checks() {
+    fn learning_auto_records_mastery_with_answer_snapshots_and_delete_fallback() {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("arbor.sqlite3");
         let mut store = ProjectStore::open(&path).unwrap();
@@ -261,10 +287,8 @@ mod tests {
                 })
                 .unwrap()
         };
-        let first = save(
-            &mut store,
-            "Gravity produces tides. I can explain them on another planet.",
-        );
+        let first_text = "Gravity produces tides. I can explain them on another planet.";
+        let first = save(&mut store, first_text);
         assert_eq!(save(&mut store, &first.text).revision, first.revision);
         let context = store.assessment_context(&node_id, first.revision).unwrap();
         let id = Uuid::new_v4();
@@ -275,32 +299,17 @@ mod tests {
         store
             .stage_assessment(id, &context, "fixture", feedback(4, "another planet"))
             .unwrap();
-        assert_eq!(
-            store.node_learning(&node_id).unwrap().answer.mastery_level,
-            0
-        );
-        let review = |store: &mut ProjectStore, id: Uuid, accepted_level| {
-            store.review_assessment(ReviewAssessmentInput {
-                assessment_id: id.to_string(),
-                accepted_level,
-            })
-        };
-        review(&mut store, id, 4).unwrap();
+        let after_first = store.node_learning(&node_id).unwrap();
+        assert_eq!(after_first.answer.mastery_level, 4);
+        assert_eq!(after_first.answer.mastery_revision, Some(first.revision));
+        assert_eq!(after_first.assessments.len(), 1);
+        assert_eq!(after_first.assessments[0].accepted_level, 4);
+        assert_eq!(after_first.assessments[0].answer_text, first_text);
 
-        let pending = Uuid::new_v4();
-        store
-            .stage_assessment(
-                pending,
-                &context,
-                "fixture",
-                feedback(2, "Gravity produces tides."),
-            )
-            .unwrap();
         let edited = save(&mut store, "The Moon contributes to tides.");
         assert_eq!(edited.mastery_level, 4);
         assert_eq!(edited.mastery_revision, Some(first.revision));
         assert_ne!(edited.mastery_revision, Some(edited.revision));
-        assert_eq!(review(&mut store, pending, 2), Err(LearningError::Stale));
         assert_eq!(
             store.stage_assessment(
                 Uuid::new_v4(),
@@ -316,9 +325,37 @@ mod tests {
         store
             .stage_assessment(correction, &context, "fixture", feedback(2, "The Moon"))
             .unwrap();
-        review(&mut store, correction, 1).unwrap();
-        // Retrying a past approval must not replace a newer review.
-        review(&mut store, id, 4).unwrap();
+        let after_second = store.node_learning(&node_id).unwrap();
+        assert_eq!(after_second.answer.mastery_level, 2);
+        assert_eq!(after_second.answer.mastery_revision, Some(edited.revision));
+        assert_eq!(after_second.assessments.len(), 2);
+        assert_eq!(after_second.assessments[0].accepted_level, 2);
+        assert_eq!(after_second.assessments[0].answer_text, edited.text);
+        assert_eq!(after_second.assessments[1].accepted_level, 4);
+
+        store
+            .delete_assessment(DeleteAssessmentInput {
+                assessment_id: correction.to_string(),
+            })
+            .unwrap();
+        let after_delete_latest = store.node_learning(&node_id).unwrap();
+        assert_eq!(after_delete_latest.answer.mastery_level, 4);
+        assert_eq!(
+            after_delete_latest.answer.mastery_revision,
+            Some(first.revision)
+        );
+        assert_eq!(after_delete_latest.assessments.len(), 1);
+
+        store
+            .delete_assessment(DeleteAssessmentInput {
+                assessment_id: id.to_string(),
+            })
+            .unwrap();
+        let after_delete_all = store.node_learning(&node_id).unwrap();
+        assert_eq!(after_delete_all.answer.mastery_level, 0);
+        assert_eq!(after_delete_all.answer.mastery_revision, None);
+        assert!(after_delete_all.assessments.is_empty());
+
         store
             .update_node(UpdateNodeInput {
                 node_id: node_id.clone(),
@@ -331,15 +368,10 @@ mod tests {
         let store = ProjectStore::open(&path).unwrap();
         let reopened = store.node_learning(&node_id).unwrap();
         assert_eq!(reopened.answer.text, edited.text);
-        assert_eq!(reopened.answer.mastery_level, 1);
+        assert_eq!(reopened.answer.mastery_level, 0);
         assert_eq!(reopened.answer.revision, edited.revision);
-        assert_eq!(reopened.answer.mastery_revision, Some(edited.revision));
-        assert_eq!(reopened.assessments.len(), 3);
-        assert_eq!(reopened.assessments[0].feedback.proposed_level, 2);
-        assert_eq!(reopened.assessments[0].accepted_level, Some(1));
-        assert_eq!(reopened.assessments[1].accepted_level, None);
-        assert_eq!(reopened.assessments[2].accepted_level, Some(4));
-        assert_eq!(reopened.assessments[2].answer_revision, first.revision);
+        assert_eq!(reopened.answer.mastery_revision, None);
+        assert!(reopened.assessments.is_empty());
     }
 
     #[test]

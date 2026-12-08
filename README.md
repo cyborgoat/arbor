@@ -19,24 +19,24 @@ pnpm dev
 
 ## Usage
 
-On the home screen, enter **How do forests recover after a fire?** under **Topic or question** and choose **Create manually**. Arbor opens a graph with your topic as its first node. Use **Find nodes** to open it and enter an answer under **Your answer**.
+On the home screen, enter **How do forests recover after a fire?** under **Topic or question** and choose **Create manually**. Arbor opens a graph with your topic as its first node. Open the topic node, choose **Assess answer**, write an explanation (or attach a text or Markdown file), and start the assessment. Mastery is recorded automatically when the assessment finishes.
 
 > Surviving plants resprout and new seedlings establish where light reaches the ground.
 
-Wait for **Saved**, then quit and relaunch Arbor. Open the project from **Recent projects** and find the topic again to see the saved answer.
+Quit and relaunch Arbor. Open the project from **Recent projects** and open the topic again to see the assessment in progress history.
 
 ## Features
 
-- Build and edit a graph offline with prerequisite and related links. Use **Find nodes**, filter by depth and branch direction, or arrange the graph around a question.
-- Keep plain-text answers and notes with autosave. Attach text, Markdown, images, and PDFs up to 10 MiB each. Preview text and images in Arbor or save a local copy of any attachment.
-- Use **Create with AI** to generate starter questions, review which ones to keep, and answer each before opening the graph. You can resume unfinished setup from **Recent projects** or continue manually.
-- Review AI-suggested prerequisites before adding them to an existing graph. Use **Assess answer** to get rubric feedback and choose which mastery level to record. Editing an answer marks its previous review stale and keeps the history.
+- Build and edit a graph offline with prerequisite and related links. Use **Find nodes**, filter by depth and branch direction, or arrange the graph around a question. The project topic uses a sapling marker on the canvas.
+- Open a node in a side drawer for mastery history, related files, notes, and assessment. Attach text, Markdown, images, and PDFs up to 10 MiB each. Preview text and images in Arbor or save a local copy of any attachment.
+- Use **Create with AI** to generate starter questions, edit or remove suggestions, answer each one, then **Initialize project**. Initialization finishes setup, shows per-question assessment progress, then an onboarding summary of starter mastery before you enter the learning map. Resume unfinished setup from **Recent projects**, go back from review to regenerate, or continue manually.
+- Review AI-suggested prerequisites before adding them to an existing graph. **Assess answer** opens a dialog to type or attach a text answer; Arbor records the proposed mastery level automatically and keeps answer snapshots in history. You can delete an assessment later; mastery falls back to the newest remaining record. Editing the current answer marks older assessments stale without erasing history.
 
 ## Configuration
 
-Manual projects, graph editing, answers, notes, and attachments work offline. Arbor keeps them in `arbor.sqlite3` in the operating system’s application data directory.
+Manual projects, graph editing, notes, and attachments work offline. Arbor keeps them in `arbor.sqlite3` in the operating system’s application data directory.
 
-For AI features, open **Settings**, enter the base URL and model ID of an OpenAI-compatible Chat Completions provider, then choose **Save settings** and **Test connection**. Add an API key if your provider requires one. On macOS, Arbor stores the key in Keychain. Question generation sends the selected question and the project goal, when provided, to that endpoint. Assessment sends the question and saved answer. Attachments stay on the device. [Provider gateway decision](specs/adr/0002-native-provider-gateway.md)
+For AI features, open **Settings**, enter the base URL and model ID of an OpenAI-compatible Chat Completions provider, then choose **Save settings** and **Test connection**. Add an API key if your provider requires one. On macOS, Arbor stores the key in Keychain. Question generation sends the selected question and the project goal, when provided, to that endpoint. Assessment sends the question and the answer from the assess dialog. Attachments stay on the device. [Provider gateway decision](specs/adr/0002-native-provider-gateway.md)
 
 ## Development
 
