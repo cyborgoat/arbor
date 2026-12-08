@@ -61,6 +61,7 @@ export function GenerateQuestions({ project, autoStart, onAutoStart, finishManua
 
   return (
     <SetupFrame
+      projectId={project.id}
       project={project.title}
       step={0}
       title={needsProvider ? "Connect an AI provider" : activity ? "Creating your questions" : "Generate starter questions"}

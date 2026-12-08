@@ -217,6 +217,7 @@ export function InitializeProject({
 
   return (
     <SetupFrame
+      projectId={project.id}
       project={project.title}
       step={2}
       title={title}
