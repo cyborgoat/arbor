@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from "react";
+import { useId, useState } from "react";
 import { useMutation, useMutationState, useQuery } from "@tanstack/react-query";
 import { ChevronDown, CirclePlay, Trash2 } from "lucide-react";
 import {
@@ -31,7 +31,7 @@ const rubricLabels = {
   misconceptions: "Absence of misconceptions",
 } as const;
 
-export function NodeLearning({ nodeId, materials }: { nodeId: string; materials?: ReactNode }) {
+export function NodeLearning({ nodeId }: { nodeId: string }) {
   const record = useQuery(nodeLearningQuery(nodeId));
   if (!record.data) {
     return record.error ? (
@@ -49,17 +49,15 @@ export function NodeLearning({ nodeId, materials }: { nodeId: string; materials?
     );
   }
 
-  return <LearningWorkspace nodeId={nodeId} record={record.data} materials={materials} />;
+  return <LearningWorkspace nodeId={nodeId} record={record.data} />;
 }
 
 function LearningWorkspace({
   nodeId,
   record,
-  materials,
 }: {
   nodeId: string;
   record: LearningRecord;
-  materials?: ReactNode;
 }) {
   const { answer, assessments } = record;
   const id = useId();
@@ -139,8 +137,6 @@ function LearningWorkspace({
           <p className="text-sm text-muted-foreground">No assessments yet. Assess an answer to start your progress history.</p>
         )}
       </section>
-
-      {materials}
 
       {answer.text.trim() ? (
         <section aria-labelledby={`${id}-answer`} className="space-y-2">
