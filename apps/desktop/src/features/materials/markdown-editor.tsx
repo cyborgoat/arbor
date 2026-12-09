@@ -30,6 +30,10 @@ import {
   type MDXEditorMethods,
 } from "@mdxeditor/editor";
 import { CODE_BLOCK_LANGUAGES } from "./code-block-languages";
+import { katexCodeBlockDescriptor } from "./katex-code-editor";
+import { MaterialEditorModeProvider } from "./material-editor-mode";
+import { mathPlugin } from "./math-plugin";
+import { mermaidCodeBlockDescriptor } from "./mermaid-code-editor";
 import { cn } from "@/lib/utils";
 
 function handleEditorTableWheel(wrapper: HTMLElement, event: WheelEvent) {
@@ -116,7 +120,11 @@ const editorPlugins = [
   linkPlugin(),
   linkDialogPlugin(),
   tablePlugin(),
-  codeBlockPlugin({ defaultCodeBlockLanguage: "txt" }),
+  mathPlugin(),
+  codeBlockPlugin({
+    defaultCodeBlockLanguage: "txt",
+    codeBlockEditorDescriptors: [mermaidCodeBlockDescriptor, katexCodeBlockDescriptor],
+  }),
   codeMirrorPlugin({ codeBlockLanguages: CODE_BLOCK_LANGUAGES }),
   diffSourcePlugin({ viewMode: "rich-text" }),
   toolbarPlugin({
@@ -129,6 +137,7 @@ function MarkdownEditor({
   value,
   onChange,
   disabled = false,
+  readOnly = false,
   fillHeight = false,
   className,
   placeholder = "Write your note in Markdown…",
@@ -136,6 +145,7 @@ function MarkdownEditor({
   value: string;
   onChange: (markdown: string) => void;
   disabled?: boolean;
+  readOnly?: boolean;
   fillHeight?: boolean;
   className?: string;
   placeholder?: string;
@@ -143,6 +153,7 @@ function MarkdownEditor({
   const editorRef = useRef<MDXEditorMethods>(null);
   const editorWrapperRef = useRef<HTMLDivElement>(null);
   const lastEmittedRef = useRef(value);
+  const viewing = readOnly || disabled;
 
   useEffect(() => {
     if (value === lastEmittedRef.current) {
@@ -167,26 +178,29 @@ function MarkdownEditor({
   }
 
   return (
-    <div
-      ref={editorWrapperRef}
-      className={cn(
-        "arbor-mdx-editor overflow-hidden bg-transparent",
-        fillHeight && "arbor-mdx-editor-fill flex min-h-0 flex-1 flex-col",
-        disabled && "pointer-events-none opacity-50",
-        className,
-      )}
-    >
-      <MDXEditor
-        ref={editorRef}
-        markdown={value}
-        onChange={handleChange}
-        readOnly={disabled}
-        placeholder={placeholder}
-        contentEditableClassName="arbor-mdx-prose arbor-mdx-content"
-        className="arbor-mdx-root"
-        plugins={editorPlugins}
-      />
-    </div>
+    <MaterialEditorModeProvider value={{ readOnly: viewing }}>
+      <div
+        ref={editorWrapperRef}
+        data-mode={viewing ? "read" : "edit"}
+        className={cn(
+          "arbor-mdx-editor overflow-hidden bg-transparent",
+          fillHeight && "arbor-mdx-editor-fill flex min-h-0 flex-1 flex-col",
+          disabled && "pointer-events-none opacity-50",
+          className,
+        )}
+      >
+        <MDXEditor
+          ref={editorRef}
+          markdown={value}
+          onChange={handleChange}
+          readOnly={viewing}
+          placeholder={placeholder}
+          contentEditableClassName="arbor-mdx-prose arbor-mdx-content"
+          className="arbor-mdx-root"
+          plugins={editorPlugins}
+        />
+      </div>
+    </MaterialEditorModeProvider>
   );
 }
 

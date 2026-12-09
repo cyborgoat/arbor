@@ -5,8 +5,8 @@ mod settings;
 pub(crate) use credentials::{CredentialStore, Keychain, StoredCredential};
 pub(crate) use gateway::ProviderGateway;
 pub(crate) use settings::{
-    ConnectionEvent, ConnectionMode, ProviderConfig, ProviderError, ProviderSettings,
-    SaveProviderInput, bearer_header, validate_profile_name,
+    ConnectionEvent, ConnectionMode, DEFAULT_TIMEOUT_SECONDS, ProviderConfig, ProviderError,
+    ProviderSettings, SaveProviderInput, bearer_header, validate_profile_name,
 };
 
 #[cfg(test)]

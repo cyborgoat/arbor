@@ -230,8 +230,14 @@ mod tests {
                 })
                 .collect(),
         };
-        assert_eq!(store.accept_graph_proposal(input()).unwrap(), 2);
-        assert_eq!(store.accept_graph_proposal(input()).unwrap(), 2);
+        assert_eq!(
+            store.accept_graph_proposal(input()).unwrap().accepted_count,
+            2
+        );
+        assert_eq!(
+            store.accept_graph_proposal(input()).unwrap().accepted_count,
+            2
+        );
         assert_eq!(store.get_graph(id).unwrap().edges.len(), 2);
         let ProjectSetup::Answers { questions } = store.get_project_setup(id).unwrap() else {
             panic!("expected the ordered approved questions");

@@ -1,5 +1,9 @@
 export const CODE_BLOCK_LANGUAGES = {
   txt: "Plain text",
+  mermaid: "Mermaid",
+  math: "Math",
+  katex: "KaTeX",
+  latex: "LaTeX",
   js: "JavaScript",
   ts: "TypeScript",
   tsx: "TypeScript (React)",

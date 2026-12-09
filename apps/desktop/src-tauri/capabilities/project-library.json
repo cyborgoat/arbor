@@ -38,10 +38,12 @@
     "allow-discard-graph-proposal",
     "allow-get-node-learning",
     "allow-save-node-answer",
+    "allow-record-unknown-answer",
     "allow-assess-node-answer",
     "allow-cancel-answer-assessment",
     "allow-delete-answer-assessment",
     "allow-set-node-mastery-level",
+    "allow-set-study-guide-revealed",
     "allow-pick-answer-text-file",
     "allow-list-node-attachments",
     "allow-attach-node-file",
@@ -49,6 +51,8 @@
     "allow-update-node-attachment",
     "allow-read-node-attachment",
     "allow-save-node-attachment",
-    "allow-remove-node-attachment"
+    "allow-remove-node-attachment",
+    "allow-generate-node-study-guide",
+    "allow-cancel-study-guide-generation"
   ]
 }

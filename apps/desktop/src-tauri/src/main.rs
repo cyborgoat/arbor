@@ -17,6 +17,8 @@ mod proposals;
 mod provider_commands;
 mod setup;
 mod storage;
+mod study_guide_commands;
+mod study_guides;
 
 use std::{fs, sync::Mutex};
 use tauri::Manager;
@@ -57,6 +59,7 @@ fn main() {
             app.manage(provider_commands::ProviderRuntime::default());
             app.manage(proposal_commands::ProposalRuns::default());
             app.manage(learning_commands::AssessmentRun::default());
+            app.manage(study_guide_commands::StudyGuideRun::default());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -93,10 +96,12 @@ fn main() {
             proposal_commands::discard_graph_proposal,
             learning_commands::get_node_learning,
             learning_commands::save_node_answer,
+            learning_commands::record_unknown_answer,
             learning_commands::assess_node_answer,
             learning_commands::cancel_answer_assessment,
             learning_commands::delete_answer_assessment,
             learning_commands::set_node_mastery_level,
+            learning_commands::set_study_guide_revealed,
             learning_commands::pick_answer_text_file,
             attachment_commands::list_node_attachments,
             attachment_commands::attach_node_file,
@@ -105,6 +110,8 @@ fn main() {
             attachment_commands::read_node_attachment,
             attachment_commands::save_node_attachment,
             attachment_commands::remove_node_attachment,
+            study_guide_commands::generate_node_study_guide,
+            study_guide_commands::cancel_study_guide_generation,
         ])
         .run(tauri::generate_context!())
         .expect("start Arbor");

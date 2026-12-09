@@ -5,8 +5,9 @@ use uuid::Uuid;
 use super::ProjectStore;
 use crate::learning::{
     AnswerState, Assessment, AssessmentContext, AssessmentFeedback, DeleteAssessmentInput,
-    LearningError, MAX_ANSWER_LENGTH, NodeLearning, RUBRIC_VERSION, SaveAnswerInput,
-    SetManualMasteryInput,
+    LOCAL_ASSESSMENT_MODEL, LearningError, MAX_ANSWER_LENGTH, NodeLearning, RUBRIC_VERSION,
+    RecordUnknownAnswerInput, SaveAnswerInput, SetManualMasteryInput, SetStudyGuideRevealedInput,
+    UNKNOWN_ANSWER_TEXT, unknown_feedback,
 };
 
 impl ProjectStore {
@@ -177,6 +178,87 @@ impl ProjectStore {
         Ok(answer)
     }
 
+    pub(crate) fn record_unknown_answer(
+        &mut self,
+        input: RecordUnknownAnswerInput,
+    ) -> Result<NodeLearning, LearningError> {
+        let node_id = parse_node_id(&input.node_id)?;
+        let transaction = self
+            .0
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        transaction.execute(
+            "UPDATE nodes
+             SET answer = ?1, answer_revision = answer_revision + 1, updated_at = ?2
+             WHERE id = ?3 AND answer <> ?1",
+            params![UNKNOWN_ANSWER_TEXT, utc_now()?, node_id],
+        )?;
+        let answer = read_answer(&transaction, &node_id)?;
+        let already_current = transaction.query_row(
+            "SELECT EXISTS(
+                 SELECT 1 FROM assessments
+                 WHERE node_id = ?1 AND answer_revision = ?2
+             )",
+            params![node_id, answer.revision],
+            |row| row.get::<_, bool>(0),
+        )?;
+        if !already_current {
+            let context = AssessmentContext {
+                node_id: node_id.clone(),
+                revision: answer.revision,
+                question: transaction.query_row(
+                    "SELECT question FROM nodes WHERE id = ?1",
+                    [&node_id],
+                    |row| row.get(0),
+                )?,
+                answer: answer.text.clone(),
+            };
+            let feedback = context.validate(unknown_feedback())?;
+            let feedback_json =
+                serde_json::to_string(&feedback).map_err(|_| LearningError::Storage)?;
+            transaction.execute(
+                "INSERT INTO assessments (
+                    id, node_id, answer_revision, model, rubric_version, feedback_json,
+                    accepted_level, answer_text, created_at
+                 )
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+                params![
+                    Uuid::new_v4().to_string(),
+                    context.node_id,
+                    context.revision,
+                    LOCAL_ASSESSMENT_MODEL,
+                    RUBRIC_VERSION,
+                    feedback_json,
+                    0_u8,
+                    context.answer,
+                    utc_now()?
+                ],
+            )?;
+            sync_node_mastery(&transaction, &node_id, &utc_now()?)?;
+        }
+        transaction.commit()?;
+        self.node_learning(&input.node_id)
+    }
+
+    pub(crate) fn set_study_guide_revealed(
+        &mut self,
+        input: SetStudyGuideRevealedInput,
+    ) -> Result<AnswerState, LearningError> {
+        let node_id = parse_node_id(&input.node_id)?;
+        let transaction = self
+            .0
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let updated = transaction.execute(
+            "UPDATE nodes SET study_guide_revealed = ?1, updated_at = ?2 WHERE id = ?3",
+            params![input.revealed as i64, utc_now()?, node_id],
+        )?;
+        if updated == 0 {
+            return Err(LearningError::NodeNotFound);
+        }
+        let answer = read_answer(&transaction, &node_id)?;
+        transaction.commit()?;
+        Ok(answer)
+    }
+
     pub(crate) fn delete_assessment(
         &mut self,
         input: DeleteAssessmentInput,
@@ -252,7 +334,8 @@ fn read_answer(connection: &Connection, node_id: &str) -> Result<AnswerState, Le
         .unwrap_or(0);
     connection
         .query_row(
-            "SELECT answer, answer_revision, mastery_level, manual_mastery_level, mastery_revision
+            "SELECT answer, answer_revision, mastery_level, manual_mastery_level, mastery_revision,
+                    study_guide_revealed
              FROM nodes WHERE id = ?1",
             [node_id],
             |row: &Row<'_>| {
@@ -263,6 +346,7 @@ fn read_answer(connection: &Connection, node_id: &str) -> Result<AnswerState, Le
                     manual_mastery_level: row.get(3)?,
                     assessed_mastery_level,
                     mastery_revision: row.get(4)?,
+                    study_guide_revealed: row.get::<_, i64>(5)? != 0,
                 })
             },
         )
@@ -470,5 +554,48 @@ mod tests {
         let mut invalid = feedback(1, "The evidence.");
         invalid.rubric.correctness = 4;
         assert!(context.validate(invalid).is_err());
+    }
+
+    #[test]
+    fn unknown_answer_records_local_unexplored_without_provider() {
+        let directory = tempfile::tempdir().unwrap();
+        let mut store = ProjectStore::open(&directory.path().join("arbor.sqlite3")).unwrap();
+        let project = store
+            .create(
+                CreateProjectInput {
+                    title: "How do tides work?".into(),
+                    goal: None,
+                },
+                false,
+            )
+            .unwrap();
+        let node_id = project.root.id;
+        let learning = store
+            .record_unknown_answer(RecordUnknownAnswerInput {
+                node_id: node_id.clone(),
+            })
+            .unwrap();
+        assert_eq!(learning.answer.text, UNKNOWN_ANSWER_TEXT);
+        assert_eq!(learning.answer.mastery_level, 0);
+        assert_eq!(learning.assessments.len(), 1);
+        assert_eq!(learning.assessments[0].model, LOCAL_ASSESSMENT_MODEL);
+        assert_eq!(learning.assessments[0].accepted_level, 0);
+        assert!(!learning.answer.study_guide_revealed);
+
+        let again = store
+            .record_unknown_answer(RecordUnknownAnswerInput {
+                node_id: node_id.clone(),
+            })
+            .unwrap();
+        assert_eq!(again.assessments.len(), 1);
+        assert_eq!(again.answer.revision, learning.answer.revision);
+
+        let revealed = store
+            .set_study_guide_revealed(SetStudyGuideRevealedInput {
+                node_id,
+                revealed: true,
+            })
+            .unwrap();
+        assert!(revealed.study_guide_revealed);
     }
 }

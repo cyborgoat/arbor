@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   attachmentKindLabel,
+  attachmentTitle,
   isMarkdownFilename,
+  isStudyGuideAttachment,
   isTextAttachment,
+  withAttachmentExtension,
 } from "./attachment-kind";
 
 describe("attachment-kind", () => {
@@ -19,10 +22,28 @@ describe("attachment-kind", () => {
     expect(isMarkdownFilename("notes.txt")).toBe(false);
   });
 
+  it("strips text extensions for display titles", () => {
+    expect(attachmentTitle("Attention heads overview.md")).toBe("Attention heads overview");
+    expect(attachmentTitle("Notes.markdown")).toBe("Notes");
+    expect(attachmentTitle("draft.txt")).toBe("draft");
+    expect(attachmentTitle("plain")).toBe("plain");
+  });
+
+  it("preserves the original extension when renaming by title", () => {
+    expect(withAttachmentExtension("New title", "Old.md")).toBe("New title.md");
+    expect(withAttachmentExtension("New title.md", "Old.txt")).toBe("New title.txt");
+  });
+
+  it("detects study guides from the attachment flag", () => {
+    expect(isStudyGuideAttachment({ studyGuide: true })).toBe(true);
+    expect(isStudyGuideAttachment({ studyGuide: false })).toBe(false);
+  });
+
   it("labels attachment kinds for the UI", () => {
-    expect(attachmentKindLabel({ mime: "text/plain", filename: "a.md" })).toBe("Note");
-    expect(attachmentKindLabel({ mime: "text/plain", filename: "a.txt" })).toBe("Text");
-    expect(attachmentKindLabel({ mime: "image/webp", filename: "a.webp" })).toBe("Image");
-    expect(attachmentKindLabel({ mime: "application/pdf", filename: "a.pdf" })).toBe("PDF");
+    expect(attachmentKindLabel({ mime: "text/plain", filename: "Attention.md", studyGuide: true })).toBe("Study guide");
+    expect(attachmentKindLabel({ mime: "text/plain", filename: "a.md", studyGuide: false })).toBe("Note");
+    expect(attachmentKindLabel({ mime: "text/plain", filename: "a.txt", studyGuide: false })).toBe("Text");
+    expect(attachmentKindLabel({ mime: "image/webp", filename: "a.webp", studyGuide: false })).toBe("Image");
+    expect(attachmentKindLabel({ mime: "application/pdf", filename: "a.pdf", studyGuide: false })).toBe("PDF");
   });
 });

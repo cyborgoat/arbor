@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-import { Sparkles, X } from "lucide-react";
+import { ListTree, X } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -22,7 +22,7 @@ interface Props {
   isRoot: boolean;
   nodes: Node[];
   onClose: () => void;
-  onAccepted: (count: number) => void;
+  onAccepted: (count: number, createdNodeIds: string[]) => void;
 }
 
 type ActiveRun = { id?: string; cancelRequested?: boolean };
@@ -166,9 +166,9 @@ export function ProposalDialog({ projectId, target, hasGoal, isRoot, nodes, onCl
   function approve() {
     if (!proposal || !decisions.length || invalid || accept.isPending) return;
     accept.mutate({ proposalId: proposal.id, decisions }, {
-      onSuccess: (count) => {
+      onSuccess: (result) => {
         stagedId.current = null;
-        onAccepted(count);
+        onAccepted(result.acceptedCount, result.createdNodeIds);
       },
     });
   }
@@ -179,7 +179,7 @@ export function ProposalDialog({ projectId, target, hasGoal, isRoot, nodes, onCl
         <DialogHeader className="flex-row items-center justify-between gap-3 space-y-0 bg-muted/20">
           <div className="flex items-center gap-2.5">
             <span className="grid size-8 place-items-center rounded-lg bg-accent text-primary">
-              <Sparkles className="size-4" aria-hidden="true" />
+              <ListTree className="size-4" aria-hidden="true" />
             </span>
             <DialogTitle>
               {isRoot ? "Generate questions" : "Expand question"}

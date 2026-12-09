@@ -119,6 +119,8 @@ pub(crate) struct BundleNode {
     pub mastery_level: u8,
     pub mastery_revision: Option<i64>,
     pub manual_mastery_level: Option<u8>,
+    #[serde(default)]
+    pub study_guide_revealed: bool,
     pub created_at: String,
     pub updated_at: String,
 }

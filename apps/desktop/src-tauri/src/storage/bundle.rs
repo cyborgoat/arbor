@@ -142,7 +142,7 @@ fn read_manifest(connection: &Connection, id: &str) -> Result<Manifest, BundleEr
         .prepare(
             "SELECT n.id, pn.canvas_x, pn.canvas_y, n.question, n.notes, n.answer,
                 n.answer_revision, n.mastery_level, n.mastery_revision, n.manual_mastery_level,
-                n.created_at, n.updated_at
+                n.study_guide_revealed, n.created_at, n.updated_at
          FROM project_nodes pn JOIN nodes n ON n.id = pn.node_id
          WHERE pn.project_id = ?1 ORDER BY n.rowid",
         )?
@@ -160,8 +160,9 @@ fn read_manifest(connection: &Connection, id: &str) -> Result<Manifest, BundleEr
                 mastery_level: row.get(7)?,
                 mastery_revision: row.get(8)?,
                 manual_mastery_level: row.get(9)?,
-                created_at: row.get(10)?,
-                updated_at: row.get(11)?,
+                study_guide_revealed: row.get::<_, i64>(10)? != 0,
+                created_at: row.get(11)?,
+                updated_at: row.get(12)?,
             })
         })?
         .collect::<Result<_, _>>()?;
@@ -293,8 +294,9 @@ fn restore_project(
     let mut root_question = None;
     let mut insert_node = transaction.prepare(
         "INSERT INTO nodes (id, question, notes, answer, answer_revision, mastery_level,
-                            mastery_revision, manual_mastery_level, created_at, updated_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                            mastery_revision, manual_mastery_level, study_guide_revealed,
+                            created_at, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
     )?;
     let mut insert_membership = transaction.prepare(
         "INSERT INTO project_nodes (project_id, node_id, canvas_x, canvas_y) VALUES (?1, ?2, ?3, ?4)",
@@ -311,6 +313,7 @@ fn restore_project(
             node.mastery_level,
             node.mastery_revision,
             node.manual_mastery_level,
+            node.study_guide_revealed as i64,
             node.created_at,
             node.updated_at,
         ])?;

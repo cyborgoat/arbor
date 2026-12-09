@@ -1,5 +1,5 @@
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, ChevronDown, KeyRound, Plus, Trash2 } from "lucide-react";
+import { Check, ChevronDown, KeyRound, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
@@ -40,20 +40,84 @@ const presets = [
   { name: "vLLM", url: "http://localhost:8000/v1" },
 ];
 
-function initialDraft(profile?: ProviderSettings | null) {
+/** Mirrors Rust `DEFAULT_OUTPUT_TOKENS` / provider draft defaults. */
+const DEFAULT_OUTPUT_TOKENS = 65_536;
+const DEFAULT_TIMEOUT_SECONDS = 300;
+const MAX_TIMEOUT_SECONDS = 600;
+const DEFAULT_STREAMING = true;
+const DEFAULT_STRUCTURED_OUTPUT = false;
+const DEFAULT_TOOL_CALLING = false;
+
+type ProviderDraft = {
+  name: string;
+  baseUrl: string;
+  model: string;
+  contextTokens: string;
+  outputTokens: string;
+  timeoutSeconds: string;
+  temperature: string;
+  streaming: boolean;
+  structuredOutput: boolean;
+  toolCalling: boolean;
+};
+
+function advancedDefaults(): Pick<
+  ProviderDraft,
+  | "contextTokens"
+  | "outputTokens"
+  | "timeoutSeconds"
+  | "temperature"
+  | "streaming"
+  | "structuredOutput"
+  | "toolCalling"
+> {
+  return {
+    contextTokens: "",
+    outputTokens: "",
+    timeoutSeconds: "",
+    temperature: "",
+    streaming: DEFAULT_STREAMING,
+    structuredOutput: DEFAULT_STRUCTURED_OUTPUT,
+    toolCalling: DEFAULT_TOOL_CALLING,
+  };
+}
+
+function initialDraft(profile?: ProviderSettings | null): ProviderDraft {
   const config = profile?.config;
+  if (!config) {
+    return {
+      name: profile?.name ?? "",
+      baseUrl: "",
+      model: "",
+      ...advancedDefaults(),
+    };
+  }
   return {
     name: profile?.name ?? "",
-    baseUrl: config?.baseUrl ?? "",
-    model: config?.model ?? "",
-    contextTokens: String(config?.contextTokens ?? ""),
-    outputTokens: String(config?.outputTokens ?? 8192),
-    timeoutSeconds: String(config?.timeoutSeconds ?? 30),
-    temperature: String(config?.temperature ?? ""),
-    streaming: config?.streaming ?? true,
-    structuredOutput: config?.structuredOutput ?? false,
-    toolCalling: config?.toolCalling ?? false,
+    baseUrl: config.baseUrl,
+    model: config.model,
+    contextTokens: config.contextTokens == null ? "" : String(config.contextTokens),
+    outputTokens: String(config.outputTokens),
+    timeoutSeconds: String(config.timeoutSeconds),
+    temperature: config.temperature == null ? "" : String(config.temperature),
+    streaming: config.streaming,
+    structuredOutput: config.structuredOutput,
+    toolCalling: config.toolCalling,
   };
+}
+
+function parseOptionalNumber(value: string) {
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  return Number(trimmed);
+}
+
+function resolveOutputTokens(value: string) {
+  return parseOptionalNumber(value) ?? DEFAULT_OUTPUT_TOKENS;
+}
+
+function resolveTimeoutSeconds(value: string) {
+  return parseOptionalNumber(value) ?? DEFAULT_TIMEOUT_SECONDS;
 }
 
 function isRemoteHttp(value: string) {
@@ -332,10 +396,10 @@ function ProviderForm({
         config: {
           baseUrl: draft.baseUrl,
           model: draft.model,
-          contextTokens: draft.contextTokens ? Number(draft.contextTokens) : null,
-          outputTokens: Number(draft.outputTokens),
-          timeoutSeconds: Number(draft.timeoutSeconds),
-          temperature: draft.temperature ? Number(draft.temperature) : null,
+          contextTokens: parseOptionalNumber(draft.contextTokens),
+          outputTokens: resolveOutputTokens(draft.outputTokens),
+          timeoutSeconds: resolveTimeoutSeconds(draft.timeoutSeconds),
+          temperature: parseOptionalNumber(draft.temperature),
           streaming: draft.streaming,
           structuredOutput: draft.structuredOutput,
           toolCalling: draft.toolCalling,
@@ -572,7 +636,7 @@ function ProviderForm({
                   type="number"
                   min={1}
                   max={10000000}
-                  placeholder="Optional"
+                  placeholder="No limit"
                   value={draft.contextTokens}
                   onChange={(event) => update("contextTokens", event.currentTarget.value)}
                 />
@@ -582,9 +646,9 @@ function ProviderForm({
                 <Input
                   id="output-tokens"
                   type="number"
-                  required
                   min={1}
                   max={131072}
+                  placeholder={`Default ${DEFAULT_OUTPUT_TOKENS.toLocaleString()}`}
                   value={draft.outputTokens}
                   onChange={(event) => update("outputTokens", event.currentTarget.value)}
                 />
@@ -594,9 +658,9 @@ function ProviderForm({
                 <Input
                   id="timeout-seconds"
                   type="number"
-                  required
                   min={1}
-                  max={300}
+                  max={MAX_TIMEOUT_SECONDS}
+                  placeholder={`Default ${DEFAULT_TIMEOUT_SECONDS}`}
                   value={draft.timeoutSeconds}
                   onChange={(event) => update("timeoutSeconds", event.currentTarget.value)}
                 />
@@ -632,6 +696,21 @@ function ProviderForm({
                     />
                   </div>
                 ))}
+              </div>
+              <div className="sm:col-span-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="compact"
+                  disabled={busy}
+                  onClick={() => {
+                    setDraft((previous) => ({ ...previous, ...advancedDefaults() }));
+                    setFeedback(null);
+                  }}
+                >
+                  <RotateCcw className="size-3.5" aria-hidden="true" />
+                  Reset advanced to defaults
+                </Button>
               </div>
             </fieldset>
           </CollapsibleContent>

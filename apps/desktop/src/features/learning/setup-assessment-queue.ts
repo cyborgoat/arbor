@@ -1,31 +1,13 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { learning } from "@/lib/learning-ipc";
-import { answerSaveKey, nodeLearningQuery } from "./queries";
+import { awaitPendingAnswerSaves, nodeLearningQuery } from "./queries";
 
 export type PendingSetupAssessment = {
   nodeId: string;
   answerRevision: number;
 };
 
-const answerSaveFilters = { mutationKey: answerSaveKey } as const;
-
-/** Wait until no node-answer mutations are in flight. */
-export async function awaitPendingAnswerSaves(client: QueryClient) {
-  if (client.isMutating(answerSaveFilters) === 0) return;
-  const cache = client.getMutationCache();
-  await new Promise<void>((resolve) => {
-    const unsubscribe = cache.subscribe(() => {
-      if (client.isMutating(answerSaveFilters) === 0) {
-        unsubscribe();
-        resolve();
-      }
-    });
-    if (client.isMutating(answerSaveFilters) === 0) {
-      unsubscribe();
-      resolve();
-    }
-  });
-}
+export { awaitPendingAnswerSaves };
 
 /** Always read live learning records from Rust; never prefer the TanStack cache. */
 export async function collectSetupAssessments(

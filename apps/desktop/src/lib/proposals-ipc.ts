@@ -1,7 +1,13 @@
 import { Channel, invoke, isTauri, type InvokeArgs } from "@tauri-apps/api/core";
 
 import { providerErrorMessages } from "./provider-ipc";
-import type { AcceptProposalInput, ProposalError, ProposalEvent, StartProposalInput } from "./proposals.gen";
+import type {
+  AcceptProposalInput,
+  AcceptProposalResult,
+  ProposalError,
+  ProposalEvent,
+  StartProposalInput,
+} from "./proposals.gen";
 
 const messages: Record<Exclude<ProposalError["code"], "provider">, string> = {
   projectNotFound: "This project could not be found.",
@@ -57,5 +63,6 @@ export const proposals = {
     call<void>("start_setup_questions", { projectId, runId }),
   cancel: (runId: string) => call<void>("cancel_graph_proposal", { runId }),
   discard: (proposalId: string) => call<void>("discard_graph_proposal", { proposalId }),
-  accept: (input: AcceptProposalInput) => call<number>("accept_graph_proposal", { input }),
+  accept: (input: AcceptProposalInput) =>
+    call<AcceptProposalResult>("accept_graph_proposal", { input }),
 };

@@ -10,12 +10,19 @@ use crate::attachments::{
     Attachment, AttachmentError, AttachmentNode, AttachmentRef, ImportFile, sanitize_filename,
     text_attachment_bytes,
 };
+use crate::study_guides::{
+    STUDY_GUIDE_MARKER, StudyGuideAttachment, StudyGuideContext, StudyGuideError,
+    study_guide_filename,
+};
 
 impl From<rusqlite::Error> for AttachmentError {
     fn from(_: rusqlite::Error) -> Self {
         Self::Storage
     }
 }
+
+const ATTACHMENT_SELECT: &str = "SELECT m.id, nm.filename, m.mime, length(m.bytes), nm.created_at,
+             CASE WHEN instr(CAST(m.bytes AS TEXT), ?1) > 0 THEN 1 ELSE 0 END";
 
 fn read_attachment(row: &rusqlite::Row<'_>) -> rusqlite::Result<Attachment> {
     Ok(Attachment {
@@ -24,6 +31,7 @@ fn read_attachment(row: &rusqlite::Row<'_>) -> rusqlite::Result<Attachment> {
         mime: row.get(2)?,
         size: row.get(3)?,
         created_at: row.get(4)?,
+        study_guide: row.get::<_, i64>(5)? != 0,
     })
 }
 
@@ -56,13 +64,13 @@ impl ProjectStore {
         node: &AttachmentNode,
     ) -> Result<Vec<Attachment>, AttachmentError> {
         require_membership(&self.0, node)?;
-        let mut statement = self.0.prepare(
-            "SELECT m.id, nm.filename, m.mime, length(m.bytes), nm.created_at
+        let mut statement = self.0.prepare(&format!(
+            "{ATTACHMENT_SELECT}
              FROM node_materials nm JOIN materials m ON m.id = nm.material_id
-             WHERE nm.node_id = ?1 ORDER BY nm.created_at, m.id",
-        )?;
+             WHERE nm.node_id = ?2 ORDER BY nm.created_at, m.id"
+        ))?;
         Ok(statement
-            .query_map([&node.node_id], read_attachment)?
+            .query_map(params![STUDY_GUIDE_MARKER, node.node_id], read_attachment)?
             .collect::<Result<_, _>>()?)
     }
 
@@ -100,10 +108,12 @@ impl ProjectStore {
             params![node.node_id, id, file.filename, now],
         )?;
         let attachment = transaction.query_row(
-            "SELECT m.id, nm.filename, m.mime, length(m.bytes), nm.created_at
-             FROM node_materials nm JOIN materials m ON m.id = nm.material_id
-             WHERE nm.node_id = ?1 AND m.id = ?2",
-            params![node.node_id, id],
+            &format!(
+                "{ATTACHMENT_SELECT}
+                 FROM node_materials nm JOIN materials m ON m.id = nm.material_id
+                 WHERE nm.node_id = ?2 AND m.id = ?3"
+            ),
+            params![STUDY_GUIDE_MARKER, node.node_id, id],
             read_attachment,
         )?;
         transaction.commit()?;
@@ -174,6 +184,79 @@ impl ProjectStore {
         self.add_attachment(node, ImportFile::markdown_note(filename, &content)?)
     }
 
+    pub(crate) fn study_guide_context(
+        &self,
+        project_id: &str,
+        node_id: &str,
+    ) -> Result<StudyGuideContext, StudyGuideError> {
+        let node = AttachmentNode {
+            project_id: project_id.to_owned(),
+            node_id: node_id.to_owned(),
+        };
+        require_membership(&self.0, &node).map_err(|_| StudyGuideError::NodeNotFound)?;
+        let (question, goal): (String, Option<String>) = self
+            .0
+            .query_row(
+                "SELECT n.question, p.goal
+                 FROM nodes n
+                 JOIN project_nodes pn ON pn.node_id = n.id
+                 JOIN projects p ON p.id = pn.project_id
+                 WHERE pn.project_id = ?1 AND n.id = ?2",
+                params![project_id, node_id],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .optional()?
+            .ok_or(StudyGuideError::NodeNotFound)?;
+        Ok(StudyGuideContext {
+            project_id: project_id.to_owned(),
+            node_id: node_id.to_owned(),
+            question,
+            goal,
+        })
+    }
+
+    pub(crate) fn upsert_study_guide(
+        &mut self,
+        node: &AttachmentNode,
+        title: &str,
+        markdown: &str,
+    ) -> Result<StudyGuideAttachment, StudyGuideError> {
+        let existing = self.list_attachments(node)?;
+        if let Some(current) = existing.iter().find(|attachment| attachment.study_guide) {
+            let filename = study_guide_filename(
+                title,
+                existing
+                    .iter()
+                    .map(|attachment| attachment.filename.as_str()),
+                Some(&current.filename),
+            )?;
+            let updated = self.update_attachment(
+                &AttachmentRef {
+                    node: node.clone(),
+                    material_id: current.id.clone(),
+                },
+                markdown,
+                Some(&filename),
+            )?;
+            return Ok(StudyGuideAttachment {
+                id: updated.id,
+                filename: updated.filename,
+            });
+        }
+        let filename = study_guide_filename(
+            title,
+            existing
+                .iter()
+                .map(|attachment| attachment.filename.as_str()),
+            None,
+        )?;
+        let created = self.add_attachment(node, ImportFile::markdown_note(filename, markdown)?)?;
+        Ok(StudyGuideAttachment {
+            id: created.id,
+            filename: created.filename,
+        })
+    }
+
     pub(crate) fn update_attachment(
         &mut self,
         item: &AttachmentRef,
@@ -228,10 +311,12 @@ impl ProjectStore {
                 params![filename, item.node.node_id, item.material_id],
             )?;
             let attachment = transaction.query_row(
-                "SELECT m.id, nm.filename, m.mime, length(m.bytes), nm.created_at
-                 FROM node_materials nm JOIN materials m ON m.id = nm.material_id
-                 WHERE nm.node_id = ?1 AND m.id = ?2",
-                params![item.node.node_id, item.material_id],
+                &format!(
+                    "{ATTACHMENT_SELECT}
+                     FROM node_materials nm JOIN materials m ON m.id = nm.material_id
+                     WHERE nm.node_id = ?2 AND m.id = ?3"
+                ),
+                params![STUDY_GUIDE_MARKER, item.node.node_id, item.material_id],
                 read_attachment,
             )?;
             transaction.commit()?;
@@ -315,10 +400,12 @@ impl ProjectStore {
         };
 
         let attachment = transaction.query_row(
-            "SELECT m.id, nm.filename, m.mime, length(m.bytes), nm.created_at
-             FROM node_materials nm JOIN materials m ON m.id = nm.material_id
-             WHERE nm.node_id = ?1 AND m.id = ?2",
-            params![item.node.node_id, material_id],
+            &format!(
+                "{ATTACHMENT_SELECT}
+                 FROM node_materials nm JOIN materials m ON m.id = nm.material_id
+                 WHERE nm.node_id = ?2 AND m.id = ?3"
+            ),
+            params![STUDY_GUIDE_MARKER, item.node.node_id, material_id],
             read_attachment,
         )?;
         transaction.commit()?;

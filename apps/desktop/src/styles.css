@@ -547,6 +547,82 @@
   }
 }
 
+/* Text shimmer (shadcn shimmer utility) */
+@property --shimmer-angle {
+  syntax: "<angle>";
+  inherits: true;
+  initial-value: 20deg;
+}
+
+@property --shimmer-image {
+  syntax: "*";
+  inherits: false;
+}
+
+@property --shimmer-text-fill {
+  syntax: "*";
+  inherits: false;
+}
+
+@theme inline {
+  @keyframes tw-shimmer {
+    from {
+      background-position: 100% 0;
+    }
+    to {
+      background-position: 0 0;
+    }
+  }
+}
+
+@utility shimmer {
+  --_spread: var(--shimmer-spread, calc(3ch + 40px));
+  --_base: currentColor;
+  --_highlight: var(
+    --shimmer-color,
+    oklch(from currentColor l c h / calc(alpha * 0.2))
+  );
+
+  background-image: var(
+    --shimmer-image,
+    linear-gradient(
+      calc(90deg + var(--shimmer-angle)),
+      var(--_base) calc(50% - var(--_spread)),
+      color-mix(in oklch, var(--_highlight), var(--_base) 50%)
+        calc(50% - var(--_spread) * 0.5),
+      var(--_highlight) 50%,
+      color-mix(in oklch, var(--_highlight), var(--_base) 50%)
+        calc(50% + var(--_spread) * 0.5),
+      var(--_base) calc(50% + var(--_spread))
+    )
+  );
+  background-repeat: no-repeat;
+  background-size: calc(200% + var(--_spread) * 2) 100%;
+  background-position: 0 0;
+  background-clip: text;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: var(--shimmer-text-fill, transparent);
+  animation: tw-shimmer var(--shimmer-duration, 2s) linear infinite;
+
+  &:where([dir="rtl"], [dir="rtl"] *) {
+    animation-direction: reverse;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+    background-image: none;
+    -webkit-text-fill-color: currentColor;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shimmer {
+    animation: none;
+    background-image: none;
+    -webkit-text-fill-color: currentColor;
+  }
+}
+
 html[data-reduced-motion="true"] *,
 html[data-reduced-motion="true"] *::before,
 html[data-reduced-motion="true"] *::after {
@@ -578,6 +654,12 @@ html[data-reduced-motion="true"] *::after {
   box-shadow: none !important;
   padding: 0.25rem 0;
   gap: 0.125rem;
+}
+
+.arbor-mdx-editor[data-mode="read"] .mdxeditor-toolbar-root,
+.arbor-mdx-editor[data-mode="read"] [class*="toolbarRoot"],
+.arbor-mdx-editor[data-mode="read"] .arbor-mdx-toolbar {
+  display: none !important;
 }
 
 .arbor-mdx-editor .mdxeditor-diff-source-wrapper,
@@ -838,4 +920,19 @@ html[data-reduced-motion="true"] *::after {
   border-bottom: 1px solid color-mix(in srgb, var(--border) 55%, transparent);
   padding: 0.5rem 0.75rem;
   vertical-align: middle;
+}
+
+.arbor-mdx-prose .arbor-math .katex {
+  font-size: 1.05em;
+  color: var(--foreground);
+}
+
+.arbor-mdx-prose .arbor-math-display .katex-display {
+  margin: 0.5rem 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.arbor-mdx-prose .arbor-math-inline .katex {
+  font-size: 1em;
 }

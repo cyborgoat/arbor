@@ -8,8 +8,8 @@ use crate::{
     ai::{Keychain, ProviderError},
     commands::AppState,
     proposals::{
-        AcceptProposalInput, GraphProposal, ModelProposal, ProposalError, ProposalEvent,
-        StartProposalInput, model_schema,
+        AcceptProposalInput, AcceptProposalResult, GraphProposal, ModelProposal, ProposalError,
+        ProposalEvent, StartProposalInput, model_schema,
     },
     provider_commands::ProviderRuntime,
 };
@@ -153,7 +153,7 @@ pub(crate) fn cancel_graph_proposal(
 pub(crate) async fn accept_graph_proposal(
     app: AppHandle,
     input: AcceptProposalInput,
-) -> Result<u32, ProposalError> {
+) -> Result<AcceptProposalResult, ProposalError> {
     async_runtime::spawn_blocking(move || {
         app.state::<AppState>()
             .lock()

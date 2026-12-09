@@ -183,6 +183,14 @@ pub(crate) struct AcceptProposalInput {
     pub decisions: Vec<ProposalDecision>,
 }
 
+#[derive(Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct AcceptProposalResult {
+    pub accepted_count: u32,
+    pub created_node_ids: Vec<String>,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(test, derive(TS))]
 #[serde(tag = "code", content = "detail", rename_all = "camelCase")]
@@ -247,6 +255,7 @@ fn ipc_contracts_match() {
             GraphProposal::decl(&config),
             ProposalDecision::decl(&config),
             AcceptProposalInput::decl(&config),
+            AcceptProposalResult::decl(&config),
             ProposalError::decl(&config),
             ProposalEvent::decl(&config),
         ],

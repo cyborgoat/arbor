@@ -10,7 +10,8 @@ use tokio_util::sync::CancellationToken;
 
 use super::{ConnectionEvent, ConnectionMode, ProviderConfig, ProviderError};
 
-const MAX_BODY_BYTES: usize = 256 * 1024;
+/// Large enough for structured replies near the 128K output ceiling.
+const MAX_BODY_BYTES: usize = 2 * 1024 * 1024;
 
 pub(crate) struct ProviderGateway(Client);
 
@@ -74,7 +75,7 @@ impl ProviderGateway {
         validate: impl Fn(T) -> Result<T, ProviderError>,
     ) -> Result<T, ProviderError> {
         let request_bytes = instructions.len() + context.len() + schema.to_string().len() + 256;
-        let output_tokens = config.output_tokens.min(16_384);
+        let output_tokens = config.output_tokens;
         if config
             .context_tokens
             .is_some_and(|limit| request_bytes + output_tokens as usize > limit as usize)

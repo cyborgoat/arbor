@@ -1,12 +1,21 @@
 import { useIsMutating, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, ArrowRight, Check, Sprout } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, CircleHelp, Sprout } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
 import { ScrollPanel } from "@/components/ui/scroll-panel";
 import { Textarea } from "@/components/ui/textarea";
-import { answerSaveKey, nodeAnswerKey, nodeLearningQuery, useSaveAnswer } from "@/features/learning/queries";
+import {
+  UNKNOWN_ANSWER_TEXT,
+  answerSaveKey,
+  isUnknownAnswerText,
+  nodeAnswerKey,
+  nodeLearningQuery,
+  nodeUnknownKey,
+  useRecordUnknownAnswer,
+  useSaveAnswer,
+} from "@/features/learning/queries";
 import { projectSetup } from "@/features/projects/queries";
 import { cn } from "@/lib/utils";
 import type { Project } from "@/lib/projects.gen";
@@ -24,11 +33,22 @@ export function AnswerQuestions({ project, questions, onInitialize }: {
   const percent = questions.length > 0 ? Math.round((count / questions.length) * 100) : 0;
   const allAnswered = count === questions.length;
   const savingAnswers = useIsMutating({ mutationKey: answerSaveKey }) > 0;
+  const markingUnknown = useIsMutating({ mutationKey: nodeUnknownKey(question.nodeId) }) > 0;
   const latest = useMutationState({
     filters: { mutationKey: nodeAnswerKey(question.nodeId), exact: true },
     select: (mutation) => mutation.state,
   }).at(-1);
-  const blocked = latest?.status === "pending" || latest?.status === "error" || savingAnswers;
+  const unknownState = useMutationState({
+    filters: { mutationKey: nodeUnknownKey(question.nodeId), exact: true },
+    select: (mutation) => mutation.state,
+  }).at(-1);
+  const blocked =
+    latest?.status === "pending"
+    || latest?.status === "error"
+    || unknownState?.status === "pending"
+    || unknownState?.status === "error"
+    || savingAnswers
+    || markingUnknown;
 
   return (
     <SetupFrame
@@ -36,7 +56,7 @@ export function AnswerQuestions({ project, questions, onInitialize }: {
       project={project.title}
       step={2}
       title="Write your first answers"
-      description="Take the questions one at a time and explain each in your own words. Your answers save on this device as you go."
+      description="Explain each question in your own words. If you truly don’t know yet, skip it and keep going."
     >
       <div className="mb-3 flex shrink-0 items-center gap-3">
         <Progress value={percent} aria-label="Saved answers" className="h-1.5 max-w-48" />
@@ -87,6 +107,10 @@ export function AnswerQuestions({ project, questions, onInitialize }: {
               question={question}
               index={index}
               total={questions.length}
+              onUnknown={() => {
+                const next = questions.findIndex((item, position) => position > index && !item.answered);
+                if (next >= 0) select(next);
+              }}
             />
           </ScrollPanel>
         </div>
@@ -111,7 +135,7 @@ export function AnswerQuestions({ project, questions, onInitialize }: {
           )}
           <div className="ml-auto flex flex-wrap items-center gap-2.5">
             {!allAnswered && (
-              <p className="text-xs text-muted-foreground">Answer every question to continue.</p>
+              <p className="text-xs text-muted-foreground">Answer or skip every question to continue.</p>
             )}
             {allAnswered && savingAnswers && (
               <p className="text-xs text-muted-foreground">Saving answers…</p>
@@ -190,23 +214,29 @@ function QuestionNavItem({
   );
 }
 
-function AnswerForm({ projectId, question, index, total }: {
+function AnswerForm({ projectId, question, index, total, onUnknown }: {
   projectId: string;
   question: SetupQuestion;
   index: number;
   total: number;
+  onUnknown: () => void;
 }) {
   const client = useQueryClient();
+  const refresh = () => client.invalidateQueries({ queryKey: projectSetup(projectId).queryKey });
   const { data, error, refetch } = useQuery(nodeLearningQuery(question.nodeId));
-  const save = useSaveAnswer(question.nodeId, () => client.invalidateQueries({ queryKey: projectSetup(projectId).queryKey }));
+  const save = useSaveAnswer(question.nodeId, refresh);
+  const unknown = useRecordUnknownAnswer(question.nodeId, refresh);
   const latest = useMutationState({
     filters: { mutationKey: nodeAnswerKey(question.nodeId), exact: true },
     select: (mutation) => mutation.state,
   }).at(-1);
   const [draft, setDraft] = useState<string | null>(null);
+  const [writingAgain, setWritingAgain] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const unsaved = latest?.status === "pending" || latest?.status === "error";
   const text = draft ?? (unsaved && typeof latest.variables === "string" ? latest.variables : data?.answer.text) ?? "";
+  const markedUnknown = !writingAgain && isUnknownAnswerText(text);
+  const busy = !data || unknown.isPending || latest?.status === "pending";
 
   useEffect(() => {
     heading.current?.focus();
@@ -226,36 +256,110 @@ function AnswerForm({ projectId, question, index, total }: {
           {question.question}
         </h2>
       </div>
-      <div>
-        <div className="mb-1.5 flex flex-wrap items-center justify-between gap-1">
-          <Label htmlFor="starter-answer">Your answer</Label>
-          <span role="status" className="text-xs font-medium text-muted-foreground">
-            {latest?.status === "pending" ? "Saving…" : question.answered ? "Saved" : ""}
-          </span>
+
+      {markedUnknown ? (
+        <div
+          role="status"
+          className="rounded-xl border border-border/80 bg-muted/35 px-4 py-4"
+        >
+          <div className="flex items-start gap-3">
+            <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-lg bg-card text-muted-foreground shadow-xs">
+              <CircleHelp className="size-4" aria-hidden="true" />
+            </span>
+            <div className="min-w-0 flex-1 space-y-2">
+              <div>
+                <p className="text-sm font-semibold text-foreground">Skipped — I don’t know yet</p>
+                <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
+                  Saved as Unexplored. You can come back and write your own answer anytime.
+                </p>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="compact"
+                disabled={busy}
+                onClick={() => {
+                  setWritingAgain(true);
+                  setDraft("");
+                }}
+              >
+                Write an answer instead
+              </Button>
+            </div>
+          </div>
         </div>
-        <Textarea
-          id="starter-answer"
-          placeholder="Explain it in your own words…"
-          className="min-h-36 resize-y"
-          disabled={!data}
-          value={text}
-          aria-invalid={latest?.status === "error"}
-          onChange={(event) => {
-            setDraft(event.currentTarget.value);
-            save.mutate(event.currentTarget.value);
-          }}
-        />
-      </div>
+      ) : (
+        <div className="space-y-3">
+          <div>
+            <div className="mb-1.5 flex flex-wrap items-center justify-between gap-1">
+              <Label htmlFor="starter-answer">Your answer</Label>
+              <span role="status" className="text-xs font-medium text-muted-foreground">
+                {latest?.status === "pending" || unknown.isPending
+                  ? "Saving…"
+                  : question.answered
+                    ? "Saved"
+                    : ""}
+              </span>
+            </div>
+            <Textarea
+              id="starter-answer"
+              placeholder="Explain it in your own words…"
+              className="min-h-36 resize-y"
+              disabled={busy}
+              value={text}
+              aria-invalid={latest?.status === "error" || unknown.isError}
+              onChange={(event) => {
+                setDraft(event.currentTarget.value);
+                save.mutate(event.currentTarget.value);
+              }}
+            />
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-3">
+            <p className="text-xs text-muted-foreground">Not ready to answer this one?</p>
+            <Button
+              type="button"
+              variant="ghost"
+              size="compact"
+              className="text-muted-foreground hover:text-foreground"
+              disabled={busy}
+              onClick={() => {
+                unknown.mutate(undefined, {
+                  onSuccess: () => {
+                    setWritingAgain(false);
+                    setDraft(UNKNOWN_ANSWER_TEXT);
+                    onUnknown();
+                  },
+                });
+              }}
+            >
+              <CircleHelp className="size-3.5" aria-hidden="true" />
+              {unknown.isPending ? "Skipping…" : "Skip — I don’t know"}
+            </Button>
+          </div>
+        </div>
+      )}
+
       {error && (
         <div className="space-y-2">
           <p role="alert" className="text-xs font-medium text-destructive">{error.message}</p>
           <Button variant="outline" size="compact" onClick={() => void refetch()}>Retry loading answer</Button>
         </div>
       )}
-      {latest?.status === "error" && (
+      {(latest?.status === "error" || unknown.isError) && (
         <div className="space-y-2">
-          <p role="alert" className="text-xs font-medium text-destructive">{latest.error?.message}</p>
-          <Button variant="outline" size="compact" onClick={() => save.mutate(text)}>Retry save</Button>
+          <p role="alert" className="text-xs font-medium text-destructive">
+            {unknown.error?.message ?? latest?.error?.message}
+          </p>
+          <Button
+            variant="outline"
+            size="compact"
+            onClick={() => {
+              if (unknown.isError) unknown.mutate();
+              else save.mutate(text);
+            }}
+          >
+            Retry save
+          </Button>
         </div>
       )}
     </div>

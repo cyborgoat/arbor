@@ -1,5 +1,5 @@
 import { useMutation } from "@tanstack/react-query";
-import { CirclePlay, Paperclip } from "lucide-react";
+import { CircleHelp, CirclePlay, Paperclip } from "lucide-react";
 import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
@@ -14,7 +14,7 @@ import {
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { learning } from "@/lib/learning-ipc";
-import { useAssessAnswer, useSaveAnswer } from "./queries";
+import { useAssessAnswer, useRecordUnknownAnswer, useSaveAnswer } from "./queries";
 
 export function AssessAnswerDialog({
   nodeId,
@@ -34,6 +34,7 @@ export function AssessAnswerDialog({
   const [error, setError] = useState<string | null>(null);
   const save = useSaveAnswer(nodeId);
   const assess = useAssessAnswer(nodeId);
+  const unknown = useRecordUnknownAnswer(nodeId);
   const pick = useMutation({
     mutationFn: learning.pickTextFile,
     onSuccess: (file) => {
@@ -43,7 +44,8 @@ export function AssessAnswerDialog({
     },
     onError: (reason) => setError(reason.message),
   });
-  const busy = save.isPending || assess.isPending || pick.isPending || assessing;
+  const busy =
+    save.isPending || assess.isPending || pick.isPending || unknown.isPending || assessing;
   const canSubmit = Boolean(text.trim()) && !busy;
 
   async function submit() {
@@ -59,6 +61,17 @@ export function AssessAnswerDialog({
       onOpenChange(false);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Assessment failed.");
+    }
+  }
+
+  async function markUnknown() {
+    if (busy) return;
+    setError(null);
+    try {
+      await unknown.mutateAsync();
+      onOpenChange(false);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Couldn’t skip this question.");
     }
   }
 
@@ -104,9 +117,22 @@ export function AssessAnswerDialog({
             className="min-h-44 resize-y"
             aria-invalid={Boolean(error)}
           />
-          <p className="text-xs text-muted-foreground">
-            Assessment sends this answer and the question to your configured provider. Mastery is recorded automatically.
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs text-muted-foreground">
+              Assessment uses your configured provider and records mastery automatically.
+            </p>
+            <Button
+              type="button"
+              variant="ghost"
+              size="compact"
+              className="text-muted-foreground hover:text-foreground"
+              disabled={busy}
+              onClick={() => void markUnknown()}
+            >
+              <CircleHelp className="size-3.5" aria-hidden="true" />
+              {unknown.isPending ? "Skipping…" : "Skip — I don’t know"}
+            </Button>
+          </div>
           {error && <p role="alert" className="text-xs font-medium text-destructive">{error}</p>}
         </div>
 

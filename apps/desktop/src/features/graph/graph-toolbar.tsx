@@ -1,4 +1,4 @@
-import { CircleDot, Link2, Plus, Search, Sparkles, Undo2 } from "lucide-react";
+import { CircleDot, Link2, ListTree, Plus, Search, Undo2 } from "lucide-react";
 import { Breadcrumbs } from "@/components/ui/breadcrumbs";
 import { ActionMenu, ActionMenuItem } from "@/components/ui/action-menu";
 import { Button } from "@/components/ui/button";
@@ -104,7 +104,7 @@ export function GraphToolbar({
             <Link2 className="size-4 text-muted-foreground" aria-hidden="true" /> {canLink ? "Link nodes" : "Link type"}
           </ActionMenuItem>
           <ActionMenuItem onSelect={onGenerateQuestions}>
-            <Sparkles className="size-4 text-primary" aria-hidden="true" />{" "}
+            <ListTree className="size-4 text-primary" aria-hidden="true" />{" "}
             {centeredOnTopic ? "Generate questions" : "Expand question"}
           </ActionMenuItem>
         </ActionMenu>

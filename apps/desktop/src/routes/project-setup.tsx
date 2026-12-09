@@ -4,12 +4,14 @@ import { useCallback, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { graphQuery } from "@/features/graph/queries";
 import { projectDetails, projectList, projectSetup } from "@/features/projects/queries";
+import { queueStudyGuides } from "@/features/learning/queue-study-guides";
 import { AnswerQuestions } from "@/features/setup/answer-questions";
 import { GenerateQuestions } from "@/features/setup/generate-questions";
 import { InitializeProject } from "@/features/setup/initialize-project";
 import { ReviewQuestions } from "@/features/setup/review-questions";
 import { projects } from "@/lib/project-ipc";
 import { proposals } from "@/lib/proposals-ipc";
+import type { AcceptProposalInput } from "@/lib/proposals.gen";
 import type { SetupQuestion } from "@/lib/setup.gen";
 
 const route = getRouteApi("/projects/$projectId/setup");
@@ -27,7 +29,10 @@ function ProjectSetupWizard({ projectId }: { projectId: string }) {
   const setup = useQuery(projectSetup(projectId));
   const [initializingQuestions, setInitializingQuestions] = useState<SetupQuestion[] | null>(null);
   const approve = useMutation({
-    mutationFn: proposals.accept,
+    mutationFn: (input: AcceptProposalInput) => proposals.accept(input),
+    onSuccess: (result) => {
+      queueStudyGuides(projectId, result.createdNodeIds);
+    },
     onSettled: async () => {
       await Promise.all([
         client.invalidateQueries({ queryKey: projectSetup(projectId).queryKey }),

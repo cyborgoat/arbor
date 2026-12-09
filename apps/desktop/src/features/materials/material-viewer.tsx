@@ -1,17 +1,23 @@
 import { useEffect, useState } from "react";
 import { useMutation, useMutationState, useQuery } from "@tanstack/react-query";
 import { Link, getRouteApi, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, Download } from "lucide-react";
+import { ArrowLeft, Check, Download, Pencil } from "lucide-react";
 import { toast } from "sonner";
 import { PageChrome } from "@/components/ui/breadcrumbs";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { attachments } from "@/lib/attachments-ipc";
 import { graphQuery } from "@/features/graph/queries";
 import { homeCrumb, projectCrumb, projectsCrumb } from "@/features/navigation/crumbs";
 import { projectDetails } from "@/features/projects/queries";
-import { isMarkdownFilename, isTextAttachment } from "./attachment-kind";
+import {
+  attachmentTitle,
+  isMarkdownFilename,
+  isTextAttachment,
+  withAttachmentExtension,
+} from "./attachment-kind";
 import { MarkdownEditorLazy } from "./markdown-editor";
 import { materialContentKey, useSaveMaterialContent } from "./material-queries";
 
@@ -58,6 +64,11 @@ export function MaterialViewerPage() {
     select: (mutation) => mutation.state,
   }).at(-1);
   const [draft, setDraft] = useState<{ materialId: string; content: string; filename: string } | null>(null);
+  const [editSession, setEditSession] = useState<{ materialId: string; editing: boolean }>({
+    materialId,
+    editing: false,
+  });
+  const editing = editSession.materialId === materialId && editSession.editing;
   const save = useSaveMaterialContent(nodeRef, materialId);
 
   const activeDraft = draft?.materialId === materialId ? draft : null;
@@ -66,7 +77,7 @@ export function MaterialViewerPage() {
 
   const { mutate: saveMaterial } = save;
   useEffect(() => {
-    if (!file || content.data === undefined || !activeDraft) return;
+    if (!editing || !file || content.data === undefined || !activeDraft) return;
     if (activeDraft.content === content.data && activeDraft.filename === file.filename) return;
     const failedVariables = latestSave?.status === "error"
       ? latestSave.variables as { content: string; filename: string | null } | undefined
@@ -87,7 +98,7 @@ export function MaterialViewerPage() {
       });
     }, 400);
     return () => window.clearTimeout(handle);
-  }, [activeDraft, content.data, file, latestSave, saveMaterial]);
+  }, [activeDraft, content.data, editing, file, latestSave, saveMaterial]);
 
   useEffect(() => {
     if (!save.isSuccess || !save.data) return;
@@ -183,7 +194,7 @@ export function MaterialViewerPage() {
               </Link>
             ),
           },
-          { label: draftFilename || filename },
+          { label: attachmentTitle(draftFilename || filename) },
         ]}
       />
 
@@ -197,8 +208,40 @@ export function MaterialViewerPage() {
             </Button>
             <div className="flex shrink-0 items-center gap-2">
               <span role="status" className="text-xs font-medium text-muted-foreground">
-                {isSaving ? "Saving…" : latestSave?.status === "success" ? "Saved" : ""}
+                {editing
+                  ? isSaving
+                    ? "Saving…"
+                    : latestSave?.status === "success"
+                      ? "Saved"
+                      : ""
+                  : ""}
               </span>
+              {editing ? (
+                <Button
+                  size="compact"
+                  variant="ghost"
+                  onClick={() => setEditSession({ materialId, editing: false })}
+                  aria-label="Done editing"
+                >
+                  <Check className="size-3.5" aria-hidden="true" />
+                  Done
+                </Button>
+              ) : (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      size="icon-sm"
+                      variant="ghost"
+                      disabled={!file || draftContent === undefined}
+                      onClick={() => setEditSession({ materialId, editing: true })}
+                      aria-label="Edit material"
+                    >
+                      <Pencil className="size-3.5" aria-hidden="true" />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent side="bottom">Edit</TooltipContent>
+                </Tooltip>
+              )}
               <Button
                 size="compact"
                 variant="ghost"
@@ -210,12 +253,22 @@ export function MaterialViewerPage() {
               </Button>
             </div>
           </div>
-          <Input
-            aria-label="Filename"
-            value={draftFilename}
-            onChange={(event) => updateDraft({ filename: event.target.value })}
-            className="h-auto border-0 bg-transparent px-0 text-2xl font-medium tracking-tight shadow-none focus-visible:ring-0 [font-family:var(--font-display)]"
-          />
+          {editing ? (
+            <Input
+              aria-label="Title"
+              value={attachmentTitle(draftFilename)}
+              onChange={(event) =>
+                updateDraft({
+                  filename: withAttachmentExtension(event.target.value, file?.filename ?? draftFilename),
+                })
+              }
+              className="h-auto border-0 bg-transparent px-0 text-2xl font-medium tracking-tight shadow-none focus-visible:ring-0 [font-family:var(--font-display)]"
+            />
+          ) : (
+            <h1 className="text-2xl font-medium tracking-tight [font-family:var(--font-display)]">
+              {attachmentTitle(draftFilename || filename)}
+            </h1>
+          )}
           {node && (
             <p className="text-sm text-muted-foreground">
               From{" "}
@@ -255,6 +308,7 @@ export function MaterialViewerPage() {
             <MarkdownEditorLazy
               value={draftContent}
               onChange={(next) => updateDraft({ content: next })}
+              readOnly={!editing}
               fillHeight
               placeholder={
                 isMarkdownFilename(draftFilename)
@@ -262,7 +316,7 @@ export function MaterialViewerPage() {
                   : "Edit this text file…"
               }
             />
-            {saveError && (
+            {editing && saveError && (
               <div className="space-y-2">
                 <p role="alert" className="text-sm text-destructive">
                   {saveError instanceof Error ? saveError.message : "Couldn’t save this material."}

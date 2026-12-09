@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { Download, FilePlus2, FileText, Image, MoreHorizontal, Paperclip, Trash2, X } from "lucide-react";
+import {
+  Download, FilePlus2, FileText, Image, MoreHorizontal, NotebookPen, Paperclip, Trash2, X,
+} from "lucide-react";
 import { toast } from "sonner";
 import { ActionMenu, ActionMenuItem, ActionMenuSeparator } from "@/components/ui/action-menu";
 import {
@@ -16,15 +18,24 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import {
+  beginStudyGuidePending,
+  endStudyGuidePending,
+  getStudyGuidePendingSnapshot,
+  subscribeStudyGuidePending,
+} from "@/features/learning/study-guide-pending";
 import {
   attachmentKindLabel,
   isImageAttachment,
   isMarkdownFilename,
   isPdfAttachment,
+  isStudyGuideAttachment,
   isTextAttachment,
 } from "@/features/materials/attachment-kind";
 import { attachments } from "@/lib/attachments-ipc";
 import type { Attachment, AttachmentNode } from "@/lib/attachments.gen";
+import { studyGuides } from "@/lib/study-guide-ipc";
 
 export function NodeAttachments({ projectId, nodeId }: AttachmentNode) {
   const navigate = useNavigate();
@@ -34,7 +45,21 @@ export function NodeAttachments({ projectId, nodeId }: AttachmentNode) {
   const list = useQuery({ queryKey, queryFn: () => attachments.list(node) });
   const [previewId, setPreviewId] = useState<string>();
   const [pendingRemove, setPendingRemove] = useState<Attachment | null>(null);
+  const pendingSnapshot = useSyncExternalStore(
+    subscribeStudyGuidePending,
+    getStudyGuidePendingSnapshot,
+    getStudyGuidePendingSnapshot,
+  );
+  const pendingGuide = pendingSnapshot.get(nodeId);
+  const wasGenerating = useRef(false);
   const invalidate = () => client.invalidateQueries({ queryKey: ["node-attachments", nodeId] });
+
+  useEffect(() => {
+    if (wasGenerating.current && !pendingGuide) {
+      void client.invalidateQueries({ queryKey: ["node-attachments", nodeId] });
+    }
+    wasGenerating.current = Boolean(pendingGuide);
+  }, [client, nodeId, pendingGuide]);
 
   const add = useMutation({
     mutationFn: () => attachments.add(node),
@@ -50,6 +75,28 @@ export function NodeAttachments({ projectId, nodeId }: AttachmentNode) {
       });
     },
     onError: (error: Error) => toast.error(error.message),
+  });
+  const generateGuide = useMutation({
+    mutationFn: async () => {
+      const runId = crypto.randomUUID();
+      beginStudyGuidePending({ projectId, nodeId, runId });
+      try {
+        return await studyGuides.generate({ projectId, nodeId, runId });
+      } finally {
+        endStudyGuidePending(nodeId, runId);
+      }
+    },
+    onSuccess: async () => {
+      toast.success("Study guide ready.");
+      await invalidate();
+    },
+    onError: (error: Error) => {
+      if (error.message === "Study guide cancelled.") return;
+      toast.error(error.message);
+    },
+  });
+  const cancelGuide = useMutation({
+    mutationFn: (runId: string) => studyGuides.cancel(runId),
   });
   const action = useMutation({
     mutationFn: async ({ file, type }: { file: Attachment; type: "remove" | "save" }) => {
@@ -70,7 +117,17 @@ export function NodeAttachments({ projectId, nodeId }: AttachmentNode) {
     },
   });
   const preview = list.data?.find((file) => file.id === previewId);
-  const busy = add.isPending || createNote.isPending || action.isPending;
+  const generating = Boolean(pendingGuide);
+  const hasStudyGuide = list.data?.some((file) => isStudyGuideAttachment(file)) ?? false;
+  const regeneratingExisting = Boolean(generating && hasStudyGuide);
+  const cancelling = cancelGuide.isPending || cancelGuide.isSuccess;
+  const busy =
+    add.isPending
+    || createNote.isPending
+    || action.isPending
+    || generateGuide.isPending
+    || cancelGuide.isPending
+    || generating;
 
   function openFile(file: Attachment) {
     if (isTextAttachment(file)) {
@@ -92,6 +149,37 @@ export function NodeAttachments({ projectId, nodeId }: AttachmentNode) {
           Materials
         </h3>
         <div className="flex flex-wrap items-center gap-2">
+          {hasStudyGuide ? (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <span className="inline-flex">
+                  <Button size="compact" variant="outline" disabled>
+                    <NotebookPen className="size-3.5" aria-hidden="true" />
+                    Generate study guide
+                  </Button>
+                </span>
+              </TooltipTrigger>
+              <TooltipContent side="bottom" className="max-w-64 text-pretty">
+                For learning, generate a study guide once. Delete the current study guide to generate again.
+              </TooltipContent>
+            </Tooltip>
+          ) : (
+            <Button
+              size="compact"
+              variant="outline"
+              disabled={busy}
+              onClick={() => {
+                action.reset();
+                add.reset();
+                createNote.reset();
+                cancelGuide.reset();
+                generateGuide.mutate();
+              }}
+            >
+              <NotebookPen className="size-3.5" aria-hidden="true" />
+              {generating ? <span className="shimmer">Generating…</span> : "Generate study guide"}
+            </Button>
+          )}
           <Button
             size="compact"
             variant="outline"
@@ -135,24 +223,41 @@ export function NodeAttachments({ projectId, nodeId }: AttachmentNode) {
         </div>
       )}
 
-      {list.data?.length === 0 && (
+      {list.data?.length === 0 && !generating && (
         <div className="rounded-xl bg-muted/35 px-4 py-6 text-center text-xs text-muted-foreground">
           Create a markdown note or attach local text, Markdown, images, or PDFs up to 10 MiB. Everything stays on this device.
         </div>
       )}
 
-      {list.data && list.data.length > 0 && (
+      {(generating || (list.data && list.data.length > 0)) && (
         <ul className="-mx-2 divide-y divide-border/60">
-          {list.data.map((file) => {
+          {generating && !regeneratingExisting && (
+            <StudyGuideGeneratingRow
+              cancelling={cancelling}
+              onCancel={pendingGuide ? () => cancelGuide.mutate(pendingGuide.runId) : undefined}
+            />
+          )}
+          {list.data?.map((file) => {
             const isImage = isImageAttachment(file);
             const isPdf = isPdfAttachment(file);
             const isText = isTextAttachment(file);
+            const isGuide = isStudyGuideAttachment(file);
             const isPreviewing = file.id === previewId;
+            const guideGenerating = generating && isGuide;
             const openLabel = isMarkdownFilename(file.filename)
               ? `Edit ${file.filename}`
               : isText
                 ? `Open ${file.filename}`
                 : `Preview ${file.filename}`;
+            if (guideGenerating) {
+              return (
+                <StudyGuideGeneratingRow
+                  key={file.id}
+                  cancelling={cancelling}
+                  onCancel={pendingGuide ? () => cancelGuide.mutate(pendingGuide.runId) : undefined}
+                />
+              );
+            }
             return (
               <li
                 key={file.id}
@@ -215,9 +320,9 @@ export function NodeAttachments({ projectId, nodeId }: AttachmentNode) {
         </ul>
       )}
 
-      {(add.error ?? action.error ?? createNote.error) && (
+      {(add.error ?? action.error ?? createNote.error ?? generateGuide.error) && (
         <p role="alert" className="text-xs font-medium text-destructive">
-          {(add.error ?? action.error ?? createNote.error)?.message}
+          {(add.error ?? action.error ?? createNote.error ?? generateGuide.error)?.message}
         </p>
       )}
 
@@ -254,6 +359,35 @@ export function NodeAttachments({ projectId, nodeId }: AttachmentNode) {
         </AlertDialogContent>
       </AlertDialog>
     </section>
+  );
+}
+
+function StudyGuideGeneratingRow({
+  cancelling,
+  onCancel,
+}: {
+  cancelling: boolean;
+  onCancel?: () => void;
+}) {
+  return (
+    <li
+      className="flex min-w-0 items-center gap-2.5 rounded-lg px-2 py-2.5"
+      aria-busy="true"
+      aria-label="Generating study guide"
+    >
+      <Skeleton className="size-7 shrink-0 rounded-lg" />
+      <div className="min-w-0 flex-1 space-y-1.5">
+        <Skeleton className="h-1.5 w-[11rem] max-w-full rounded-full" />
+        <p role="status" className="shimmer truncate text-xs text-muted-foreground">
+          {cancelling ? "Cancelling…" : "Generating…"}
+        </p>
+      </div>
+      {onCancel && (
+        <Button size="compact" variant="outline" disabled={cancelling} onClick={onCancel}>
+          {cancelling ? "Cancelling…" : "Cancel"}
+        </Button>
+      )}
+    </li>
   );
 }
 

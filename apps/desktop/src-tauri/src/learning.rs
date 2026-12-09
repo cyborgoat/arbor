@@ -8,6 +8,8 @@ use ts_rs::TS;
 
 pub(crate) const MAX_ANSWER_LENGTH: usize = 12_000;
 pub(crate) const RUBRIC_VERSION: u8 = 1;
+pub(crate) const UNKNOWN_ANSWER_TEXT: &str = "I don't know.";
+pub(crate) const LOCAL_ASSESSMENT_MODEL: &str = "arbor-local";
 
 #[derive(Debug, Deserialize)]
 #[cfg_attr(test, derive(TS))]
@@ -15,6 +17,21 @@ pub(crate) const RUBRIC_VERSION: u8 = 1;
 pub(crate) struct SaveAnswerInput {
     pub node_id: String,
     pub text: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[cfg_attr(test, derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct RecordUnknownAnswerInput {
+    pub node_id: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[cfg_attr(test, derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct SetStudyGuideRevealedInput {
+    pub node_id: String,
+    pub revealed: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -61,6 +78,7 @@ pub(crate) struct AnswerState {
     pub assessed_mastery_level: u8,
     #[cfg_attr(test, ts(type = "number | null"))]
     pub mastery_revision: Option<i64>,
+    pub study_guide_revealed: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -236,9 +254,11 @@ fn ipc_contracts_match() {
         &["import type { ProviderError } from \"./provider.gen\";"],
         &[
             SaveAnswerInput::decl(&config),
+            RecordUnknownAnswerInput::decl(&config),
             AssessAnswerInput::decl(&config),
             DeleteAssessmentInput::decl(&config),
             SetManualMasteryInput::decl(&config),
+            SetStudyGuideRevealedInput::decl(&config),
             PickedAnswerText::decl(&config),
             AnswerState::decl(&config),
             NodeLearning::decl(&config),
@@ -248,6 +268,21 @@ fn ipc_contracts_match() {
             LearningError::decl(&config),
         ],
     );
+}
+
+pub(crate) fn unknown_feedback() -> AssessmentFeedback {
+    AssessmentFeedback {
+        proposed_level: 0,
+        rubric: RubricScores {
+            correctness: 0,
+            completeness: 0,
+            reasoning: 0,
+            application: 0,
+            misconceptions: 0,
+        },
+        evidence: String::new(),
+        feedback: "No demonstrated understanding yet. Try the study guide when you are ready, then answer in your own words.".into(),
+    }
 }
 
 #[cfg(test)]

@@ -15,6 +15,7 @@ import {
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { nodeAnswerKey } from "@/features/learning/queries";
+import { queueStudyGuides } from "@/features/learning/queue-study-guides";
 import { ProjectNavigation } from "@/features/projects/project-sidebar";
 import { projectDetails } from "@/features/projects/queries";
 import type { EdgeType, Node as ProjectNode, ProjectGraph } from "@/lib/graph.gen";
@@ -287,8 +288,9 @@ export function GraphWorkspace({ projectId }: { projectId: string }) {
           isRoot={proposalTarget.id === rootId}
           nodes={currentGraph.nodes}
           onClose={() => setProposalTarget(null)}
-          onAccepted={(count) => {
+          onAccepted={(count, createdNodeIds) => {
             toast.success(`Added ${count} ${count === 1 ? "prerequisite" : "prerequisites"}.`);
+            queueStudyGuides(projectId, createdNodeIds);
             setProposalTarget(null);
           }}
         />

@@ -9,7 +9,7 @@ import {
   type Node,
   type NodeProps,
 } from "@xyflow/react";
-import { CircleDot, Clock3, FileText, Paperclip, SlidersHorizontal, Sparkles, Sprout, Trash2 } from "lucide-react";
+import { CircleDot, Clock3, FileText, ListTree, Paperclip, SlidersHorizontal, Sprout, Trash2 } from "lucide-react";
 import { useContext } from "react";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { masteryFreshness, masteryLabel } from "@/features/learning/mastery";
@@ -96,7 +96,7 @@ function QuestionCard({ id, data, selected }: NodeProps<QuestionNode>) {
           </ContextMenuItem>
         )}
         <ContextMenuItem onSelect={() => actions.expand(id)}>
-          <Sparkles size={15} aria-hidden="true" /> {data.isRoot ? "Generate questions" : "Expand question"}
+          <ListTree size={15} aria-hidden="true" /> {data.isRoot ? "Generate questions" : "Expand question"}
         </ContextMenuItem>
         {!data.isRoot && (
           <>

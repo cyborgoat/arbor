@@ -2,6 +2,7 @@ import "@fontsource-variable/inter/opsz.css";
 import "@fontsource-variable/newsreader/opsz.css";
 import "@fontsource-variable/jetbrains-mono/wght.css";
 import "@mdxeditor/editor/style.css";
+import "katex/dist/katex.min.css";
 import "./styles.css";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";

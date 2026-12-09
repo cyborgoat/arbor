@@ -7,9 +7,9 @@ use uuid::Uuid;
 use crate::{
     graph::EdgeType,
     proposals::{
-        AcceptProposalInput, DuplicateCandidate, GraphProposal, GraphSuggestion, MAX_SUGGESTIONS,
-        ModelProposal, ProposalContext, ProposalDecision, ProposalError, StartProposalInput,
-        normalize_question, valid_question,
+        AcceptProposalInput, AcceptProposalResult, DuplicateCandidate, GraphProposal,
+        GraphSuggestion, MAX_SUGGESTIONS, ModelProposal, ProposalContext, ProposalDecision,
+        ProposalError, StartProposalInput, normalize_question, valid_question,
     },
 };
 
@@ -123,7 +123,7 @@ impl ProjectStore {
     pub(crate) fn accept_graph_proposal(
         &mut self,
         input: AcceptProposalInput,
-    ) -> Result<u32, ProposalError> {
+    ) -> Result<AcceptProposalResult, ProposalError> {
         let id =
             Uuid::parse_str(&input.proposal_id).map_err(|_| ProposalError::ProposalNotFound)?;
         if !(1..=MAX_SUGGESTIONS).contains(&input.decisions.len()) {
@@ -134,7 +134,10 @@ impl ProjectStore {
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
         let staged = read_proposal(&transaction, id)?;
         if let Some(count) = staged.accepted_count {
-            return Ok(count);
+            return Ok(AcceptProposalResult {
+                accepted_count: count,
+                created_node_ids: Vec::new(),
+            });
         }
         let project_id = Uuid::parse_str(&staged.project_id).map_err(|_| ProposalError::Storage)?;
         let target_id = Uuid::parse_str(&staged.target_id).map_err(|_| ProposalError::Storage)?;
@@ -152,6 +155,7 @@ impl ProjectStore {
             .map(|(_, question)| normalize_question(&question))
             .collect::<HashSet<_>>();
         let mut used = HashSet::new();
+        let mut created_node_ids = Vec::new();
         let now = utc_now()?;
 
         for (position, decision) in input.decisions.iter().enumerate() {
@@ -172,14 +176,16 @@ impl ProjectStore {
                         return Err(ProposalError::DuplicateQuestion);
                     }
                     let position = next_node_position(&transaction, project_id)?;
-                    insert_project_node(
+                    let id = insert_project_node(
                         &transaction,
                         project_id,
                         question.to_owned(),
                         position,
                         &now,
                     )?
-                    .id
+                    .id;
+                    created_node_ids.push(id.clone());
+                    id
                 }
                 ProposalDecision::Reuse { node_id, .. } => {
                     if !suggestion
@@ -214,7 +220,10 @@ impl ProjectStore {
             params![count, id.to_string()],
         )?;
         transaction.commit()?;
-        Ok(count)
+        Ok(AcceptProposalResult {
+            accepted_count: count,
+            created_node_ids,
+        })
     }
 }
 
@@ -539,10 +548,14 @@ mod tests {
                 new_question(&preview, 1, "How is attention scored?"),
             ],
         };
-        assert_eq!(store.accept_graph_proposal(accept()), Ok(2));
+        let first = store.accept_graph_proposal(accept()).unwrap();
+        assert_eq!(first.accepted_count, 2);
+        assert_eq!(first.created_node_ids.len(), 1);
         drop(store);
         let mut store = ProjectStore::open(&path).unwrap();
-        assert_eq!(store.accept_graph_proposal(accept()), Ok(2));
+        let second = store.accept_graph_proposal(accept()).unwrap();
+        assert_eq!(second.accepted_count, 2);
+        assert!(second.created_node_ids.is_empty());
         let graph = store.get_graph(&project.id).unwrap();
         assert_eq!(graph.nodes.len(), 3);
         assert_eq!(graph.edges.len(), 2);
@@ -658,17 +671,18 @@ mod tests {
             }),
             Err(ProposalError::InvalidDecision)
         );
-        assert_eq!(
-            store.accept_graph_proposal(AcceptProposalInput {
+        let accepted = store
+            .accept_graph_proposal(AcceptProposalInput {
                 proposal_id: preview.id.clone(),
                 decisions: vec![new_question(
                     &preview,
                     1,
-                    "How is a dot product calculated?"
+                    "How is a dot product calculated?",
                 )],
-            }),
-            Ok(1)
-        );
+            })
+            .unwrap();
+        assert_eq!(accepted.accepted_count, 1);
+        assert_eq!(accepted.created_node_ids.len(), 1);
         let graph = store.get_graph(&project.id).unwrap();
         let prerequisite = graph
             .nodes

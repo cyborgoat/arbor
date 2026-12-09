@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { useIsMutating, useQuery } from "@tanstack/react-query";
-import { BookOpen, CircleDot, Layers, MoreHorizontal, Sparkles, Trash2, X } from "lucide-react";
+import { BookOpen, CircleDot, Layers, ListTree, MoreHorizontal, Trash2, X } from "lucide-react";
 import type { Node } from "@/lib/graph.gen";
 import { attachments } from "@/lib/attachments-ipc";
 import { ActionMenu, ActionMenuItem, ActionMenuSeparator } from "@/components/ui/action-menu";
@@ -110,7 +110,7 @@ export function NodeDetailsDrawer({
                     {!isRoot && (
                       <>
                         <ActionMenuItem onSelect={onExpand} disabled={deleting}>
-                          <Sparkles className="size-4 text-primary" aria-hidden="true" /> Expand question
+                          <ListTree className="size-4 text-primary" aria-hidden="true" /> Expand question
                         </ActionMenuItem>
                         <ActionMenuSeparator />
                         <ActionMenuItem

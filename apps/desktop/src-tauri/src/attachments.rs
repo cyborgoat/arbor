@@ -47,6 +47,7 @@ pub(crate) struct Attachment {
     pub mime: String,
     pub size: u32,
     pub created_at: String,
+    pub study_guide: bool,
 }
 
 #[derive(Debug, PartialEq, Eq, Serialize)]

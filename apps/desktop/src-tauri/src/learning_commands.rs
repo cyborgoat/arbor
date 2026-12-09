@@ -11,8 +11,9 @@ use crate::{
     commands::AppState,
     learning::{
         ANSWER_TEXT_EXTENSIONS, AnswerState, AssessAnswerInput, AssessmentFeedback,
-        DeleteAssessmentInput, LearningError, NodeLearning, PickedAnswerText, SaveAnswerInput,
-        SetManualMasteryInput, answer_text_from_bytes, assessment_schema,
+        DeleteAssessmentInput, LearningError, NodeLearning, PickedAnswerText,
+        RecordUnknownAnswerInput, SaveAnswerInput, SetManualMasteryInput,
+        SetStudyGuideRevealedInput, answer_text_from_bytes, assessment_schema,
     },
     provider_commands::ProviderRuntime,
 };
@@ -40,6 +41,28 @@ pub(crate) fn save_node_answer(
         .lock()
         .map_err(|_| LearningError::Storage)?
         .save_answer(input)
+}
+
+#[tauri::command]
+pub(crate) fn record_unknown_answer(
+    state: State<'_, AppState>,
+    input: RecordUnknownAnswerInput,
+) -> Result<NodeLearning, LearningError> {
+    state
+        .lock()
+        .map_err(|_| LearningError::Storage)?
+        .record_unknown_answer(input)
+}
+
+#[tauri::command]
+pub(crate) fn set_study_guide_revealed(
+    state: State<'_, AppState>,
+    input: SetStudyGuideRevealedInput,
+) -> Result<AnswerState, LearningError> {
+    state
+        .lock()
+        .map_err(|_| LearningError::Storage)?
+        .set_study_guide_revealed(input)
 }
 
 #[tauri::command]

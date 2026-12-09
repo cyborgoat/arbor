@@ -4,6 +4,14 @@ use serde::{Deserialize, Serialize};
 #[cfg(test)]
 use ts_rs::TS;
 
+/// Default completion budget for new provider profiles.
+/// Aligns with Gemini’s common 65,536 output default and sits under OpenAI/Anthropic 128K ceilings.
+pub const DEFAULT_OUTPUT_TOKENS: u32 = 65_536;
+pub const MAX_OUTPUT_TOKENS: u32 = 131_072;
+/// Default request deadline for new provider profiles (long enough for detailed study guides).
+pub const DEFAULT_TIMEOUT_SECONDS: u32 = 300;
+pub const MAX_TIMEOUT_SECONDS: u32 = 600;
+
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[cfg_attr(test, derive(TS))]
 #[serde(rename_all = "camelCase")]
@@ -17,6 +25,22 @@ pub struct ProviderConfig {
     pub streaming: bool,
     pub structured_output: bool,
     pub tool_calling: bool,
+}
+
+impl Default for ProviderConfig {
+    fn default() -> Self {
+        Self {
+            base_url: String::new(),
+            model: String::new(),
+            context_tokens: None,
+            output_tokens: DEFAULT_OUTPUT_TOKENS,
+            timeout_seconds: DEFAULT_TIMEOUT_SECONDS,
+            temperature: None,
+            streaming: true,
+            structured_output: false,
+            tool_calling: false,
+        }
+    }
 }
 
 impl ProviderConfig {
@@ -51,11 +75,11 @@ impl ProviderConfig {
         {
             return Err(ProviderError::InvalidModel);
         }
-        if !(1..=131_072).contains(&self.output_tokens)
+        if !(1..=MAX_OUTPUT_TOKENS).contains(&self.output_tokens)
             || self
                 .context_tokens
                 .is_some_and(|limit| limit <= self.output_tokens || limit > 10_000_000)
-            || !(1..=300).contains(&self.timeout_seconds)
+            || !(1..=MAX_TIMEOUT_SECONDS).contains(&self.timeout_seconds)
             || self
                 .temperature
                 .is_some_and(|value| !(0.0..=2.0).contains(&value))
@@ -180,6 +204,15 @@ mod tests {
                 ConnectionEvent::decl(&config),
             ],
         );
+    }
+
+    #[test]
+    fn default_output_tokens_match_current_provider_ceilings() {
+        const {
+            assert!(DEFAULT_OUTPUT_TOKENS <= MAX_OUTPUT_TOKENS);
+        }
+        assert_eq!(ProviderConfig::default().output_tokens, DEFAULT_OUTPUT_TOKENS);
+        assert_eq!(MAX_OUTPUT_TOKENS, 131_072);
     }
 
     #[test]

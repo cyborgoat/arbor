@@ -4,15 +4,19 @@ import type { ProviderError } from "./provider.gen";
 
 export type SaveAnswerInput = { nodeId: string, text: string, };
 
+export type RecordUnknownAnswerInput = { nodeId: string, };
+
 export type AssessAnswerInput = { nodeId: string, runId: string, answerRevision: number, };
 
 export type DeleteAssessmentInput = { assessmentId: string, };
 
 export type SetManualMasteryInput = { nodeId: string, masteryLevel: number | null, };
 
+export type SetStudyGuideRevealedInput = { nodeId: string, revealed: boolean, };
+
 export type PickedAnswerText = { text: string, };
 
-export type AnswerState = { text: string, revision: number, masteryLevel: number, manualMasteryLevel: number | null, assessedMasteryLevel: number, masteryRevision: number | null, };
+export type AnswerState = { text: string, revision: number, masteryLevel: number, manualMasteryLevel: number | null, assessedMasteryLevel: number, masteryRevision: number | null, studyGuideRevealed: boolean, };
 
 export type NodeLearning = { answer: AnswerState, assessments: Array<Assessment>, };
 
