@@ -17,6 +17,7 @@ import {
   type DefaultProjectMode,
 } from "@/features/settings/preferences";
 import { providerProfilesQuery, ProviderSettingsPanel } from "@/features/settings/provider-settings";
+import { SearchSettingsPanel } from "@/features/settings/search-settings";
 
 const shortcuts = [
   { keys: "⌘B", label: "Toggle sidebar" },
@@ -32,7 +33,7 @@ export function SettingsPage() {
     <main className="page-enter mx-auto w-full max-w-[46rem] px-5 pt-8 pb-14 sm:px-8 sm:pt-10">
       <h1 className="arbor-heading-page text-primary">Settings</h1>
       <p className="mt-1.5 mb-6 text-[15px] leading-relaxed text-muted-foreground">
-        Manage AI provider profiles, workspace preferences, and local data.
+        Manage AI providers, optional web search, workspace preferences, and local data.
       </p>
 
       <Tabs defaultValue="providers" className="gap-5">
@@ -52,7 +53,10 @@ export function SettingsPage() {
         </TabsList>
 
         <TabsContent value="providers">
-          <ProviderSettingsPanel />
+          <div className="space-y-5">
+            <ProviderSettingsPanel />
+            <SearchSettingsPanel />
+          </div>
         </TabsContent>
 
         <TabsContent value="workspace">

@@ -18,6 +18,7 @@ mod layout;
 mod learning;
 mod proposals;
 mod provider;
+mod search;
 mod setup;
 
 use layout::{load_center, load_layout_routes, read_node_positions, write_node_position};
@@ -37,6 +38,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0012_assessment_answer_snapshots.sql"),
     include_str!("../migrations/0013_manual_mastery.sql"),
     include_str!("../migrations/0014_study_guide_reveal.sql"),
+    include_str!("../migrations/0015_web_search_settings.sql"),
 ];
 
 #[derive(Debug, thiserror::Error)]

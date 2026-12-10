@@ -1,8 +1,26 @@
+import type { StudyGuideEvent } from "@/lib/study-guides.gen";
+
 export type PendingStudyGuide = {
   projectId: string;
   nodeId: string;
   runId: string;
+  status: string;
 };
+
+export function studyGuideEventLabel(event: StudyGuideEvent): string {
+  switch (event.type) {
+    case "preparing":
+      return "Preparing…";
+    case "searchingWeb":
+      return "Searching the web…";
+    case "webResultsFound":
+      return event.count === 1 ? "1 result found" : `${event.count} results found`;
+    case "generating":
+      return "Generating result…";
+    case "writingFile":
+      return "Writing file…";
+  }
+}
 
 const pendingByNode = new Map<string, PendingStudyGuide>();
 const listeners = new Set<() => void>();
@@ -13,8 +31,20 @@ function emit() {
   for (const listener of listeners) listener();
 }
 
-export function beginStudyGuidePending(entry: PendingStudyGuide) {
-  pendingByNode.set(entry.nodeId, entry);
+export function beginStudyGuidePending(entry: Omit<PendingStudyGuide, "status"> & { status?: string }) {
+  pendingByNode.set(entry.nodeId, {
+    projectId: entry.projectId,
+    nodeId: entry.nodeId,
+    runId: entry.runId,
+    status: entry.status ?? "Preparing…",
+  });
+  emit();
+}
+
+export function updateStudyGuidePendingStatus(nodeId: string, runId: string, status: string) {
+  const current = pendingByNode.get(nodeId);
+  if (!current || current.runId !== runId) return;
+  pendingByNode.set(nodeId, { ...current, status });
   emit();
 }
 

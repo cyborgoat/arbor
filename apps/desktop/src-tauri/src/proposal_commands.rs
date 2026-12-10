@@ -12,6 +12,7 @@ use crate::{
         ProposalEvent, StartProposalInput, model_schema,
     },
     provider_commands::ProviderRuntime,
+    search_commands,
 };
 
 #[derive(Default)]
@@ -102,7 +103,10 @@ async fn generate(
         .await
         .ok_or(ProviderError::Cancelled)?
         .map_err(|_| ProposalError::Storage)??;
-    let (instructions, data) = context.prompts();
+    let web_sources =
+        search_commands::maybe_web_sources(app, &context.question, context.goal.as_deref(), cancel)
+            .await;
+    let (instructions, data) = context.prompts(web_sources.as_deref());
     let provider = app.state::<ProviderRuntime>();
     let output: ModelProposal = provider
         .gateway()?

@@ -2,6 +2,8 @@ import { toast } from "sonner";
 import {
   beginStudyGuidePending,
   endStudyGuidePending,
+  studyGuideEventLabel,
+  updateStudyGuidePendingStatus,
 } from "@/features/learning/study-guide-pending";
 import { studyGuides } from "@/lib/study-guide-ipc";
 
@@ -14,10 +16,8 @@ export function queueStudyGuides(projectId: string, nodeIds: string[]) {
       const runId = crypto.randomUUID();
       beginStudyGuidePending({ projectId, nodeId, runId });
       try {
-        await studyGuides.generate({
-          projectId,
-          nodeId,
-          runId,
+        await studyGuides.generate({ projectId, nodeId, runId }, (event) => {
+          updateStudyGuidePendingStatus(nodeId, runId, studyGuideEventLabel(event));
         });
       } catch {
         failed += 1;

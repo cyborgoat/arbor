@@ -264,7 +264,7 @@ async fn graph_generation_repairs_malformed_json_and_validates_the_model_contrac
         question: "How is attention scored?".into(),
         goal: Some("Explain Transformers".into()),
     };
-    let (instructions, data) = context.prompts();
+    let (instructions, data) = context.prompts(None);
     let result: ModelProposal = ProviderGateway::new()
         .unwrap()
         .generate_json(
@@ -312,13 +312,13 @@ async fn answer_assessment_retries_unsupported_evidence() {
         question: "What causes tides?".into(),
         answer: "The Moon's gravity causes tides.".into(),
     };
-    let (instructions, data) = context.prompts();
+    let (instructions, data) = context.prompts(None);
     let feedback: AssessmentFeedback = ProviderGateway::new()
         .unwrap()
         .generate_json(
             &config,
             None,
-            (instructions, &data),
+            (&instructions, &data),
             assessment_schema(),
             &CancellationToken::new(),
             |feedback| context.validate(feedback),

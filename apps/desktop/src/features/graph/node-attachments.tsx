@@ -23,7 +23,9 @@ import {
   beginStudyGuidePending,
   endStudyGuidePending,
   getStudyGuidePendingSnapshot,
+  studyGuideEventLabel,
   subscribeStudyGuidePending,
+  updateStudyGuidePendingStatus,
 } from "@/features/learning/study-guide-pending";
 import {
   attachmentKindLabel,
@@ -81,7 +83,9 @@ export function NodeAttachments({ projectId, nodeId }: AttachmentNode) {
       const runId = crypto.randomUUID();
       beginStudyGuidePending({ projectId, nodeId, runId });
       try {
-        return await studyGuides.generate({ projectId, nodeId, runId });
+        return await studyGuides.generate({ projectId, nodeId, runId }, (event) => {
+          updateStudyGuidePendingStatus(nodeId, runId, studyGuideEventLabel(event));
+        });
       } finally {
         endStudyGuidePending(nodeId, runId);
       }
@@ -177,7 +181,11 @@ export function NodeAttachments({ projectId, nodeId }: AttachmentNode) {
               }}
             >
               <NotebookPen className="size-3.5" aria-hidden="true" />
-              {generating ? <span className="shimmer">Generating…</span> : "Generate study guide"}
+              {generating ? (
+                <span className="shimmer">{pendingGuide?.status ?? "Generating…"}</span>
+              ) : (
+                "Generate study guide"
+              )}
             </Button>
           )}
           <Button
@@ -233,6 +241,7 @@ export function NodeAttachments({ projectId, nodeId }: AttachmentNode) {
         <ul className="-mx-2 divide-y divide-border/60">
           {generating && !regeneratingExisting && (
             <StudyGuideGeneratingRow
+              status={pendingGuide?.status}
               cancelling={cancelling}
               onCancel={pendingGuide ? () => cancelGuide.mutate(pendingGuide.runId) : undefined}
             />
@@ -253,6 +262,7 @@ export function NodeAttachments({ projectId, nodeId }: AttachmentNode) {
               return (
                 <StudyGuideGeneratingRow
                   key={file.id}
+                  status={pendingGuide?.status}
                   cancelling={cancelling}
                   onCancel={pendingGuide ? () => cancelGuide.mutate(pendingGuide.runId) : undefined}
                 />
@@ -363,23 +373,26 @@ export function NodeAttachments({ projectId, nodeId }: AttachmentNode) {
 }
 
 function StudyGuideGeneratingRow({
+  status,
   cancelling,
   onCancel,
 }: {
+  status?: string;
   cancelling: boolean;
   onCancel?: () => void;
 }) {
+  const label = cancelling ? "Cancelling…" : status ?? "Generating…";
   return (
     <li
       className="flex min-w-0 items-center gap-2.5 rounded-lg px-2 py-2.5"
       aria-busy="true"
-      aria-label="Generating study guide"
+      aria-label={label}
     >
       <Skeleton className="size-7 shrink-0 rounded-lg" />
       <div className="min-w-0 flex-1 space-y-1.5">
         <Skeleton className="h-1.5 w-[11rem] max-w-full rounded-full" />
         <p role="status" className="shimmer truncate text-xs text-muted-foreground">
-          {cancelling ? "Cancelling…" : "Generating…"}
+          {label}
         </p>
       </div>
       {onCancel && (

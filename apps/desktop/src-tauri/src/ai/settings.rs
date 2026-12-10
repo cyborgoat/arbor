@@ -211,7 +211,10 @@ mod tests {
         const {
             assert!(DEFAULT_OUTPUT_TOKENS <= MAX_OUTPUT_TOKENS);
         }
-        assert_eq!(ProviderConfig::default().output_tokens, DEFAULT_OUTPUT_TOKENS);
+        assert_eq!(
+            ProviderConfig::default().output_tokens,
+            DEFAULT_OUTPUT_TOKENS
+        );
         assert_eq!(MAX_OUTPUT_TOKENS, 131_072);
     }
 

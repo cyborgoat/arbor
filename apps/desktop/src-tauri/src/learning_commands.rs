@@ -16,6 +16,7 @@ use crate::{
         SetStudyGuideRevealedInput, answer_text_from_bytes, assessment_schema,
     },
     provider_commands::ProviderRuntime,
+    search_commands,
 };
 
 #[derive(Default)]
@@ -104,14 +105,16 @@ async fn generate(
         .await
         .ok_or(ProviderError::Cancelled)?
         .map_err(|_| LearningError::Storage)??;
-    let (instructions, data) = context.prompts();
+    let web_sources =
+        search_commands::maybe_web_sources(app, &context.question, None, cancel).await;
+    let (instructions, data) = context.prompts(web_sources.as_deref());
     let output: AssessmentFeedback = app
         .state::<ProviderRuntime>()
         .gateway()?
         .generate_json(
             &config,
             authorization.as_ref(),
-            (instructions, &data),
+            (&instructions, &data),
             assessment_schema(),
             cancel,
             |output| context.validate(output),

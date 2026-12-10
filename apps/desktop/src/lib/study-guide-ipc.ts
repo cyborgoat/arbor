@@ -1,14 +1,15 @@
-import { invoke, isTauri } from "@tauri-apps/api/core";
+import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
 import { providerErrorMessages } from "./provider-ipc";
 import type {
   GenerateStudyGuideInput,
   StudyGuideAttachment,
   StudyGuideError,
+  StudyGuideEvent,
 } from "./study-guides.gen";
 
 interface StudyGuideCommands {
   generate_node_study_guide: {
-    args: { input: GenerateStudyGuideInput };
+    args: { input: GenerateStudyGuideInput; onEvent: Channel<StudyGuideEvent> };
     result: StudyGuideAttachment;
   };
   cancel_study_guide_generation: { args: { runId: string }; result: void };
@@ -57,6 +58,13 @@ async function call<C extends keyof StudyGuideCommands>(
 }
 
 export const studyGuides = {
-  generate: (input: GenerateStudyGuideInput) => call("generate_node_study_guide", { input }),
+  generate: (
+    input: GenerateStudyGuideInput,
+    onEvent?: (event: StudyGuideEvent) => void,
+  ) =>
+    call("generate_node_study_guide", {
+      input,
+      onEvent: new Channel(onEvent ?? (() => {})),
+    }),
   cancel: (runId: string) => call("cancel_study_guide_generation", { runId }),
 };

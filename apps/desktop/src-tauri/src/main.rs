@@ -15,6 +15,8 @@ mod projects;
 mod proposal_commands;
 mod proposals;
 mod provider_commands;
+mod search;
+mod search_commands;
 mod setup;
 mod storage;
 mod study_guide_commands;
@@ -57,6 +59,7 @@ fn main() {
             app.manage(Mutex::new(store));
             app.manage(bundle_commands::PendingBundleImport::default());
             app.manage(provider_commands::ProviderRuntime::default());
+            app.manage(search_commands::SearchRuntime::default());
             app.manage(proposal_commands::ProposalRuns::default());
             app.manage(learning_commands::AssessmentRun::default());
             app.manage(study_guide_commands::StudyGuideRun::default());
@@ -89,6 +92,9 @@ fn main() {
             provider_commands::delete_provider_profile,
             provider_commands::start_provider_test,
             provider_commands::cancel_provider_test,
+            search_commands::get_search_settings,
+            search_commands::save_search_settings,
+            search_commands::test_web_search,
             proposal_commands::start_graph_proposal,
             proposal_commands::start_setup_questions,
             proposal_commands::cancel_graph_proposal,

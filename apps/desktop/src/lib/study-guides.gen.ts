@@ -6,4 +6,6 @@ export type GenerateStudyGuideInput = { projectId: string, nodeId: string, runId
 
 export type StudyGuideAttachment = { id: string, filename: string, };
 
+export type StudyGuideEvent = { "type": "preparing" } | { "type": "searchingWeb" } | { "type": "webResultsFound", count: number, } | { "type": "generating" } | { "type": "writingFile" };
+
 export type StudyGuideError = { "code": "provider", "detail": ProviderError } | { "code": "nodeNotFound" } | { "code": "inProgress" } | { "code": "invalidReview" } | { "code": "unsupported" } | { "code": "tooLarge" } | { "code": "storage" };
