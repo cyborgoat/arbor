@@ -172,7 +172,9 @@ function MarkdownEditor({
     return () => wrapper.removeEventListener("wheel", onWheel);
   }, []);
 
-  function handleChange(markdown: string) {
+  function handleChange(markdown: string, initialMarkdownNormalize: boolean) {
+    // Opening a file must never rewrite it or strip the unique seed of a new note.
+    if (initialMarkdownNormalize) return;
     lastEmittedRef.current = markdown;
     onChange(markdown);
   }

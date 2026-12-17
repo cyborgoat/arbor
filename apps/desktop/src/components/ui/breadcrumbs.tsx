@@ -63,10 +63,12 @@ export function Breadcrumbs({
 
 export function PageChrome({
   breadcrumbs,
+  leading,
   actions,
   className,
 }: {
   breadcrumbs: BreadcrumbItem[];
+  leading?: ReactNode;
   actions?: ReactNode;
   className?: string;
 }) {
@@ -77,6 +79,7 @@ export function PageChrome({
         className,
       )}
     >
+      {leading}
       <Breadcrumbs items={breadcrumbs} className="min-w-0 flex-1 overflow-hidden" />
       {actions ? <div className="shrink-0">{actions}</div> : null}
     </header>

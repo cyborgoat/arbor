@@ -2,11 +2,11 @@ import { CircleDot, Link2, ListTree, Plus, Search, Undo2 } from "lucide-react";
 import { Breadcrumbs } from "@/components/ui/breadcrumbs";
 import { ActionMenu, ActionMenuItem } from "@/components/ui/action-menu";
 import { Button } from "@/components/ui/button";
+import { SidebarTrigger } from "@/components/ui/sidebar";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { homeCrumb, projectCrumb, projectsCrumb } from "@/features/navigation/crumbs";
+import { projectsCrumb } from "@/features/navigation/crumbs";
 
 interface GraphToolbarProps {
-  projectId: string;
   projectTitle: string;
   centerQuestion: string;
   centeredOnTopic: boolean;
@@ -20,7 +20,6 @@ interface GraphToolbarProps {
 }
 
 export function GraphToolbar({
-  projectId,
   projectTitle,
   centerQuestion,
   centeredOnTopic,
@@ -34,15 +33,10 @@ export function GraphToolbar({
 }: GraphToolbarProps) {
   return (
     <header className="z-20 flex h-13 shrink-0 items-center gap-2 border-b border-border/80 bg-card/85 px-3 backdrop-blur-md sm:px-4">
+      <SidebarTrigger />
       <div className="min-w-0 flex-1">
         <h1 id="project-title" className="sr-only">{projectTitle}</h1>
-        <Breadcrumbs
-          items={[
-            homeCrumb(),
-            projectsCrumb(),
-            projectCrumb(projectId, projectTitle, { current: true }),
-          ]}
-        />
+        <Breadcrumbs items={[projectsCrumb(), { label: projectTitle }]} />
         {(!centeredOnTopic || centerQuestion !== projectTitle) && (
           <p
             className="mt-0.5 flex items-center gap-1 text-[11px] leading-tight text-muted-foreground"

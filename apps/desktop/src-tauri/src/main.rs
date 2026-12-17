@@ -5,6 +5,7 @@ mod attachment_commands;
 mod attachments;
 mod bundle_commands;
 mod commands;
+mod folder_commands;
 mod graph;
 #[cfg(test)]
 mod ipc_contracts;
@@ -57,6 +58,7 @@ fn main() {
             fs::create_dir_all(&data_directory)?;
             let store = storage::ProjectStore::open(&data_directory.join("arbor.sqlite3"))?;
             app.manage(Mutex::new(store));
+            app.manage(folder_commands::FolderLock::default());
             app.manage(bundle_commands::PendingBundleImport::default());
             app.manage(provider_commands::ProviderRuntime::default());
             app.manage(search_commands::SearchRuntime::default());
@@ -66,6 +68,11 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            folder_commands::get_project_folder,
+            folder_commands::choose_project_folder,
+            folder_commands::disconnect_project_folder,
+            folder_commands::sync_project_folder,
+            folder_commands::open_project_folder,
             commands::create_project,
             commands::list_projects,
             commands::get_project,

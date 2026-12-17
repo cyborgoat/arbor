@@ -3,7 +3,7 @@ import { ArrowLeft, Check } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
 import { PageChrome } from "@/components/ui/breadcrumbs";
 import { Button } from "@/components/ui/button";
-import { homeCrumb, projectCrumb, projectsCrumb, setupCrumb } from "@/features/navigation/crumbs";
+import { projectCrumb, projectsCrumb } from "@/features/navigation/crumbs";
 
 const steps = ["Generate questions", "Review questions", "Write answers"];
 
@@ -38,14 +38,13 @@ export function SetupFrame({
     <div className="flex h-full min-h-0 flex-col">
       <PageChrome
         breadcrumbs={[
-          homeCrumb(),
           projectsCrumb(),
           projectCrumb(projectId, project),
-          setupCrumb(true),
+          { label: "Setup" },
         ]}
         actions={
           <Button asChild variant="ghost" size="compact">
-            <Link to="/projects">
+            <Link to="/">
               <ArrowLeft className="size-3.5" aria-hidden="true" /> All projects
             </Link>
           </Button>

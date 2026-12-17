@@ -5,6 +5,11 @@
   "permissions": [
     "core:event:allow-listen",
     "core:window:allow-destroy",
+    "allow-get-project-folder",
+    "allow-choose-project-folder",
+    "allow-disconnect-project-folder",
+    "allow-sync-project-folder",
+    "allow-open-project-folder",
     "allow-create-project",
     "allow-list-projects",
     "allow-get-project",

@@ -24,7 +24,7 @@ import { graphPositionKey, graphQuery, useCreateEdge, useDeleteNode, useSaveGrap
 import { GraphCanvas } from "./graph-canvas";
 import { AddNodeDialog, LinkNodesDialog } from "./graph-edit-dialog";
 import { GraphToolbar } from "./graph-toolbar";
-import { NodeDetailsDrawer, type NodeDetailsSection } from "./node-details-drawer";
+import { NodeDetailsDialog, type NodeDetailsSection } from "./node-details-dialog";
 import { nodeContextActions } from "./node-context-actions";
 import { NodeListDialog } from "./node-list-dialog";
 import { ProposalDialog } from "./proposal-dialog";
@@ -174,7 +174,6 @@ export function GraphWorkspace({ projectId }: { projectId: string }) {
   return (
     <main className="flex min-h-0 flex-1 flex-col" aria-labelledby="project-title">
       <GraphToolbar
-        projectId={projectId}
         projectTitle={project.data.title}
         centerQuestion={center?.question ?? project.data.root.question}
         centeredOnTopic={centerId === rootId}
@@ -225,7 +224,7 @@ export function GraphWorkspace({ projectId }: { projectId: string }) {
       </div>
 
       {selectedNode && (
-        <NodeDetailsDrawer
+        <NodeDetailsDialog
           key={`${selectedNode.id}:${selection?.section ?? "mastery"}`}
           projectId={projectId}
           node={selectedNode}
@@ -290,7 +289,7 @@ export function GraphWorkspace({ projectId }: { projectId: string }) {
           onClose={() => setProposalTarget(null)}
           onAccepted={(count, createdNodeIds) => {
             toast.success(`Added ${count} ${count === 1 ? "prerequisite" : "prerequisites"}.`);
-            queueStudyGuides(projectId, createdNodeIds);
+            queueStudyGuides(client, projectId, createdNodeIds);
             setProposalTarget(null);
           }}
         />

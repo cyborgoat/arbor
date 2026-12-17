@@ -88,7 +88,7 @@ function QuestionCard({ id, data, selected }: NodeProps<QuestionNode>) {
           <FileText size={15} aria-hidden="true" /> Open node details
         </ContextMenuItem>
         <ContextMenuItem onSelect={() => actions.openDetails(id, "materials")}>
-          <Paperclip size={15} aria-hidden="true" /> Materials
+          <Paperclip size={15} aria-hidden="true" /> Manage files
         </ContextMenuItem>
         {!data.isCenter && (
           <ContextMenuItem disabled={!actions.canArrange} onSelect={() => actions.setCenter(id)}>

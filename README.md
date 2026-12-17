@@ -17,21 +17,39 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-## Usage
+## Start a project
 
-On the home screen, enter **How do forests recover after a fire?** under **Topic or question** and choose **Create manually**. Arbor opens a graph with your topic as its first node. Open the topic node, choose **Assess answer**, write an explanation (or attach a text or Markdown file), and start the assessment. Mastery is recorded automatically when the assessment finishes.
+1. On **Recent projects**, choose **New project**. Enter a question such as *How do forests recover after a fire?* and choose **Create manually** to work offline.
+2. In **Explorer**, hover over the topic folder or focus it with the keyboard. Choose **New Markdown**, name the note, and start writing. Arbor saves edits automatically.
+3. Select the project name at the top of Explorer to return to the graph. Open the topic node to review the question and choose **Manage files** to see the note.
+4. Relaunch Arbor and reopen the project from the grid. Search by title or learning goal, or filter by **Pinned** or **In setup**.
 
-> Surviving plants resprout and new seedlings establish where light reaches the ground.
+## Work with the graph and files
 
-Quit and relaunch Arbor. Open the project from **Recent projects** and open the topic again to see the assessment in progress history.
+Each project opens on its graph. Explorer groups files by question, with the project topic first. Opening a file replaces the graph in the main workspace. Returning to the graph restores the view you were using.
 
-## Features
+- Expand a folder to open a note, a study guide, or an attachment. **Add File** accepts text, Markdown, images, and PDFs up to 10 MiB each. Preview text and images in Arbor or save a copy of any attachment.
+- Hover over a two-line folder label to read the full question. Drag the right edge of Explorer to resize it or double-click to reset its width. Press **⌘B** or **Ctrl+B** outside the editor to toggle Explorer.
+- Use **↑** and **↓** to move between rows and **←** and **→** to collapse and expand folders. The chevron beside the project name toggles the whole tree.
+- Open a graph node to see the question, learning goal, mastery, and assessment history in a dialog. **Manage files** also lets you generate a Markdown study guide. Reading it leaves mastery unchanged.
+
+## Learning and project management
 
 - Build and edit a graph offline with prerequisite and related links. Use **Find nodes**, filter by depth and branch direction, or arrange the graph around a question. Graph cards express mastery through card color, with a highlighted **Topic** badge on the project root and a manual-mastery indicator when overridden.
-- Open a node in a side drawer for the project learning goal, mastery selector, assessment history, related files, and notes. Attach text, Markdown, images, and PDFs up to 10 MiB each. Preview text and images in Arbor or save a local copy of any attachment.
-- Use **Create with AI** to generate starter questions, edit or remove suggestions, answer each one or choose **I don’t know**, then **Initialize project**. Initialization finishes setup, shows per-question assessment progress, then an onboarding summary of starter mastery before you enter the learning map. Resume unfinished setup from **Recent projects**, go back from review to regenerate, or continue manually. Optional AI study guides are Markdown materials on each question; mastery still comes only from your answers.
-- From **Projects**, open a project’s actions menu and choose **Export bundle** to save its graph, learning history, and attachments in a single `.arbor` file. Choose **Import project** to open a bundle offline. If the project already exists, keep both copies or replace the existing project. [Project bundle format](specs/adr/0008-project-bundles.md)
-- Review AI-suggested prerequisites before adding them to an existing graph. **Assess answer** opens a dialog to type or attach a text answer; Arbor records the proposed mastery level automatically and keeps answer snapshots in history. A node defaults to its highest assessed mastery level, and you can manually adjust mastery (or reset back to the highest assessed level) from the node drawer. Deleting an assessment falls back to the highest remaining record. Editing the current answer marks older assessments stale without erasing history.
+- Use **Create with AI** to generate starter questions, edit or remove suggestions, answer each one or choose **I don’t know**, then **Initialize project**. Initialization finishes setup, shows per-question assessment progress, then an onboarding summary of starter mastery before you enter the learning map. Resume unfinished setup from **Recent projects**, go back from review to regenerate, or continue manually.
+- From **Recent projects**, open a project’s actions menu and choose **Export bundle** to save its graph, learning history, and attachments in a single `.arbor` file. Choose **Import project** to open a bundle offline. If the project already exists, keep both copies or replace the existing project. [Project bundle format](specs/adr/0008-project-bundles.md)
+- Review AI-suggested prerequisites before adding them to an existing graph. **Assess answer** opens a dialog to type or attach a text answer. Arbor records the proposed mastery level automatically and keeps answer snapshots in history. A node defaults to its highest assessed mastery level, and you can manually adjust mastery (or reset back to the highest assessed level) from the node dialog. Deleting an assessment falls back to the highest remaining record. Editing the current answer marks older assessments stale without erasing history.
+
+## Browse project files outside Arbor
+
+In **Settings → Workspace → Project files**, choose a private folder for all projects. **Open folder** reveals it in your file manager. Anyone with access to that folder can read the copies, including cloud services that sync the folder.
+
+Each project has a directory with one subfolder per question. Short IDs distinguish similar names. These folders contain attachments, study guides, and any existing node notes.
+
+- Edit an existing `.md` or `.markdown` file in any editor. Save it as nonempty UTF-8 text up to 10 MiB. Arbor checks for changes about every ten seconds while running, on launch, and when you choose **Sync now**. Click **Done** in Arbor to finish an active edit before importing changes for that node.
+- If both versions changed, Arbor writes its version to the original path and saves the outside version beside it as **External edit**. Compare the two files to merge changes. Plain text, images, and PDFs are exported only.
+- Create, rename, and remove files in Arbor. New files dropped into the folder are ignored, and missing copies are recreated. Old copies can remain after a rename, deletion, folder change, or disconnect.
+- Use **Export bundle** to back up the graph, answers, and history along with the files. [Project folder design](specs/adr/0011-project-folder.md)
 
 ## Configuration
 

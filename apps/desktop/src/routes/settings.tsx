@@ -16,6 +16,7 @@ import {
   useAppPreferences,
   type DefaultProjectMode,
 } from "@/features/settings/preferences";
+import { ProjectFolderSettings } from "@/features/settings/project-folder";
 import { providerProfilesQuery, ProviderSettingsPanel } from "@/features/settings/provider-settings";
 import { SearchSettingsPanel } from "@/features/settings/search-settings";
 
@@ -76,6 +77,7 @@ function WorkspaceSettingsTab() {
 
   return (
     <div className="space-y-4">
+      <ProjectFolderSettings />
       <Card>
         <CardHeader>
           <CardTitle>Project & canvas</CardTitle>

@@ -17,7 +17,7 @@ describe("study-guide-pending", () => {
   it("tracks and clears in-flight generation per node", () => {
     const entry = { projectId: "p1", nodeId: "n1", runId: "r1" };
     beginStudyGuidePending(entry);
-    expect(getStudyGuidePending("n1")).toEqual(entry);
+    expect(getStudyGuidePending("n1")).toEqual({ ...entry, status: "Preparing…" });
     endStudyGuidePending("n1", "r1");
     expect(getStudyGuidePending("n1")).toBeUndefined();
   });

@@ -1,10 +1,10 @@
 import { useForm } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { ArrowUpRight, Sprout } from "lucide-react";
+import { ArrowUpRight, Sprout, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Dialog, DialogClose, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -12,7 +12,7 @@ import { useAppPreferences } from "@/features/settings/preferences";
 import { projects } from "@/lib/project-ipc";
 import { projectDetails, projectList } from "./queries";
 
-export function CreateProjectForm() {
+export function CreateProjectDialog({ onClose }: { onClose: () => void }) {
   const { defaultProjectMode } = useAppPreferences();
   const preferManual = defaultProjectMode === "manual";
   const queryClient = useQueryClient();
@@ -43,26 +43,31 @@ export function CreateProjectForm() {
   });
 
   return (
-    <Card>
-      <form
-        aria-labelledby="create-title"
-        onSubmit={(event) => {
-          event.preventDefault();
-          const submitter = (event.nativeEvent as SubmitEvent).submitter;
-          const explicit = submitter?.getAttribute("value");
-          const guided = explicit ? explicit !== "manual" : !preferManual;
-          void form.handleSubmit({ guided });
-        }}
-      >
-        <CardHeader className="pb-3">
-          <CardTitle id="create-title" className="flex items-center gap-2.5 text-base">
-            <span className="grid size-7 place-items-center rounded-lg bg-accent text-primary">
-              <Sprout className="size-4" aria-hidden="true" />
-            </span>
-            New project
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
+    <Dialog open onOpenChange={(open) => { if (!open && !create.isPending) onClose(); }}>
+      <DialogContent className="max-w-xl overflow-y-auto" onOpenAutoFocus={(event) => {
+        event.preventDefault();
+        document.getElementById("project-title")?.focus();
+      }}>
+        <DialogHeader className="flex-row items-center justify-between">
+          <DialogTitle className="flex items-center gap-2">
+            <Sprout className="size-5 text-primary" aria-hidden="true" /> New project
+          </DialogTitle>
+          <DialogClose asChild>
+            <Button variant="ghost" size="icon-sm" disabled={create.isPending} aria-label="Close">
+              <X className="size-4" aria-hidden="true" />
+            </Button>
+          </DialogClose>
+        </DialogHeader>
+        <form
+          className="p-5"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const submitter = (event.nativeEvent as SubmitEvent).submitter;
+            const explicit = submitter?.getAttribute("value");
+            const guided = explicit ? explicit !== "manual" : !preferManual;
+            void form.handleSubmit({ guided });
+          }}
+        >
           <fieldset className="flex min-w-0 flex-col gap-4" disabled={create.isPending}>
             <form.Field
               name="title"
@@ -159,8 +164,8 @@ export function CreateProjectForm() {
             </div>
           </fieldset>
           {create.error && <p role="alert" className="mt-3 text-sm text-destructive">{create.error.message}</p>}
-        </CardContent>
-      </form>
-    </Card>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }

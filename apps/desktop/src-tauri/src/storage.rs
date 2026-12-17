@@ -14,6 +14,7 @@ use crate::projects::{
 
 mod attachments;
 pub(crate) mod bundle;
+pub(crate) mod folder;
 mod layout;
 mod learning;
 mod proposals;
@@ -39,6 +40,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0013_manual_mastery.sql"),
     include_str!("../migrations/0014_study_guide_reveal.sql"),
     include_str!("../migrations/0015_web_search_settings.sql"),
+    include_str!("../migrations/0016_project_folder.sql"),
 ];
 
 #[derive(Debug, thiserror::Error)]

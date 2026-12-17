@@ -1,44 +1,45 @@
-import { Outlet, useMatch, useRouterState } from "@tanstack/react-router";
+import { Outlet, useMatch } from "@tanstack/react-router";
 import { PageChrome } from "@/components/ui/breadcrumbs";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
-import { shellBreadcrumbs } from "@/features/navigation/crumbs";
-import { AppSidebar } from "@/features/projects/project-sidebar";
-import { cn } from "@/lib/utils";
+import { GraphViewProvider } from "@/features/graph/graph-view";
+import { projectsCrumb } from "@/features/navigation/crumbs";
+import { ProjectFolderSync } from "@/features/settings/project-folder";
+import { ProjectSidebar } from "@/features/projects/project-sidebar";
 
 export function Shell() {
-  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  return (
+    <>
+      <ProjectFolderSync />
+      <Layout />
+    </>
+  );
+}
+
+function Layout() {
   const workspace = useMatch({ from: "/projects/$projectId", shouldThrow: false });
   const material = useMatch({
     from: "/projects/$projectId/nodes/$nodeId/materials/$materialId",
     shouldThrow: false,
   });
-  const isHome = pathname === "/";
-  const isProjects = Boolean(useMatch({ from: "/projects", shouldThrow: false })) && pathname === "/projects";
-  const isSettings = Boolean(useMatch({ from: "/settings", shouldThrow: false }));
-  const isSetup = Boolean(useMatch({ from: "/projects/$projectId/setup", shouldThrow: false }));
+  const settings = useMatch({ from: "/settings", shouldThrow: false });
+  const projectId = workspace?.params.projectId ?? material?.params.projectId;
 
-  // Workspace, setup, and materials own their chrome (toolbar / PageChrome).
-  const hideChrome = Boolean(workspace || material || isSetup);
-  const nestScroll = isSetup;
+  if (!projectId) {
+    return (
+      <div className="flex h-dvh flex-col overflow-auto">
+        {settings && <PageChrome breadcrumbs={[projectsCrumb(), { label: "Settings" }]} />}
+        <Outlet />
+      </div>
+    );
+  }
 
   return (
-    <SidebarProvider>
-      <AppSidebar />
+    <SidebarProvider key={projectId}>
+      <ProjectSidebar projectId={projectId} active={material?.params} />
       <SidebarInset>
-        {!hideChrome && (
-          <PageChrome
-            breadcrumbs={shellBreadcrumbs({ isHome, isProjects, isSettings })}
-            className="h-13 items-center px-3 py-0 sm:px-4"
-          />
-        )}
-        <div
-          className={cn(
-            "flex min-h-0 min-w-0 flex-1 flex-col",
-            nestScroll ? "overflow-hidden" : "overflow-auto",
-          )}
-        >
+        <GraphViewProvider>
           <Outlet />
-        </div>
+        </GraphViewProvider>
       </SidebarInset>
     </SidebarProvider>
   );

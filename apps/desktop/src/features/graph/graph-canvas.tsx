@@ -19,6 +19,7 @@ import { useAppPreferences } from "@/features/settings/preferences";
 import type { NodePosition, ProjectGraph } from "@/lib/graph.gen";
 import { graphEdgeTypes, graphNodeTypes, toFlowEdges, toFlowNodes, type GraphEdge, type QuestionNode } from "./graph-elements";
 import { GraphExpansionControls } from "./graph-expansion-controls";
+import { useGraphView } from "./graph-view";
 import { graphCardSize } from "./graph-layout";
 import { clampGraphDepth, fullGraphView, getGraphDepths, getVisibleNodeIds } from "./graph-visibility";
 import { useDeleteEdge, useUpdateNodePosition } from "./queries";
@@ -53,7 +54,9 @@ export function GraphCanvas({
 }: GraphCanvasProps) {
   const depths = useMemo(() => getGraphDepths(graph), [graph]);
   const { showCanvasGrid } = useAppPreferences();
-  const [savedView, setView] = useState(() => ({ ...fullGraphView, centerNodeId: graph.centerNodeId }));
+  const session = useGraphView();
+  const [initial] = useState(() => session?.view?.filters.centerNodeId === graph.centerNodeId ? session.view : undefined);
+  const [savedView, setView] = useState(() => initial?.filters ?? { ...fullGraphView, centerNodeId: graph.centerNodeId });
   const depth = clampGraphDepth(savedView.depth, depths);
   let view = savedView;
   if (savedView.centerNodeId !== graph.centerNodeId) {
@@ -78,7 +81,7 @@ export function GraphCanvas({
   const canvasEdges = useMemo(() => edges.map((edge) =>
     visibleEdgeIds.has(edge.id) ? edge : { ...edge, hidden: true, selected: false }), [edges, visibleEdgeIds]);
   const [flow, setFlow] = useState<ReactFlowInstance<QuestionNode, GraphEdge>>();
-  const lastFit = useRef<typeof fitRequest | undefined>(undefined);
+  const lastFit = useRef<typeof fitRequest | undefined>(initial ? null : undefined);
   const canvas = useRef<HTMLDivElement>(null);
   const updatePosition = useUpdateNodePosition(projectId);
   const deleteEdges = useDeleteEdge(projectId);
@@ -179,7 +182,9 @@ export function GraphCanvas({
         edges={canvasEdges}
         nodeTypes={graphNodeTypes}
         edgeTypes={graphEdgeTypes}
+        defaultViewport={initial?.viewport}
         onInit={setFlow}
+        onMoveEnd={(_, viewport) => session?.remember({ viewport, filters: view })}
         onNodesChange={handleNodesChange}
         onEdgesChange={onEdgesChange}
         onConnect={({ source, target }) => onCreateEdge(source, target)}
@@ -220,7 +225,11 @@ export function GraphCanvas({
           maxDepth={depths.maxDepth}
           sliderMax={depths.sliderMax}
           view={view}
-          onChange={(options) => setView({ ...options, centerNodeId: graph.centerNodeId })}
+          onChange={(options) => {
+            const filters = { ...options, centerNodeId: graph.centerNodeId };
+            setView(filters);
+            if (flow) session?.remember({ filters, viewport: flow.getViewport() });
+          }}
         />
       </ReactFlow>
       {(selectedEdgeIds.length > 0 || error) && (

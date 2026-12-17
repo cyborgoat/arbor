@@ -1,3 +1,4 @@
+import type { QueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
   beginStudyGuidePending,
@@ -8,7 +9,7 @@ import {
 import { studyGuides } from "@/lib/study-guide-ipc";
 
 /** Fire-and-forget study guide generation for newly created nodes. Failures are non-blocking. */
-export function queueStudyGuides(projectId: string, nodeIds: string[]) {
+export function queueStudyGuides(client: QueryClient, projectId: string, nodeIds: string[]) {
   if (nodeIds.length === 0) return;
   void (async () => {
     let failed = 0;
@@ -19,6 +20,7 @@ export function queueStudyGuides(projectId: string, nodeIds: string[]) {
         await studyGuides.generate({ projectId, nodeId, runId }, (event) => {
           updateStudyGuidePendingStatus(nodeId, runId, studyGuideEventLabel(event));
         });
+        void client.invalidateQueries({ queryKey: ["node-attachments", nodeId] });
       } catch {
         failed += 1;
       } finally {

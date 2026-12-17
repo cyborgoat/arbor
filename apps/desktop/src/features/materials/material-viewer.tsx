@@ -1,25 +1,30 @@
-import { useEffect, useState } from "react";
-import { useMutation, useMutationState, useQuery } from "@tanstack/react-query";
-import { Link, getRouteApi, useNavigate } from "@tanstack/react-router";
+import { useEffect, useRef, useState } from "react";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { Link, getRouteApi, useBlocker, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, Check, Download, Pencil } from "lucide-react";
 import { toast } from "sonner";
+import { SidebarTrigger } from "@/components/ui/sidebar";
 import { PageChrome } from "@/components/ui/breadcrumbs";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { attachments } from "@/lib/attachments-ipc";
+import { registerEditorFlush } from "@/features/graph/unsaved-edits";
 import { graphQuery } from "@/features/graph/queries";
-import { homeCrumb, projectCrumb, projectsCrumb } from "@/features/navigation/crumbs";
+import { projectCrumb, projectsCrumb } from "@/features/navigation/crumbs";
 import { projectDetails } from "@/features/projects/queries";
 import {
   attachmentTitle,
+  isImageAttachment,
   isMarkdownFilename,
   isTextAttachment,
   withAttachmentExtension,
 } from "./attachment-kind";
 import { MarkdownEditorLazy } from "./markdown-editor";
-import { materialContentKey, useSaveMaterialContent } from "./material-queries";
+import { AttachmentPreview } from "./attachment-preview";
+import { materialBuffer, type MaterialDraft } from "./material-buffer";
+import { nodeAttachments, useSaveMaterialContent } from "./material-queries";
 
 const route = getRouteApi("/projects/$projectId/nodes/$nodeId/materials/$materialId");
 
@@ -35,16 +40,23 @@ function sanitizeEditorMarkdown(value: string) {
 }
 
 export function MaterialViewerPage() {
-  const { projectId, nodeId, materialId } = route.useParams();
+  const params = route.useParams();
+  const { edit } = route.useSearch();
+  return <MaterialViewer key={params.nodeId + "/" + params.materialId} {...params} startEditing={Boolean(edit)} />;
+}
+
+function MaterialViewer({ projectId, nodeId, materialId, startEditing }: {
+  projectId: string;
+  nodeId: string;
+  materialId: string;
+  startEditing: boolean;
+}) {
   const navigate = useNavigate();
   const nodeRef = { projectId, nodeId };
   const project = useQuery(projectDetails(projectId));
   const graph = useQuery(graphQuery(projectId));
   const node = graph.data?.nodes.find((entry) => entry.id === nodeId);
-  const list = useQuery({
-    queryKey: ["node-attachments", nodeId, projectId],
-    queryFn: () => attachments.list(nodeRef),
-  });
+  const list = useQuery(nodeAttachments(nodeRef));
   const file = list.data?.find((entry) => entry.id === materialId);
   const content = useQuery({
     queryKey: ["attachment-content", projectId, nodeId, materialId],
@@ -59,59 +71,50 @@ export function MaterialViewerPage() {
     },
   });
 
-  const latestSave = useMutationState({
-    filters: { mutationKey: materialContentKey(nodeId, materialId), exact: true },
-    select: (mutation) => mutation.state,
-  }).at(-1);
-  const [draft, setDraft] = useState<{ materialId: string; content: string; filename: string } | null>(null);
-  const [editSession, setEditSession] = useState<{ materialId: string; editing: boolean }>({
-    materialId,
-    editing: false,
-  });
-  const editing = editSession.materialId === materialId && editSession.editing;
+  const [editing, setEditing] = useState(startEditing);
+  const [draft, setDraft] = useState<MaterialDraft>();
+  const draftContent = draft?.content ?? content.data;
+  const draftFilename = draft?.filename ?? file?.filename ?? "";
   const save = useSaveMaterialContent(nodeRef, materialId);
+  const [buffer] = useState(() => materialBuffer(materialId, save.mutateAsync));
+  const leaving = useRef(false);
+  const [title, setTitle] = useState<string>();
+  const selectTitle = useRef(startEditing);
 
-  const activeDraft = draft?.materialId === materialId ? draft : null;
-  const draftContent = activeDraft?.content ?? content.data;
-  const draftFilename = activeDraft?.filename ?? file?.filename ?? "";
+  useEffect(() => registerEditorFlush(buffer.flush, editing ? nodeId : null), [buffer, editing, nodeId]);
 
-  const { mutate: saveMaterial } = save;
+  useBlocker({
+    enableBeforeUnload: false,
+    shouldBlockFn: async ({ current, next }) => {
+      if (current.pathname === next.pathname) return false;
+      leaving.current = true;
+      const saved = await buffer.flush();
+      if (!saved) leaving.current = false;
+      return !saved;
+    },
+  });
+
   useEffect(() => {
-    if (!editing || !file || content.data === undefined || !activeDraft) return;
-    if (activeDraft.content === content.data && activeDraft.filename === file.filename) return;
-    const failedVariables = latestSave?.status === "error"
-      ? latestSave.variables as { content: string; filename: string | null } | undefined
-      : undefined;
-    if (
-      failedVariables
-      && failedVariables.content === normalizeContent(activeDraft.content)
-      && (failedVariables.filename ?? file.filename) === activeDraft.filename
-    ) {
-      return;
-    }
-
-    const handle = window.setTimeout(() => {
-      const filenameChanged = activeDraft.filename !== file.filename;
-      saveMaterial({
-        content: normalizeContent(activeDraft.content),
-        filename: filenameChanged ? activeDraft.filename : null,
-      });
-    }, 400);
+    if (!draft) return;
+    const handle = window.setTimeout(() => void buffer.flush(), 400);
     return () => window.clearTimeout(handle);
-  }, [activeDraft, content.data, editing, file, latestSave, saveMaterial]);
+  }, [buffer, draft]);
 
   useEffect(() => {
-    if (!save.isSuccess || !save.data) return;
-    if (save.data.id === materialId) return;
+    if (!save.isSuccess || save.data.id === materialId || leaving.current) return;
     void navigate({
       to: "/projects/$projectId/nodes/$nodeId/materials/$materialId",
       params: { projectId, nodeId, materialId: save.data.id },
+      search: editing ? { edit: true } : {},
       replace: true,
     });
-  }, [save.data, save.isSuccess, materialId, navigate, projectId, nodeId]);
+  }, [save.data, save.isSuccess, materialId, navigate, projectId, nodeId, editing]);
 
   const saveCopy = useMutation({
-    mutationFn: () => attachments.save({ node: nodeRef, materialId }),
+    mutationFn: async () => {
+      if (!await buffer.flush()) return false;
+      return attachments.save({ node: nodeRef, materialId: buffer.id });
+    },
     onSuccess: (saved) => {
       if (saved) toast.success("Copy saved.");
     },
@@ -119,37 +122,34 @@ export function MaterialViewerPage() {
   });
 
   const projectTitle = project.data?.title ?? "Project";
-  const nodeLabel = node?.question ?? "Node";
   const filename = file?.filename ?? "Material";
   const backSearch = { node: nodeId, section: "materials" as const };
   const trail = [
-    homeCrumb(),
     projectsCrumb(),
-    projectCrumb(projectId, projectTitle, { search: backSearch }),
+    projectCrumb(projectId, projectTitle),
   ];
-  const isSaving = latestSave?.status === "pending";
-  const saveError = latestSave?.status === "error" ? latestSave.error : null;
+  const saveError = save.error;
+  const hasPendingEdits = draft && (normalizeContent(draft.content) !== save.variables?.content || draft.filename !== save.variables?.filename);
 
-  function updateDraft(patch: Partial<{ content: string; filename: string }>) {
-    if (!file || content.data === undefined) return;
-    setDraft({
-      materialId,
-      content: patch.content ?? draftContent ?? content.data,
-      filename: patch.filename ?? draftFilename,
-    });
+  function updateDraft(patch: Partial<MaterialDraft>) {
+    if (!editing || draftContent === undefined) return;
+    const next = { content: draftContent, filename: draftFilename, ...patch };
+    if (next.content === draftContent && next.filename === draftFilename) return;
+    setDraft(next);
+    buffer.stage({ ...next, content: normalizeContent(next.content) });
   }
 
-  if (list.isError || (list.isSuccess && !file)) {
+  if (!draft && (list.isError || (list.isSuccess && !file))) {
     return (
       <main className="flex min-h-0 flex-1 flex-col">
-        <PageChrome breadcrumbs={[...trail, { label: "Missing file" }]} />
+        <PageChrome leading={<SidebarTrigger />} breadcrumbs={[...trail, { label: "Missing file" }]} />
         <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col justify-center gap-3 px-4 py-8 sm:px-5">
           <p role="alert" className="text-sm text-destructive">
             {list.error?.message ?? "This attachment is no longer on the node."}
           </p>
           <Button asChild variant="outline" size="compact" className="w-fit">
-            <Link to="/projects/$projectId" params={{ projectId }} search={backSearch}>
-              <ArrowLeft className="size-3.5" aria-hidden="true" /> Back
+            <Link to="/projects/$projectId" params={{ projectId }} search={{}}>
+              <ArrowLeft className="size-3.5" aria-hidden="true" /> Graph
             </Link>
           </Button>
         </div>
@@ -160,15 +160,18 @@ export function MaterialViewerPage() {
   if (file && !isTextAttachment(file)) {
     return (
       <main className="flex min-h-0 flex-1 flex-col">
-        <PageChrome breadcrumbs={[...trail, { label: filename }]} />
+        <PageChrome leading={<SidebarTrigger />} breadcrumbs={[...trail, { label: filename }]} />
         <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col justify-center gap-3 px-4 py-8 sm:px-5">
-          <p className="text-sm text-muted-foreground">
-            Only text and Markdown materials open in the editor. Save a copy to open this file elsewhere.
-          </p>
+          <h1 className="max-w-full truncate text-lg font-semibold">{filename}</h1>
+          {isImageAttachment(file) ? (
+            <AttachmentPreview node={nodeRef} file={file} />
+          ) : (
+            <p className="text-sm text-muted-foreground">Save a copy to open this PDF in your preferred viewer.</p>
+          )}
           <div className="flex flex-wrap gap-2">
             <Button asChild variant="outline" size="compact">
-              <Link to="/projects/$projectId" params={{ projectId }} search={backSearch}>
-                <ArrowLeft className="size-3.5" aria-hidden="true" /> Back
+              <Link to="/projects/$projectId" params={{ projectId }} search={{}}>
+                <ArrowLeft className="size-3.5" aria-hidden="true" /> Graph
               </Link>
             </Button>
             <Button size="compact" disabled={saveCopy.isPending} onClick={() => saveCopy.mutate()}>
@@ -184,16 +187,9 @@ export function MaterialViewerPage() {
   return (
     <main className="flex min-h-0 flex-1 flex-col bg-[radial-gradient(120%_80%_at_50%_-10%,color-mix(in_srgb,var(--accent)_55%,transparent),transparent_55%)]">
       <PageChrome
+        leading={<SidebarTrigger />}
         breadcrumbs={[
           ...trail,
-          {
-            label: nodeLabel,
-            node: (
-              <Link to="/projects/$projectId" params={{ projectId }} search={backSearch} title={nodeLabel}>
-                {nodeLabel}
-              </Link>
-            ),
-          },
           { label: attachmentTitle(draftFilename || filename) },
         ]}
       />
@@ -202,16 +198,16 @@ export function MaterialViewerPage() {
         <header className="mb-3 space-y-1.5">
           <div className="flex items-center justify-between gap-3">
             <Button asChild variant="ghost" size="compact" className="-ml-2 text-muted-foreground hover:text-foreground">
-              <Link to="/projects/$projectId" params={{ projectId }} search={backSearch}>
-                <ArrowLeft className="size-3.5" aria-hidden="true" /> Back
+              <Link to="/projects/$projectId" params={{ projectId }} search={{}}>
+                <ArrowLeft className="size-3.5" aria-hidden="true" /> Graph
               </Link>
             </Button>
             <div className="flex shrink-0 items-center gap-2">
               <span role="status" className="text-xs font-medium text-muted-foreground">
                 {editing
-                  ? isSaving
+                  ? save.isPending || (hasPendingEdits && !saveError)
                     ? "Saving…"
-                    : latestSave?.status === "success"
+                    : save.isSuccess
                       ? "Saved"
                       : ""
                   : ""}
@@ -220,7 +216,12 @@ export function MaterialViewerPage() {
                 <Button
                   size="compact"
                   variant="ghost"
-                  onClick={() => setEditSession({ materialId, editing: false })}
+                  onClick={async () => {
+                    if (await buffer.flush()) {
+                      setDraft(undefined);
+                      setEditing(false);
+                    }
+                  }}
                   aria-label="Done editing"
                 >
                   <Check className="size-3.5" aria-hidden="true" />
@@ -233,7 +234,7 @@ export function MaterialViewerPage() {
                       size="icon-sm"
                       variant="ghost"
                       disabled={!file || draftContent === undefined}
-                      onClick={() => setEditSession({ materialId, editing: true })}
+                      onClick={() => setEditing(true)}
                       aria-label="Edit material"
                     >
                       <Pencil className="size-3.5" aria-hidden="true" />
@@ -253,15 +254,21 @@ export function MaterialViewerPage() {
               </Button>
             </div>
           </div>
-          {editing ? (
+          {editing && file && draftContent !== undefined ? (
             <Input
+              autoFocus={startEditing}
+              onFocus={(event) => {
+                if (!selectTitle.current) return;
+                event.currentTarget.select();
+                selectTitle.current = false;
+              }}
               aria-label="Title"
-              value={attachmentTitle(draftFilename)}
-              onChange={(event) =>
-                updateDraft({
-                  filename: withAttachmentExtension(event.target.value, file?.filename ?? draftFilename),
-                })
-              }
+              value={title ?? attachmentTitle(draftFilename)}
+              onBlur={() => setTitle(undefined)}
+              onChange={(event) => {
+                setTitle(event.target.value);
+                updateDraft({ filename: withAttachmentExtension(event.target.value, file.filename) });
+              }}
               className="h-auto border-0 bg-transparent px-0 text-2xl font-medium tracking-tight shadow-none focus-visible:ring-0 [font-family:var(--font-display)]"
             />
           ) : (
@@ -324,12 +331,7 @@ export function MaterialViewerPage() {
                 <Button
                   variant="outline"
                   size="compact"
-                  onClick={() =>
-                    save.mutate({
-                      content: normalizeContent(draftContent),
-                      filename: draftFilename === file?.filename ? null : draftFilename,
-                    })
-                  }
+                  onClick={() => void buffer.flush()}
                 >
                   Retry save
                 </Button>

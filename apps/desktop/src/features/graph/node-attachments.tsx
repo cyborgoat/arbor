@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState, useSyncExternalStore } from "react";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import {
-  Download, FilePlus2, FileText, Image, MoreHorizontal, NotebookPen, Paperclip, Trash2, X,
+  Download, FilePlus2, FileText, Image, MoreHorizontal, NotebookPen, Paperclip, Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
 import { ActionMenu, ActionMenuItem, ActionMenuSeparator } from "@/components/ui/action-menu";
@@ -35,16 +35,16 @@ import {
   isStudyGuideAttachment,
   isTextAttachment,
 } from "@/features/materials/attachment-kind";
+import { AttachmentPreview } from "@/features/materials/attachment-preview";
+import { nodeAttachments, useAddMaterials } from "@/features/materials/material-queries";
 import { attachments } from "@/lib/attachments-ipc";
 import type { Attachment, AttachmentNode } from "@/lib/attachments.gen";
 import { studyGuides } from "@/lib/study-guide-ipc";
 
 export function NodeAttachments({ projectId, nodeId }: AttachmentNode) {
   const navigate = useNavigate();
-  const client = useQueryClient();
   const node = { projectId, nodeId };
-  const queryKey = ["node-attachments", nodeId, projectId];
-  const list = useQuery({ queryKey, queryFn: () => attachments.list(node) });
+  const list = useQuery(nodeAttachments(node));
   const [previewId, setPreviewId] = useState<string>();
   const [pendingRemove, setPendingRemove] = useState<Attachment | null>(null);
   const pendingSnapshot = useSyncExternalStore(
@@ -53,31 +53,7 @@ export function NodeAttachments({ projectId, nodeId }: AttachmentNode) {
     getStudyGuidePendingSnapshot,
   );
   const pendingGuide = pendingSnapshot.get(nodeId);
-  const wasGenerating = useRef(false);
-  const invalidate = () => client.invalidateQueries({ queryKey: ["node-attachments", nodeId] });
-
-  useEffect(() => {
-    if (wasGenerating.current && !pendingGuide) {
-      void client.invalidateQueries({ queryKey: ["node-attachments", nodeId] });
-    }
-    wasGenerating.current = Boolean(pendingGuide);
-  }, [client, nodeId, pendingGuide]);
-
-  const add = useMutation({
-    mutationFn: () => attachments.add(node),
-    onSuccess: (file) => file ? invalidate() : undefined,
-  });
-  const createNote = useMutation({
-    mutationFn: () => attachments.createNote(node),
-    onSuccess: async (file) => {
-      await invalidate();
-      void navigate({
-        to: "/projects/$projectId/nodes/$nodeId/materials/$materialId",
-        params: { projectId, nodeId, materialId: file.id },
-      });
-    },
-    onError: (error: Error) => toast.error(error.message),
-  });
+  const { add, createNote, invalidate } = useAddMaterials(node);
   const generateGuide = useMutation({
     mutationFn: async () => {
       const runId = crypto.randomUUID();
@@ -150,7 +126,7 @@ export function NodeAttachments({ projectId, nodeId }: AttachmentNode) {
     <section aria-labelledby="node-materials-title" className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 id="node-materials-title" className="text-sm font-semibold text-foreground">
-          Materials
+          Files
         </h3>
         <div className="flex flex-wrap items-center gap-2">
           {hasStudyGuide ? (
@@ -401,52 +377,5 @@ function StudyGuideGeneratingRow({
         </Button>
       )}
     </li>
-  );
-}
-
-function AttachmentPreview({ file, node, onClose }: { file: Attachment; node: AttachmentNode; onClose: () => void }) {
-  const imageElement = useRef<HTMLImageElement>(null);
-  const [brokenImage, setBrokenImage] = useState(false);
-  const query = useQuery({
-    queryKey: ["attachment-preview", node.projectId, node.nodeId, file.id],
-    queryFn: async () => {
-      const response = await attachments.read({ node, materialId: file.id });
-      const buffer = Array.isArray(response) ? Uint8Array.from(response).buffer : response;
-      return new Blob([buffer], { type: file.mime });
-    },
-    gcTime: 0,
-  });
-  const image = query.data;
-
-  useEffect(() => {
-    const element = imageElement.current;
-    if (!image || !element) return;
-    const url = URL.createObjectURL(image);
-    element.src = url;
-    return () => URL.revokeObjectURL(url);
-  }, [image]);
-
-  return (
-    <div className="animate-in fade-in-0 slide-in-from-top-1 overflow-hidden rounded-xl border border-border/85 bg-background duration-150">
-      <div className="flex items-center justify-between gap-2 border-b border-border/75 bg-muted/40 px-3 py-1.5">
-        <span className="truncate text-xs font-semibold">{file.filename}</span>
-        <Button size="icon-sm" variant="ghost" title="Close preview" aria-label="Close attachment preview" onClick={onClose}>
-          <X className="size-3.5" aria-hidden="true" />
-        </Button>
-      </div>
-      <div className="max-h-72 overflow-auto p-3.5">
-        {query.isPending && <Skeleton className="h-24 w-full rounded-lg" />}
-        {query.error && <p role="alert" className="text-sm text-destructive">{query.error.message}</p>}
-        {brokenImage && <p role="alert" className="text-sm text-destructive">This image couldn’t be displayed.</p>}
-        {image && !brokenImage && (
-          <img
-            ref={imageElement}
-            alt={file.filename}
-            onError={() => setBrokenImage(true)}
-            className="mx-auto max-h-64 max-w-full rounded-lg object-contain"
-          />
-        )}
-      </div>
-    </div>
   );
 }

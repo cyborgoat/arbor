@@ -1,5 +1,5 @@
 import { createContext } from "react";
-import type { NodeDetailsSection } from "./node-details-drawer";
+import type { NodeDetailsSection } from "./node-details-dialog";
 
 interface NodeContextActions {
   openDetails: (nodeId: string, section?: NodeDetailsSection) => void;

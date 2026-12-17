@@ -1,341 +1,235 @@
-import { useState } from "react";
-import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
+import { useState, type KeyboardEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Link, useMatch, useNavigate } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import {
-  ArrowUpRight,
-  FolderKanban,
-  MoreVertical,
-  PanelLeft,
-  Pencil,
-  Pin,
-  PinOff,
-  Plus,
-  RotateCw,
-  Settings,
-  Sprout,
-  Trash2,
+  ArrowLeft, BookOpen, ChevronRight, File, FilePlus2, FileText, Folder,
+  FolderOpen, FolderTree, Image, Paperclip, Settings,
 } from "lucide-react";
 import { toast } from "sonner";
-import { ActionMenuItem, ActionMenuSeparator } from "@/components/ui/action-menu";
 import { Button } from "@/components/ui/button";
 import {
-  Sidebar,
-  SidebarContent,
-  SidebarFooter,
-  SidebarGroup,
-  SidebarGroupContent,
-  SidebarGroupLabel,
-  SidebarHeader,
-  SidebarMenu,
-  SidebarMenuAction,
-  SidebarMenuButton,
-  SidebarMenuItem,
-  SidebarMenuSkeleton,
-  SidebarRail,
-  SidebarSeparator,
-  useSidebar,
+  Sidebar, SidebarContent, SidebarFooter, SidebarHeader, SidebarRail, useSidebar,
 } from "@/components/ui/sidebar";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import type { ProjectSummary } from "@/lib/projects.gen";
-import { DeleteProjectDialog, EditProjectDialog } from "./project-dialogs";
-import { projectList, useSetProjectPinned } from "./queries";
+import { graphQuery } from "@/features/graph/queries";
+import { isImageAttachment, isTextAttachment } from "@/features/materials/attachment-kind";
+import { nodeAttachments, useAddMaterials } from "@/features/materials/material-queries";
+import type { Node } from "@/lib/graph.gen";
+import { cn } from "@/lib/utils";
+import { projectDetails } from "./queries";
 
-export function AppSidebar() {
-  const navigate = useNavigate();
-  const { isMobile, setOpenMobile, state, toggleSidebar } = useSidebar();
-  const isHome = Boolean(useMatch({ from: "/", shouldThrow: false }));
-  const isProjectsPage = Boolean(useMatch({ from: "/projects", shouldThrow: false }));
-  const isSettings = Boolean(useMatch({ from: "/settings", shouldThrow: false }));
-  const workspaceMatch = useMatch({ from: "/projects/$projectId", shouldThrow: false });
-  const setupMatch = useMatch({ from: "/projects/$projectId/setup", shouldThrow: false });
-  const materialMatch = useMatch({
-    from: "/projects/$projectId/nodes/$nodeId/materials/$materialId",
-    shouldThrow: false,
-  });
-  const activeProjectId =
-    workspaceMatch?.params.projectId
-    ?? setupMatch?.params.projectId
-    ?? materialMatch?.params.projectId
-    ?? null;
+type ActiveFile = { nodeId: string; materialId: string };
 
-  const projects = useQuery(projectList);
-  const togglePin = useSetProjectPinned();
+const row = "flex h-8 min-w-0 items-center gap-1.5 rounded-lg px-1.5 text-left text-[13px] hover:bg-sidebar-accent focus-visible:outline-2 focus-visible:outline-ring";
+const selected = "bg-sidebar-accent font-semibold text-primary";
 
-  const [editingProject, setEditingProject] = useState<ProjectSummary | null>(null);
-  const [deletingProject, setDeletingProject] = useState<ProjectSummary | null>(null);
+function navigateRows(event: KeyboardEvent<HTMLElement>) {
+  if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+  const rows = Array.from(event.currentTarget.querySelectorAll<HTMLElement>("[data-row]"));
+  const index = rows.indexOf(event.target as HTMLElement);
+  if (index === -1) return;
+  event.preventDefault();
+  const next = event.key === "Home" ? 0 : event.key === "End" ? rows.length - 1
+    : index + (event.key === "ArrowDown" ? 1 : -1);
+  rows[next]?.focus();
+}
 
-  function closeMobile() {
-    if (isMobile) setOpenMobile(false);
+function Chevron({ open }: { open: boolean }) {
+  return <ChevronRight aria-hidden="true" className={cn("size-3.5 shrink-0 transition-transform", open && "rotate-90")} />;
+}
+
+export function ProjectSidebar({ projectId, active }: { projectId: string; active?: ActiveFile }) {
+  const { setOpenMobile } = useSidebar();
+  const project = useQuery(projectDetails(projectId));
+  const graph = useQuery({ ...graphQuery(projectId), enabled: Boolean(project.data && !project.data.setupPending) });
+  const [open, setOpen] = useState(true);
+  const [folders, setFolders] = useState<Record<string, boolean>>({});
+  const [lastFile, setLastFile] = useState<string>();
+  const activeKey = active && active.nodeId + "/" + active.materialId;
+  if (lastFile !== activeKey) {
+    setLastFile(activeKey);
+    if (active) {
+      setOpen(true);
+      setFolders({ ...folders, [active.nodeId]: true });
+    }
   }
 
-  function handleTogglePin(project: ProjectSummary) {
-    const next = !project.pinned;
-    togglePin.mutate(
-      { id: project.id, pinned: next },
-      {
-        onSuccess: () => toast.success(next ? `Pinned “${project.title}”.` : `Unpinned “${project.title}”.`),
-        onError: (error) => toast.error(error.message),
-      },
-    );
-  }
+  const topicId = project.data?.root.id;
+  const nodes = [...(graph.data?.nodes ?? [])].sort((a, b) =>
+    Number(b.id === topicId) - Number(a.id === topicId) || a.question.localeCompare(b.question),
+  );
+  const title = project.data?.title ?? "Project";
+  const closeMobile = () => setOpenMobile(false);
 
   return (
-    <>
-      <Sidebar variant="inset" collapsible="icon">
-        <SidebarHeader>
-          <SidebarMenu>
-            <SidebarMenuItem>
-              <div className="flex h-9 items-center gap-1 group-data-[collapsible=icon]:justify-center">
+    <Sidebar>
+      <SidebarHeader className="px-3 pt-3">
+        <Link to="/" onClick={closeMobile} className={cn(row, "gap-2 text-muted-foreground")}>
+          <ArrowLeft className="size-4" aria-hidden="true" /> All projects
+        </Link>
+      </SidebarHeader>
+      <SidebarContent className="px-2">
+        <nav aria-label="Project files" onKeyDown={navigateRows}>
+          <div className="px-2 pt-3 pb-2 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+            Explorer
+          </div>
+          <div className={cn("flex items-center rounded-lg", !active && selected)}>
+            <button
+              type="button"
+              aria-expanded={open}
+              aria-label={open ? "Collapse project" : "Expand project"}
+              onClick={() => setOpen(!open)}
+              className={row}
+            >
+              <Chevron open={open} />
+            </button>
+            <Link
+              data-row
+              to="/projects/$projectId"
+              params={{ projectId }}
+              search={{}}
+              aria-current={active ? undefined : "page"}
+              activeOptions={{ exact: true }}
+              title={title + " · Open graph"}
+              onClick={closeMobile}
+              onKeyDown={(event) => {
+                if (event.key === "ArrowRight") setOpen(true);
+                if (event.key === "ArrowLeft") setOpen(false);
+              }}
+              className={cn(row, "h-auto min-h-8 flex-1 py-1 pl-0 text-sm font-semibold")}
+            >
+              <FolderTree className="size-4 shrink-0 text-primary" aria-hidden="true" />
+              <span className="line-clamp-2 wrap-anywhere">{title}</span>
+            </Link>
+          </div>
+          {open && (
+            <ul className="mt-1 ml-3 space-y-0.5 border-l border-sidebar-border pl-1">
+              {graph.isPending && <li className="p-2 text-xs text-muted-foreground">Loading folders…</li>}
+              {graph.isError && (
+                <li><Button variant="ghost" size="compact" onClick={() => void graph.refetch()}>Retry loading folders</Button></li>
+              )}
+              {nodes.map((node) => (
+                <NodeFolder
+                  key={node.id}
+                  projectId={projectId}
+                  node={node}
+                  expanded={folders[node.id] ?? node.id === topicId}
+                  setExpanded={(expanded) => setFolders((current) => ({ ...current, [node.id]: expanded }))}
+                  activeId={active?.nodeId === node.id ? active.materialId : undefined}
+                  closeMobile={closeMobile}
+                />
+              ))}
+            </ul>
+          )}
+        </nav>
+      </SidebarContent>
+      <SidebarFooter>
+        <Link to="/settings" onClick={closeMobile} className={cn(row, "gap-2 px-3 text-muted-foreground")}>
+          <Settings className="size-4" aria-hidden="true" /> Settings
+        </Link>
+      </SidebarFooter>
+      <SidebarRail />
+    </Sidebar>
+  );
+}
+
+function NodeFolder({ projectId, node, expanded, setExpanded, activeId, closeMobile }: {
+  projectId: string;
+  node: Node;
+  expanded: boolean;
+  setExpanded: (expanded: boolean) => void;
+  activeId?: string;
+  closeMobile: () => void;
+}) {
+  const ref = { projectId, nodeId: node.id };
+  const list = useQuery({ ...nodeAttachments(ref), enabled: expanded });
+  const { add, createNote } = useAddMaterials(ref);
+  const Icon = expanded ? FolderOpen : Folder;
+  const report = (error: Error) => toast.error(error.message);
+  return (
+    <li>
+      <div className="group/folder relative flex items-center">
+        <button
+          type="button"
+          data-row
+          className={cn(row, "h-auto min-h-8 flex-1 py-1.5 pr-14 leading-[1.35] md:pr-1 md:group-hover/folder:pr-14 md:group-focus-within/folder:pr-14", activeId && "font-medium text-primary")}
+          title={node.question}
+          aria-expanded={expanded}
+          onClick={() => setExpanded(!expanded)}
+          onKeyDown={(event) => {
+            if (event.key === "ArrowRight") setExpanded(true);
+            if (event.key === "ArrowLeft") setExpanded(false);
+          }}
+        >
+          <Chevron open={expanded} />
+          <Icon className="size-4 shrink-0 text-primary" aria-hidden="true" />
+          <span className="line-clamp-2 wrap-anywhere">{node.question}</span>
+        </button>
+        <div className="absolute right-0 flex md:pointer-events-none md:opacity-0 md:group-hover/folder:pointer-events-auto md:group-hover/folder:opacity-100 md:group-focus-within/folder:pointer-events-auto md:group-focus-within/folder:opacity-100">
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            disabled={add.isPending || createNote.isPending}
+            aria-label={"New Markdown in " + node.question}
+            title="New Markdown"
+            onClick={() => {
+              setExpanded(true);
+              createNote.mutate(undefined, { onSuccess: closeMobile, onError: report });
+            }}
+          >
+            <FilePlus2 className="size-3.5" aria-hidden="true" />
+          </Button>
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            disabled={add.isPending || createNote.isPending}
+            aria-label={"Add File to " + node.question}
+            title="Add File"
+            onClick={() => {
+              setExpanded(true);
+              add.mutate(undefined, { onError: report });
+            }}
+          >
+            <Paperclip className="size-3.5" aria-hidden="true" />
+          </Button>
+        </div>
+      </div>
+      {expanded && (
+        <ul className="ml-3 border-l border-sidebar-border pl-2 text-xs text-muted-foreground">
+          {list.isPending && <li className="px-2 py-1.5">Loading…</li>}
+          {list.isError && (
+            <li><Button variant="ghost" size="compact" onClick={() => void list.refetch()}>Retry loading files</Button></li>
+          )}
+          {list.isSuccess && !list.data.length && <li className="px-2 py-1.5">No files yet</li>}
+          {list.data?.map((file) => {
+            const FileIcon = file.studyGuide ? BookOpen : isImageAttachment(file) ? Image : isTextAttachment(file) ? FileText : File;
+            return (
+              <li key={file.id}>
                 <Link
-                  to="/"
+                  data-row
+                  to="/projects/$projectId/nodes/$nodeId/materials/$materialId"
+                  params={{ ...ref, materialId: file.id }}
+                  className={cn(row, "gap-2 text-sidebar-foreground", file.id === activeId && selected)}
+                  aria-current={file.id === activeId ? "page" : undefined}
+                  title={file.filename}
                   onClick={closeMobile}
-                  aria-label="Arbor home"
-                  className="flex h-9 min-w-0 flex-1 items-center gap-2.5 rounded-lg px-2.5 outline-none hover:bg-sidebar-accent/70 focus-visible:ring-2 focus-visible:ring-sidebar-ring/30 group-data-[collapsible=icon]:hidden"
                 >
-                  <img src="/arbor-icon.svg" alt="" width={24} height={24} className="size-6 shrink-0" />
-                  <span className="truncate font-sans text-base font-semibold tracking-tight text-foreground">Arbor</span>
+                  <FileIcon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                  <span className="truncate">{file.filename}</span>
                 </Link>
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      aria-label="Collapse sidebar"
-                      className="size-8 shrink-0 text-muted-foreground hover:text-foreground group-data-[collapsible=icon]:hidden"
-                      onClick={toggleSidebar}
-                    >
-                      <PanelLeft className="size-4" aria-hidden="true" />
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipContent side="bottom">Collapse sidebar (⌘B)</TooltipContent>
-                </Tooltip>
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <button
-                      type="button"
-                      aria-label="Expand sidebar"
-                      onClick={toggleSidebar}
-                      className="group/logo relative hidden size-9 items-center justify-center rounded-lg outline-none hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-sidebar-ring/30 group-data-[collapsible=icon]:flex"
-                    >
-                      <img
-                        src="/arbor-icon.svg"
-                        alt=""
-                        width={24}
-                        height={24}
-                        className="size-6 transition-opacity group-hover/logo:opacity-0 group-focus-visible/logo:opacity-0"
-                      />
-                      <PanelLeft
-                        className="absolute size-4 text-foreground opacity-0 transition-opacity group-hover/logo:opacity-100 group-focus-visible/logo:opacity-100"
-                        aria-hidden="true"
-                      />
-                    </button>
-                  </TooltipTrigger>
-                  <TooltipContent side="right" hidden={state !== "collapsed" || isMobile}>
-                    Expand sidebar (⌘B)
-                  </TooltipContent>
-                </Tooltip>
-              </div>
-            </SidebarMenuItem>
-
-            <SidebarMenuItem className="mt-1">
-              <SidebarMenuButton
-                asChild
-                variant="outline"
-                isActive={isHome}
-                tooltip="New project"
-                className="font-medium text-primary data-[active=true]:border-primary/35 data-[active=true]:bg-card data-[active=true]:text-primary"
-              >
-                <Link to="/" onClick={closeMobile}>
-                  <Plus className="size-4" aria-hidden="true" />
-                  <span>New project</span>
-                </Link>
-              </SidebarMenuButton>
-            </SidebarMenuItem>
-
-            <SidebarMenuItem>
-              <SidebarMenuButton asChild isActive={isProjectsPage} tooltip="Projects">
-                <Link to="/projects" onClick={closeMobile}>
-                  <FolderKanban className="size-4" aria-hidden="true" />
-                  <span>Projects</span>
-                </Link>
-              </SidebarMenuButton>
-            </SidebarMenuItem>
-          </SidebarMenu>
-        </SidebarHeader>
-
-        <SidebarContent>
-          {/* Hidden completely when sidebar is collapsed */}
-          <SidebarGroup className="min-h-0 flex-1 group-data-[collapsible=icon]:hidden">
-            <div className="flex items-center justify-between pr-1">
-              <SidebarGroupLabel>Recent projects</SidebarGroupLabel>
-              {projects.data && projects.data.length > 0 && (
-                <Link
-                  to="/projects"
-                  onClick={closeMobile}
-                  className="rounded px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground transition-colors hover:text-primary"
-                >
-                  Manage
-                </Link>
-              )}
-            </div>
-            <SidebarGroupContent>
-              {projects.isPending && (
-                <SidebarMenu aria-label="Loading projects">
-                  <SidebarMenuSkeleton />
-                  <SidebarMenuSkeleton />
-                  <SidebarMenuSkeleton />
-                </SidebarMenu>
-              )}
-              {projects.isError && (
-                <div className="space-y-2 px-2 py-1">
-                  <p role="alert" className="text-xs text-destructive">{projects.error.message}</p>
-                  <Button
-                    size="compact"
-                    variant="outline"
-                    disabled={projects.isFetching}
-                    onClick={() => void projects.refetch()}
-                  >
-                    <RotateCw className="size-3.5" aria-hidden="true" /> Try again
-                  </Button>
-                </div>
-              )}
-              {projects.isSuccess && projects.data.length === 0 && (
-                <p className="px-2 py-1.5 text-xs text-muted-foreground">
-                  Your projects will appear here.
-                </p>
-              )}
-              {projects.isSuccess && projects.data.length > 0 && (
-                <SidebarMenu aria-label="Recent projects">
-                  {projects.data.map((project) => {
-                    const isActive = activeProjectId === project.id;
-                    return (
-                      <SidebarMenuItem key={project.id}>
-                        <SidebarMenuButton asChild isActive={isActive} className="pr-8">
-                          <Link
-                            to="/projects/$projectId"
-                            params={{ projectId: project.id }}
-                            onClick={closeMobile}
-                            title={project.title}
-                          >
-                            {project.pinned ? (
-                              <Pin className="size-3.5 text-primary" aria-hidden="true" />
-                            ) : (
-                              <Sprout
-                                className={isActive ? "size-4 text-primary" : "size-4 text-muted-foreground"}
-                                aria-hidden="true"
-                              />
-                            )}
-                            <span className="min-w-0 flex-1 truncate">{project.title}</span>
-                            {project.setupPending && (
-                              <span
-                                className="size-2 shrink-0 rounded-full bg-primary"
-                                title="Continue setup"
-                                aria-label="Continue setup"
-                              />
-                            )}
-                          </Link>
-                        </SidebarMenuButton>
-
-                        <DropdownMenu.Root>
-                          <DropdownMenu.Trigger asChild>
-                            <SidebarMenuAction
-                              showOnHover
-                              aria-label={`Actions for ${project.title}`}
-                              title={`Actions for ${project.title}`}
-                            >
-                              <MoreVertical aria-hidden="true" />
-                            </SidebarMenuAction>
-                          </DropdownMenu.Trigger>
-                          <DropdownMenu.Portal>
-                            <DropdownMenu.Content
-                              align="start"
-                              side="right"
-                              sideOffset={6}
-                              collisionPadding={8}
-                              className="z-60 min-w-44 overflow-hidden rounded-xl border border-border/85 bg-popover/98 p-1.5 text-popover-foreground shadow-lg backdrop-blur-md duration-150 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95"
-                            >
-                              <ActionMenuItem
-                                onSelect={() => {
-                                  closeMobile();
-                                  void navigate({ to: "/projects/$projectId", params: { projectId: project.id } });
-                                }}
-                              >
-                                <ArrowUpRight className="size-4 text-muted-foreground" aria-hidden="true" />
-                                {project.setupPending ? "Continue setup" : "Open project"}
-                              </ActionMenuItem>
-                              <ActionMenuItem onSelect={() => handleTogglePin(project)}>
-                                {project.pinned ? (
-                                  <>
-                                    <PinOff className="size-4 text-muted-foreground" aria-hidden="true" /> Unpin
-                                  </>
-                                ) : (
-                                  <>
-                                    <Pin className="size-4 text-muted-foreground" aria-hidden="true" /> Pin to top
-                                  </>
-                                )}
-                              </ActionMenuItem>
-                              <ActionMenuItem onSelect={() => setEditingProject(project)}>
-                                <Pencil className="size-4 text-muted-foreground" aria-hidden="true" /> Rename & edit
-                              </ActionMenuItem>
-                              <ActionMenuSeparator />
-                              <ActionMenuItem
-                                className="text-destructive data-highlighted:bg-destructive/10 data-highlighted:text-destructive"
-                                onSelect={() => setDeletingProject(project)}
-                              >
-                                <Trash2 className="size-4" aria-hidden="true" /> Delete project
-                              </ActionMenuItem>
-                            </DropdownMenu.Content>
-                          </DropdownMenu.Portal>
-                        </DropdownMenu.Root>
-                      </SidebarMenuItem>
-                    );
-                  })}
-                </SidebarMenu>
-              )}
-            </SidebarGroupContent>
-          </SidebarGroup>
-        </SidebarContent>
-
-        <SidebarFooter>
-          <SidebarSeparator />
-          <SidebarMenu>
-            <SidebarMenuItem>
-              <SidebarMenuButton asChild isActive={isSettings} tooltip="Settings">
-                <Link to="/settings" onClick={closeMobile}>
-                  <Settings className="size-4" aria-hidden="true" />
-                  <span>Settings</span>
-                </Link>
-              </SidebarMenuButton>
-            </SidebarMenuItem>
-          </SidebarMenu>
-        </SidebarFooter>
-        <SidebarRail />
-      </Sidebar>
-
-      <EditProjectDialog project={editingProject} onClose={() => setEditingProject(null)} />
-      <DeleteProjectDialog
-        project={deletingProject}
-        onClose={() => setDeletingProject(null)}
-        onDeleted={(deletedId) => {
-          if (activeProjectId === deletedId) {
-            void navigate({ to: "/projects" });
-          }
-        }}
-      />
-    </>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </li>
   );
 }
 
 export function ProjectNavigation() {
   return (
     <nav aria-label="Arbor" className="flex items-center gap-2">
-      <Button asChild variant="outline" size="compact">
-        <Link to="/projects">All projects</Link>
-      </Button>
-      <Button asChild variant="ghost" size="compact">
-        <Link to="/settings">Settings</Link>
-      </Button>
+      <Button asChild variant="outline" size="compact"><Link to="/">All projects</Link></Button>
+      <Button asChild variant="ghost" size="compact"><Link to="/settings">Settings</Link></Button>
     </nav>
   );
 }

@@ -1,5 +1,10 @@
 fn main() {
     let manifest = tauri_build::AppManifest::new().commands(&[
+        "get_project_folder",
+        "choose_project_folder",
+        "disconnect_project_folder",
+        "sync_project_folder",
+        "open_project_folder",
         "create_project",
         "list_projects",
         "get_project",

@@ -85,7 +85,7 @@ export function SetupSummary({
                       </p>
                       {topic.status === "error" ? (
                         <p className="text-xs font-medium text-destructive">
-                          {topic.message ?? "Assessment did not finish — retry from the node drawer."}
+                          {topic.message ?? "Assessment did not finish — retry from the node dialog."}
                         </p>
                       ) : topic.masteryLevel != null ? (
                         <Badge variant="outline" className={masteryBadgeClass(topic.masteryLevel)}>
@@ -113,12 +113,12 @@ export function SetupSummary({
                 <Tip
                   icon={<MessageSquareText className="size-4" aria-hidden="true" />}
                   title="Open a node"
-                  body="Review your answer, materials, and assessment history in one place."
+                  body="Review your answer and assessment history, or choose Manage files for study guides."
                 />
                 <Tip
                   icon={<Sprout className="size-4" aria-hidden="true" />}
                   title="Grow as you go"
-                  body="Reassess anytime. Mastery updates from your latest kept assessment."
+                  body="Reassess anytime. Arbor uses your highest assessment unless you set mastery manually."
                 />
               </ul>
             </section>

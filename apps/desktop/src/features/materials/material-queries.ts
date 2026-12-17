@@ -1,6 +1,37 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
+import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
+import type { MaterialDraft } from "./material-buffer";
 import { attachments } from "@/lib/attachments-ipc";
-import type { Attachment, AttachmentNode, UpdateAttachmentInput } from "@/lib/attachments.gen";
+import type { Attachment, AttachmentNode } from "@/lib/attachments.gen";
+
+export function nodeAttachments(node: AttachmentNode) {
+  return queryOptions({
+    queryKey: ["node-attachments", node.nodeId, node.projectId],
+    queryFn: () => attachments.list(node),
+  });
+}
+
+export function useAddMaterials(node: AttachmentNode) {
+  const client = useQueryClient();
+  const navigate = useNavigate();
+  const invalidate = () => client.invalidateQueries({ queryKey: ["node-attachments", node.nodeId] });
+  const add = useMutation({
+    mutationFn: () => attachments.add(node),
+    onSuccess: (file) => file ? invalidate() : undefined,
+  });
+  const createNote = useMutation({
+    mutationFn: () => attachments.createNote(node),
+    onSuccess: async (file) => {
+      await invalidate();
+      await navigate({
+        to: "/projects/$projectId/nodes/$nodeId/materials/$materialId",
+        params: { ...node, materialId: file.id },
+        search: { edit: true },
+      });
+    },
+  });
+  return { add, createNote, invalidate };
+}
 
 export const materialSaveKey = ["material-content"] as const;
 export const materialContentKey = (nodeId: string, materialId: string) =>
@@ -11,13 +42,14 @@ export function useSaveMaterialContent(node: AttachmentNode, materialId: string)
   return useMutation({
     mutationKey: materialContentKey(node.nodeId, materialId),
     scope: { id: `material:${node.nodeId}:${materialId}` },
-    mutationFn: (input: Omit<UpdateAttachmentInput, "item">) =>
+    mutationFn: (input: MaterialDraft & { materialId: string }) =>
       attachments.update({
-        item: { node, materialId },
+        item: { node, materialId: input.materialId },
         content: input.content,
         filename: input.filename,
       }),
     onSuccess: (saved, variables) => {
+      const { materialId } = variables;
       queryClient.setQueriesData<Attachment[]>(
         { queryKey: ["node-attachments", node.nodeId] },
         (list) => {

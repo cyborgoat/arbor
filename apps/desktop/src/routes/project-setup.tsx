@@ -31,7 +31,7 @@ function ProjectSetupWizard({ projectId }: { projectId: string }) {
   const approve = useMutation({
     mutationFn: (input: AcceptProposalInput) => proposals.accept(input),
     onSuccess: (result) => {
-      queueStudyGuides(projectId, result.createdNodeIds);
+      queueStudyGuides(client, projectId, result.createdNodeIds);
     },
     onSettled: async () => {
       await Promise.all([

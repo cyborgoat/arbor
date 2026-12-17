@@ -183,9 +183,9 @@ function LearningWorkspace({
               ))}
             </div>
           </div>
-        ) : (
-          <p className="text-sm text-muted-foreground">No assessments yet. Assess an answer to start your progress history.</p>
-        )}
+        ) : answer.text.trim() ? (
+          <p className="text-sm text-muted-foreground">Assess your answer to start your progress history.</p>
+        ) : null}
       </section>
 
       {answer.text.trim() ? (
@@ -204,7 +204,7 @@ function LearningWorkspace({
         </section>
       ) : (
         <p className="border-t border-border/65 pt-5 text-sm text-muted-foreground">
-          No answer saved yet. Assess answer to write or attach one.
+          Explain the question in your own words. Choose <strong>Assess answer</strong> to type a response or attach a file.
         </p>
       )}
 

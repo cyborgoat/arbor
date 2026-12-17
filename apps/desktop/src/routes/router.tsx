@@ -1,13 +1,12 @@
-import { createRootRoute, createRoute, createRouter, Link } from "@tanstack/react-router";
+import { createRootRoute, createRoute, createRouter, Link, redirect } from "@tanstack/react-router";
 import { Home } from "./home";
 import { MaterialPage } from "./material";
 import { ProjectPage } from "./project";
 import { ProjectSetupPage } from "./project-setup";
-import { ProjectsPage } from "./projects";
 import { SettingsPage } from "./settings";
 import { Shell } from "./shell";
 
-export type ProjectSearch = {
+type ProjectSearch = {
   node?: string;
   section?: "materials";
 };
@@ -28,7 +27,7 @@ const rootRoute = createRootRoute({
   notFoundComponent: () => (
     <main className="mx-auto max-w-[45rem] px-5 py-12 sm:px-8">
       <h1 className="arbor-heading-page text-primary">Page not found</h1>
-      <Link to="/projects" className="mt-4 inline-block rounded-sm font-semibold text-primary underline">
+      <Link to="/" className="mt-4 inline-block rounded-sm font-semibold text-primary underline">
         All projects
       </Link>
     </main>
@@ -39,7 +38,7 @@ const home = createRoute({ getParentRoute: () => rootRoute, path: "/", component
 const projectsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/projects",
-  component: ProjectsPage,
+  beforeLoad: () => { throw redirect({ to: "/", replace: true }); },
 });
 const project = createRoute({
   getParentRoute: () => rootRoute,
@@ -51,6 +50,8 @@ const project = createRoute({
 const material = createRoute({
   getParentRoute: () => rootRoute,
   path: "/projects/$projectId/nodes/$nodeId/materials/$materialId",
+  validateSearch: (search: Record<string, unknown>): { edit?: boolean } =>
+    search.edit === true ? { edit: true } : {},
   component: MaterialPage,
 });
 
