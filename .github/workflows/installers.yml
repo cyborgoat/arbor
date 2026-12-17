@@ -1,0 +1,57 @@
+name: Build installers
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  installer:
+    name: Build ${{ matrix.platform }} installer
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: macOS-universal
+            runner: macos-15
+            rust-targets: aarch64-apple-darwin,x86_64-apple-darwin
+            target: universal-apple-darwin
+            bundles: app,dmg
+            installer: dmg/*.dmg
+          - platform: Windows-x64
+            runner: windows-2025
+            rust-targets: x86_64-pc-windows-msvc
+            target: x86_64-pc-windows-msvc
+            bundles: nsis
+            installer: nsis/*-setup.exe
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: pnpm/action-setup@v6
+      - name: Install Rust toolchain and targets
+        run: rustup toolchain install 1.96.0 --profile minimal --target ${{ matrix.rust-targets }}
+      - run: pnpm install --frozen-lockfile
+      - name: Build installer
+        env:
+          RUSTUP_TOOLCHAIN: 1.96.0
+        run: >-
+          pnpm desktop build --ci
+          --config src-tauri/tauri.installer.conf.json
+          --target ${{ matrix.target }}
+          --bundles ${{ matrix.bundles }}
+          -- --locked
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Arbor-${{ matrix.platform }}
+          path: apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle/${{ matrix.installer }}
+          if-no-files-found: error
+          compression-level: 0

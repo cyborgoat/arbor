@@ -4,7 +4,7 @@ Arbor is a local-first desktop workspace for self-directed learners. Start with 
 
 ## Requirements
 
-Arbor is in active development and CI runs on macOS. Use Node.js 24 or 26, pnpm 12.22.0, and Rust 1.96 or later. Install the Xcode command-line tools for macOS. [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/#macos)
+For development, use Node.js 24 or 26, pnpm 12.22.0, and Rust 1.96 or later. Install the native build tools for your platform. [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/)
 
 ## Installation
 
@@ -59,13 +59,24 @@ For AI features, open **Settings**, enter the base URL and model ID of an OpenAI
 
 ## Development
 
-From the repository root, build a native debug executable with the frontend embedded. The executable runs without a development server. Distribution packaging is planned for a later milestone.
+From the repository root, build a native debug executable with the frontend embedded. The executable runs without a development server.
 
 ```sh
 pnpm desktop build --debug --no-bundle
 ```
 
 The macOS CI workflow checks frontend lint, types, tests and build, plus Rust formatting, Clippy, tests and IPC declarations. Provider tests use local fixtures and require no API credentials. [Development commands](AGENTS.md) · [CI workflow](.github/workflows/checks.yml)
+
+## Build installers
+
+In GitHub, choose **Actions → Build installers → Run workflow** and select a branch. Pushing a tag matching `v*` also starts the [installer workflow](.github/workflows/installers.yml). Download and extract the desired archive from **Artifacts** on the completed run.
+
+| Artifact | Installer |
+| --- | --- |
+| `Arbor-macOS-universal` | `.dmg` for Apple silicon and Intel Macs |
+| `Arbor-Windows-x64` | NSIS `-setup.exe` for 64-bit Intel and AMD Windows PCs |
+
+These are test builds. The macOS app uses an ad hoc signature without notarization, and the Windows installer is unsigned. The workflow does not publish a GitHub release. Arbor currently supports saving provider credentials only on macOS.
 
 ## Contributing
 
