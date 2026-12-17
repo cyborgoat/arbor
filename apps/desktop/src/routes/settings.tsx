@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Cpu, HardDrive, Info, Keyboard, RotateCcw, SlidersHorizontal } from "lucide-react";
 import { toast } from "sonner";
+import { version } from "../../package.json";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -224,7 +225,7 @@ function DataAndAboutTab() {
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <Badge variant="muted">v0.1.0</Badge>
+            <Badge variant="muted">v{version}</Badge>
             <Separator orientation="vertical" className="h-4" />
             <Badge variant="secondary">On-device</Badge>
           </div>
