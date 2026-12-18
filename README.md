@@ -48,8 +48,11 @@ Choose **Study guide** in the graph toolbar and search for a question. Select **
 
 Arbor runs one guide request per question. Different questions can generate in parallel. A spinner marks each active node on the graph. Choose **Progress** to see the current step or cancel the request. Notifications name the question when a guide finishes or fails. Generating or reading a guide leaves mastery unchanged.
 
+Open **Activity** in the graph toolbar to track running study guides, cancel individual requests, open saved guides, or retry after a failure or cancellation. Arbor keeps the last 20 finished requests per project until you quit. **Clear finished** removes that history and leaves running requests and saved files intact.
+
 ## Learning and project management
 
+- Select **Learning progress** in the sidebar for a breakdown by mastery level. Levels 3 (Applied) and 4 (Transferred) count toward progress, including manual changes. The total includes the project topic and all nodes hidden by graph filters. Use the question mark beside **Mastery** in node details to review the five levels.
 - Build and edit a graph offline with prerequisite and related links. Use **Find** or filter by depth, **Prerequisites**, and **Dependents**. **Arrange graph** places prerequisites to the right of each question. Arrows point back to the questions they unlock. Related links are dashed. Existing layouts stay in place until you arrange or change the center. Each card shows a mastery level and label. The project root has a **Topic** badge.
 - Open a node to generate or read a guide, **Assess answer**, or **Expand question**. On the project topic, choose **Generate questions**. The **…** menu holds **Set as graph center** and **Delete node** when available.
 - Use **Create with AI** and confirm starter question generation. Edit or remove suggestions, answer each one or choose **I don’t know**, then choose **Initialize project**. Confirm the pending assessments to see progress and a summary of starter mastery. Skipped answers are recorded locally. Resume unfinished setup from **Recent projects**, go back from review to regenerate, or continue manually.

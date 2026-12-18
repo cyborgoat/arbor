@@ -62,7 +62,7 @@ function QuestionCard({ id, data, selected }: NodeProps<QuestionNode>) {
         {data.markdownFiles && <NodeMarkdownFiles nodeId={id} files={data.markdownFiles} />}
       </div>
       <span className="arbor-node-meta">
-        <span className="mr-auto inline-flex items-center gap-1.5">
+        <span className="mr-auto inline-flex items-center gap-1.5 text-(--mastery-accent)">
           <span className="size-1.5 rounded-full bg-current" aria-hidden="true" />
           {masteryLabel(data.masteryLevel)}
         </span>

@@ -4,6 +4,7 @@ import { Badge, masteryBadgeClass } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ScrollPanel, StickyActionBar } from "@/components/ui/scroll-panel";
 import { masteryLabel } from "@/features/learning/mastery";
+import { MasteryHelp } from "@/features/learning/mastery-help";
 import type { Project } from "@/lib/projects.gen";
 import { SetupFrame } from "./setup-frame";
 
@@ -53,10 +54,13 @@ export function SetupSummary({
                   <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-primary text-primary-foreground shadow-xs">
                     <Sprout className="size-5" aria-hidden="true" />
                   </span>
-                  <div className="min-w-0 space-y-1">
-                    <p className="text-sm font-semibold text-primary">
-                      {assessed} of {topics.length} starter topic{topics.length === 1 ? "" : "s"} ready
-                    </p>
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex flex-wrap items-center justify-between gap-x-2">
+                      <p className="text-sm font-semibold text-primary">
+                        {assessed} of {topics.length} starter topic{topics.length === 1 ? "" : "s"} ready
+                      </p>
+                      <MasteryHelp />
+                    </div>
                     <p className="text-[15px] leading-relaxed text-muted-foreground">
                       {incomplete
                         ? `${failed} still need attention. Open any node later to reassess.`

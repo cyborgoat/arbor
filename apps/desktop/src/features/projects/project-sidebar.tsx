@@ -15,6 +15,7 @@ import {
   Sidebar, SidebarContent, SidebarFooter, SidebarHeader, SidebarRail, useSidebar,
 } from "@/components/ui/sidebar";
 import { graphQuery } from "@/features/graph/queries";
+import { ProjectProgress } from "@/features/learning/mastery-help";
 import { attachmentKindLabel, isTextAttachment } from "@/features/materials/attachment-kind";
 import { RemoveFileDialog, useFileAction } from "@/features/materials/file-actions";
 import { MaterialIcon } from "@/features/materials/material-icon";
@@ -128,6 +129,7 @@ export function ProjectSidebar({ projectId, active }: { projectId: string; activ
             </ContextMenuItem>
           )}
         </MaterialMenu>
+        {graph.data && <ProjectProgress nodes={graph.data.nodes} />}
         <div className="mt-1 flex items-center gap-2 border-t border-sidebar-border pt-3 pl-1">
           <h2 className="text-sm font-semibold">Materials</h2>
           {materials.isSuccess && (

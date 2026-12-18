@@ -17,7 +17,7 @@ import {
 
 type GuideTarget = AttachmentNode & { question: string };
 
-function useStudyGuide({ projectId, nodeId, question }: GuideTarget) {
+export function useStudyGuide({ projectId, nodeId, question }: GuideTarget) {
   const [confirming, setConfirming] = useState(false);
   const navigate = useNavigate();
   const client = useQueryClient();
@@ -45,18 +45,22 @@ function useStudyGuide({ projectId, nodeId, question }: GuideTarget) {
     setConfirming(false);
     if (guide || pending || !list.isSuccess) return;
     const input = { projectId, nodeId, runId: crypto.randomUUID() };
-    if (!beginStudyGuidePending(input)) return;
+    if (!beginStudyGuidePending({ ...input, question })) return;
     try {
-      await studyGuides.generate(input, (event) => {
+      const file = await studyGuides.generate(input, (event) => {
         updateStudyGuidePendingStatus(nodeId, input.runId, event);
       });
       await invalidateMaterials(client, nodeId);
+      endStudyGuidePending(nodeId, input.runId, { outcome: "ready", fileId: file.id });
       toast.success("Study guide ready", { description: question });
     } catch (error) {
       const message = error instanceof Error ? error.message : "Arbor couldn’t generate this study guide.";
-      if (message !== "Study guide cancelled.") toast.error(message, { description: question });
-    } finally {
-      endStudyGuidePending(nodeId, input.runId);
+      if (message === "Study guide cancelled.") {
+        endStudyGuidePending(nodeId, input.runId, { outcome: "cancelled" });
+      } else {
+        endStudyGuidePending(nodeId, input.runId, { outcome: "failed", message });
+        toast.error(message, { description: question });
+      }
     }
   }
 

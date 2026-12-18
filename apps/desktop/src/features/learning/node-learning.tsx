@@ -23,6 +23,7 @@ import {
   nodeAssessmentKey, nodeLearningQuery, useDeleteAssessment, useSetManualMastery,
 } from "./queries";
 import { masteryFreshness, masteryLabel, masteryLevels } from "./mastery";
+import { MasteryHelp } from "./mastery-help";
 
 const rubricLabels = {
   correctness: "Correctness",
@@ -115,7 +116,10 @@ function LearningWorkspace({
       <section aria-labelledby={`${id}-mastery`} className="space-y-3.5">
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-muted px-3.5 py-2.5">
           <div className="min-w-40 flex-1 space-y-0.5">
-            <h4 id={`${id}-mastery`} className="text-sm font-medium">Mastery</h4>
+            <div className="flex items-center gap-0.5">
+              <h4 id={`${id}-mastery`} className="text-sm font-medium">Mastery</h4>
+              <MasteryHelp currentLevel={answer.masteryLevel} />
+            </div>
             <p role="status" className="text-xs leading-5 text-muted-foreground">
               {revisionStatus}
               {isManualMastery && ` · Manual (assessed: ${masteryLabel(answer.assessedMasteryLevel)})`}
@@ -135,11 +139,11 @@ function LearningWorkspace({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {masteryLevels.map((name, level) => (
+                {masteryLevels.map(({ name }, level) => (
                   <SelectItem key={name} value={String(level)} className="text-[13px]">
                     <span className="inline-flex items-center gap-2">
                       <MasteryDot level={level} />
-                      {level} · {name}
+                      {masteryLabel(level)}
                     </span>
                   </SelectItem>
                 ))}

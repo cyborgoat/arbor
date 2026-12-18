@@ -4,9 +4,13 @@ import { ActionMenu, ActionMenuItem } from "@/components/ui/action-menu";
 import { Button } from "@/components/ui/button";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { StudyGuideActivity } from "@/features/learning/study-guide-activity";
 import { projectsCrumb } from "@/features/navigation/crumbs";
+import type { Node } from "@/lib/graph.gen";
 
 interface GraphToolbarProps {
+  projectId: string;
+  nodes: Node[];
   projectTitle: string;
   centerQuestion: string;
   centeredOnTopic: boolean;
@@ -21,6 +25,8 @@ interface GraphToolbarProps {
 }
 
 export function GraphToolbar({
+  projectId,
+  nodes,
   projectTitle,
   centerQuestion,
   centeredOnTopic,
@@ -87,6 +93,7 @@ export function GraphToolbar({
           <TooltipContent side="bottom">Find nodes (⌘K)</TooltipContent>
         </Tooltip>
 
+        <StudyGuideActivity projectId={projectId} nodes={nodes} />
         <Button size="compact" onClick={onStudyGuide}>
           <BookOpen className="size-4" aria-hidden="true" /> Study guide
         </Button>

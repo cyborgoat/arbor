@@ -1,12 +1,23 @@
 import type { StudyGuideEvent } from "@/lib/study-guides.gen";
 
-export type PendingStudyGuide = {
+type StudyGuideRun = {
   projectId: string;
   nodeId: string;
   runId: string;
+  question: string;
+};
+
+export type PendingStudyGuide = StudyGuideRun & {
   status: string;
   summary?: string;
 };
+
+export type GuideOutcome =
+  | { outcome: "ready"; fileId: string }
+  | { outcome: "failed"; message: string }
+  | { outcome: "cancelled" };
+
+export type FinishedStudyGuide = StudyGuideRun & GuideOutcome;
 
 export function studyGuideEventLabel(event: StudyGuideEvent): string {
   switch (event.type) {
@@ -28,6 +39,8 @@ export function studyGuideEventLabel(event: StudyGuideEvent): string {
 }
 
 const pendingByNode = new Map<string, PendingStudyGuide>();
+const historyByProject = new Map<string, readonly FinishedStudyGuide[]>();
+const emptyHistory: readonly FinishedStudyGuide[] = [];
 const listeners = new Set<() => void>();
 let snapshot: ReadonlyMap<string, PendingStudyGuide> = new Map();
 
@@ -36,14 +49,9 @@ function emit() {
   for (const listener of listeners) listener();
 }
 
-export function beginStudyGuidePending(entry: Omit<PendingStudyGuide, "status"> & { status?: string }) {
+export function beginStudyGuidePending(entry: StudyGuideRun) {
   if (pendingByNode.has(entry.nodeId)) return false;
-  pendingByNode.set(entry.nodeId, {
-    projectId: entry.projectId,
-    nodeId: entry.nodeId,
-    runId: entry.runId,
-    status: entry.status ?? "Preparing…",
-  });
+  pendingByNode.set(entry.nodeId, { ...entry, status: "Preparing…" });
   emit();
   return true;
 }
@@ -62,12 +70,22 @@ export function updateStudyGuidePendingStatus(nodeId: string, runId: string, upd
   emit();
 }
 
-export function endStudyGuidePending(nodeId: string, runId: string) {
+export function endStudyGuidePending(nodeId: string, runId: string, result: GuideOutcome) {
   const current = pendingByNode.get(nodeId);
-  if (!current) return;
-  if (runId && current.runId !== runId) return;
+  if (!current || current.runId !== runId) return;
+  const { projectId, question } = current;
+  const finished = { projectId, nodeId, runId, question, ...result };
+  historyByProject.set(projectId, [finished, ...getStudyGuideHistory(projectId)].slice(0, 20));
   pendingByNode.delete(nodeId);
   emit();
+}
+
+export function getStudyGuideHistory(projectId: string) {
+  return historyByProject.get(projectId) ?? emptyHistory;
+}
+
+export function clearStudyGuideHistory(projectId: string) {
+  if (historyByProject.delete(projectId)) emit();
 }
 
 export function getStudyGuidePending(nodeId: string): PendingStudyGuide | undefined {
