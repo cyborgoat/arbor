@@ -112,6 +112,7 @@ pub enum SearchError {
     InvalidKey,
     KeyEndpointChanged,
     CredentialStore,
+    CredentialTooLong,
     CredentialMissing,
     Storage,
     NotConfigured,

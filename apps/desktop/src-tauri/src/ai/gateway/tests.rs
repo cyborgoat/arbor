@@ -221,6 +221,34 @@ async fn timeout_and_midstream_cancellation_close_the_request() {
 }
 
 #[tokio::test]
+async fn accepts_full_http_endpoint_with_api_key() {
+    let (mut config, mock) = mock_provider(vec![Reply::Json(200, OK)]);
+    config.base_url.push_str("/chat/completions/");
+    config.streaming = false;
+    let config = config.validate().unwrap();
+    let authorization = bearer_header("fixture-key").unwrap();
+    let result = ProviderGateway::new()
+        .unwrap()
+        .test_connection(
+            &config,
+            Some(&authorization),
+            &CancellationToken::new(),
+            |_| Ok(()),
+        )
+        .await;
+    assert_eq!(result, Ok(ConnectionMode::NonStreaming));
+    let requests = mock.join().unwrap();
+    assert_eq!(
+        requests[0].path.trim_end(),
+        "POST /v1/chat/completions HTTP/1.1"
+    );
+    assert_eq!(
+        requests[0].authorization.as_deref(),
+        Some("Bearer fixture-key")
+    );
+}
+
+#[tokio::test]
 async fn authorization_is_never_forwarded_on_redirect() {
     let destination = TcpListener::bind("127.0.0.1:0").unwrap();
     let target = format!(

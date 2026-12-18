@@ -19,6 +19,7 @@ export const searchErrorMessages: Record<SearchError, string> = {
   invalidKey: "Enter a valid API key without spaces.",
   keyEndpointChanged: "Enter a key for the new endpoint or remove the saved API key.",
   credentialStore: "Arbor couldn’t access the system credential store.",
+  credentialTooLong: "The API key and URL together are too long for Windows Credential Manager.",
   credentialMissing: "The saved search API key is unavailable. Re-enter it or remove it in settings.",
   storage: "Arbor couldn’t access your web search settings.",
   notConfigured: "Save a search API key before testing.",

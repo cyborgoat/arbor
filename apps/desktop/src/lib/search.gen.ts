@@ -10,4 +10,4 @@ export type SaveSearchInput = { config: SearchConfig, apiKey: string | null, rem
 
 export type WebSource = { title: string, url: string, snippet: string, };
 
-export type SearchError = "invalidUrl" | "invalidLimits" | "invalidKey" | "keyEndpointChanged" | "credentialStore" | "credentialMissing" | "storage" | "notConfigured" | "testInProgress" | "cancelled" | "timeout" | "unreachable" | "redirect" | "authentication" | "rateLimited" | "requestRejected" | "malformedResponse" | "responseTooLarge";
+export type SearchError = "invalidUrl" | "invalidLimits" | "invalidKey" | "keyEndpointChanged" | "credentialStore" | "credentialTooLong" | "credentialMissing" | "storage" | "notConfigured" | "testInProgress" | "cancelled" | "timeout" | "unreachable" | "redirect" | "authentication" | "rateLimited" | "requestRejected" | "malformedResponse" | "responseTooLarge";

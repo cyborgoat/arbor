@@ -6,7 +6,7 @@ export type ProviderSettings = { id: string, name: string, isActive: boolean, co
 
 export type SaveProviderInput = { id: string | null, name: string, activate: boolean, config: ProviderConfig, apiKey: string | null, removeApiKey: boolean, };
 
-export type ProviderError = "invalidName" | "invalidUrl" | "invalidModel" | "invalidLimits" | "invalidKey" | "keyEndpointChanged" | "notFound" | "credentialStore" | "credentialMissing" | "storage" | "notConfigured" | "testInProgress" | "cancelled" | "timeout" | "unreachable" | "redirect" | "authentication" | "rateLimited" | "requestRejected" | "unsupportedCapability" | "malformedResponse" | "responseTooLarge";
+export type ProviderError = "invalidName" | "invalidUrl" | "invalidModel" | "invalidLimits" | "invalidKey" | "keyEndpointChanged" | "notFound" | "credentialStore" | "credentialTooLong" | "credentialMissing" | "storage" | "notConfigured" | "testInProgress" | "cancelled" | "timeout" | "unreachable" | "redirect" | "authentication" | "rateLimited" | "requestRejected" | "unsupportedCapability" | "malformedResponse" | "responseTooLarge";
 
 export type ConnectionMode = "streaming" | "nonStreaming" | "fallback";
 

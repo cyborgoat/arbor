@@ -8,6 +8,18 @@ permissions:
   contents: read
 
 jobs:
+  windows-provider:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install 1.96.0 --profile minimal
+      - name: Test Windows Credential Manager and HTTP provider requests
+        run: >-
+          cargo +1.96.0 test --manifest-path apps/desktop/src-tauri/Cargo.toml --locked --
+          ai::credentials:: ai::gateway::tests::accepts_full_http_endpoint_with_api_key
+
   desktop:
     runs-on: macos-15
     steps:

@@ -494,7 +494,7 @@ function ProviderForm({
           <div>
             <CardTitle>{profile ? `Edit “${profile.name}”` : "New provider profile"}</CardTitle>
             <CardDescription>
-              Configure an OpenAI-compatible endpoint and model. API keys are stored in the OS keychain.
+              Configure an OpenAI-compatible endpoint and model. Arbor saves API keys in your system credential store.
             </CardDescription>
           </div>
           {canCancelNew && (
@@ -547,6 +547,7 @@ function ProviderForm({
               <Label htmlFor="provider-base-url">Base URL</Label>
               <Input
                 id="provider-base-url"
+                aria-describedby="provider-url-hint"
                 type="url"
                 required
                 maxLength={2048}
@@ -556,11 +557,14 @@ function ProviderForm({
                 value={draft.baseUrl}
                 onChange={(event) => update("baseUrl", event.currentTarget.value)}
               />
-              {isRemoteHttp(draft.baseUrl) && (
-                <p className="text-xs font-medium text-destructive">
-                  Requests and API keys sent to this HTTP endpoint travel without encryption.
-                </p>
-              )}
+              <p id="provider-url-hint" className="text-xs leading-relaxed text-muted-foreground">
+                Enter an HTTP or HTTPS URL, with or without <code>/chat/completions</code>.
+                {isRemoteHttp(draft.baseUrl) && (
+                  <span className="block font-medium text-amber-700 dark:text-amber-400">
+                    HTTP sends prompts and API keys without encryption. Use HTTPS on untrusted networks.
+                  </span>
+                )}
+              </p>
             </div>
 
             <div className="space-y-1.5">

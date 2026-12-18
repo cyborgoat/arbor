@@ -55,12 +55,15 @@ impl CredentialStore for Keychain {
     }
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 const SERVICE: &str = "app.arbor-learning.desktop.provider";
 #[cfg(target_os = "macos")]
 const ITEM_NOT_FOUND: i32 = -25300;
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(windows)]
+mod windows;
+
+#[cfg(not(any(target_os = "macos", windows)))]
 impl CredentialStore for Keychain {
     fn read(&self, _: &str) -> Result<Option<StoredCredential>, ProviderError> {
         Err(ProviderError::CredentialStore)

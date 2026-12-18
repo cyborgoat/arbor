@@ -14,7 +14,7 @@ use super::ProjectStore;
 
 fn map_credential_error(error: crate::ai::ProviderError) -> SearchError {
     match error {
-        crate::ai::ProviderError::CredentialStore => SearchError::CredentialStore,
+        crate::ai::ProviderError::CredentialTooLong => SearchError::CredentialTooLong,
         crate::ai::ProviderError::InvalidKey => SearchError::InvalidKey,
         _ => SearchError::CredentialStore,
     }

@@ -58,7 +58,11 @@ Each project has a directory with one subfolder per question. Short IDs distingu
 
 Manual projects, graph editing, notes, and attachments work offline. Arbor keeps them in `arbor.sqlite3` in the operating system’s application data directory.
 
-For AI features, open **Settings**, enter the base URL and model ID of an OpenAI-compatible Chat Completions provider, then choose **Save settings** and **Test connection**. Add an API key if your provider requires one. On macOS, Arbor stores the key in Keychain. Question generation sends the selected question and the project goal, when provided, to that endpoint. Assessment sends the question and the answer from the assess dialog. Attachments stay on the device. [Provider gateway decision](specs/adr/0002-native-provider-gateway.md)
+For AI features, open **Settings** and enter the URL and model ID of an OpenAI-compatible Chat Completions provider. You can enter a base URL such as `http://localhost:11434/v1` or the full URL ending in `/chat/completions`. Use HTTPS across untrusted networks because HTTP sends prompts and API keys without encryption.
+
+Add an API key if required, then choose **Save settings** and **Test connection**. Arbor stores keys in macOS Keychain or Windows Credential Manager. If you change the endpoint, re-enter or remove the saved key.
+
+Question generation sends the selected question and the project goal, when provided, to that endpoint. Assessment sends the question and the answer from the assess dialog. Attachments stay on the device. [Provider gateway decision](specs/adr/0002-native-provider-gateway.md)
 
 ## Development
 
@@ -68,7 +72,7 @@ From the repository root, build a native debug executable with the frontend embe
 pnpm desktop build --debug --no-bundle
 ```
 
-The macOS CI workflow checks frontend lint, types, tests and build, plus Rust formatting, Clippy, tests and IPC declarations. Provider tests use local fixtures and require no API credentials. [Development commands](AGENTS.md) · [CI workflow](.github/workflows/checks.yml)
+The macOS CI job checks frontend lint, types, tests and build, plus Rust formatting, Clippy, tests and IPC declarations. The Windows job tests Credential Manager and authenticated HTTP requests. Provider tests use local fixtures and require no API credentials. [Development commands](AGENTS.md) · [CI workflow](.github/workflows/checks.yml)
 
 ## Build installers
 
@@ -79,7 +83,7 @@ In GitHub, choose **Actions → Build installers → Run workflow** and select a
 | `Arbor-macOS-universal` | `.dmg` for Apple silicon and Intel Macs |
 | `Arbor-Windows-x64` | NSIS `-setup.exe` for 64-bit Intel and AMD Windows PCs |
 
-These are test builds. The macOS app uses an ad hoc signature without notarization, and the Windows installer is unsigned. The workflow does not publish a GitHub release. Arbor currently supports saving provider credentials only on macOS.
+These are test builds. The macOS app uses an ad hoc signature without notarization, and the Windows installer is unsigned. The workflow does not publish a GitHub release.
 
 ## Contributing
 

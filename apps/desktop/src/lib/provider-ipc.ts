@@ -26,6 +26,7 @@ export const providerErrorMessages: Record<ProviderError, string> = {
   keyEndpointChanged: "Enter a key for the new endpoint or remove the saved API key.",
   notFound: "That provider profile no longer exists.",
   credentialStore: "Arbor couldn’t access the system credential store.",
+  credentialTooLong: "The API key and URL together are too long for Windows Credential Manager.",
   credentialMissing: "The saved API key is unavailable. Re-enter it or remove it in settings.",
   storage: "Arbor couldn’t access your provider settings.",
   notConfigured: "Save a provider before testing the connection.",

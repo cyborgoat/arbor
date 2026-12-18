@@ -187,7 +187,7 @@ function DataAndAboutTab() {
             </div>
           </div>
           <p className="text-xs leading-relaxed text-muted-foreground">
-            API keys are stored separately in the macOS Keychain and never written to SQLite. No telemetry is collected.
+            Arbor stores API keys in macOS Keychain or Windows Credential Manager and never writes them to SQLite. No telemetry is collected.
           </p>
         </CardContent>
       </Card>

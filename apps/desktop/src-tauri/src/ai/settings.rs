@@ -11,6 +11,7 @@ pub const MAX_OUTPUT_TOKENS: u32 = 131_072;
 /// Default request deadline for new provider profiles (long enough for detailed study guides).
 pub const DEFAULT_TIMEOUT_SECONDS: u32 = 300;
 pub const MAX_TIMEOUT_SECONDS: u32 = 600;
+const CHAT_PATH: &str = "/chat/completions";
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[cfg_attr(test, derive(TS))]
@@ -59,14 +60,16 @@ impl ProviderConfig {
         {
             return Err(ProviderError::InvalidUrl);
         }
-        self.base_url = url.as_str().trim_end_matches('/').to_owned();
-        if url
-            .path()
-            .trim_end_matches('/')
-            .ends_with("/chat/completions")
-        {
+        // Keep one canonical base URL for both credential binding and request construction.
+        let path = url.path().trim_end_matches('/');
+        let base = path
+            .strip_suffix(CHAT_PATH)
+            .unwrap_or(path)
+            .trim_end_matches('/');
+        if base.ends_with(CHAT_PATH) {
             return Err(ProviderError::InvalidUrl);
         }
+        self.base_url = format!("{}{base}", url.origin().ascii_serialization());
 
         self.model = self.model.trim().to_owned();
         if self.model.is_empty()
@@ -90,8 +93,7 @@ impl ProviderConfig {
     }
 
     pub fn chat_url(&self) -> Result<Url, ProviderError> {
-        Url::parse(&format!("{}/chat/completions", self.base_url))
-            .map_err(|_| ProviderError::InvalidUrl)
+        Url::parse(&format!("{}{CHAT_PATH}", self.base_url)).map_err(|_| ProviderError::InvalidUrl)
     }
 }
 
@@ -149,6 +151,8 @@ pub enum ProviderError {
     KeyEndpointChanged,
     NotFound,
     CredentialStore,
+    #[cfg_attr(not(windows), allow(dead_code))]
+    CredentialTooLong,
     CredentialMissing,
     Storage,
     NotConfigured,
@@ -225,12 +229,26 @@ mod tests {
         assert_eq!(validated.base_url, "http://[::1]:11434/v1");
         assert_eq!(validated.chat_url().unwrap().path(), "/v1/chat/completions");
 
+        for base in [
+            "http://192.168.1.10:8000/v1",
+            "http://inference",
+            "https://example.com/api/v1",
+        ] {
+            let full = format!("{base}/chat/completions");
+            let config = super::super::test_config(&format!("{full}/"))
+                .validate()
+                .unwrap();
+            assert_eq!(config.base_url, base);
+            assert_eq!(config.chat_url().unwrap().as_str(), full);
+            assert_eq!(config.clone().validate().unwrap(), config);
+        }
+
         for url in [
             "ftp://localhost",
             "https://user:secret@example.com/v1",
             "https://example.com/v1?token=secret",
             "https://example.com/v1#secret",
-            "https://example.com/v1/chat/completions/",
+            "https://example.com/v1/chat/completions/chat/completions",
         ] {
             assert_eq!(
                 super::super::test_config(url).validate(),
