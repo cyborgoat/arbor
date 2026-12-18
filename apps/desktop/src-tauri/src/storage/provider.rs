@@ -325,7 +325,7 @@ impl ProjectStore {
         credentials: &impl CredentialStore,
     ) -> Result<(ProviderConfig, Option<HeaderValue>), ProviderError> {
         let profile = read_active_profile(&self.0)?.ok_or(ProviderError::NotConfigured)?;
-        self.connection_for_profile(profile, credentials)
+        profile.connection(credentials)
     }
 
     pub(crate) fn provider_connection_for_id(
@@ -334,12 +334,13 @@ impl ProjectStore {
         credentials: &impl CredentialStore,
     ) -> Result<(ProviderConfig, Option<HeaderValue>), ProviderError> {
         let profile = read_profile_by_id(&self.0, profile_id)?.ok_or(ProviderError::NotFound)?;
-        self.connection_for_profile(profile, credentials)
+        profile.connection(credentials)
     }
+}
 
-    fn connection_for_profile(
-        &self,
-        profile: ProviderSettings,
+impl ProviderSettings {
+    pub(crate) fn connection(
+        self,
         credentials: &impl CredentialStore,
     ) -> Result<(ProviderConfig, Option<HeaderValue>), ProviderError> {
         let ProviderSettings {
@@ -347,7 +348,7 @@ impl ProjectStore {
             config,
             has_api_key,
             ..
-        } = profile;
+        } = self;
         let authorization = if has_api_key {
             let credential = credentials
                 .read(&id)?

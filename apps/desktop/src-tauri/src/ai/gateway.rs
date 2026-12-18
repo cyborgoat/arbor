@@ -74,6 +74,26 @@ impl ProviderGateway {
         cancel: &CancellationToken,
         validate: impl Fn(T) -> Result<T, ProviderError>,
     ) -> Result<T, ProviderError> {
+        self.generate_json_with_preview(
+            config,
+            authorization,
+            (instructions, context, schema),
+            cancel,
+            validate,
+            None,
+        )
+        .await
+    }
+
+    pub(crate) async fn generate_json_with_preview<T: DeserializeOwned>(
+        &self,
+        config: &ProviderConfig,
+        authorization: Option<&HeaderValue>,
+        (instructions, context, schema): (&str, &str, Value),
+        cancel: &CancellationToken,
+        validate: impl Fn(T) -> Result<T, ProviderError>,
+        mut preview: Option<&mut (dyn FnMut(&str) + Send)>,
+    ) -> Result<T, ProviderError> {
         let request_bytes = instructions.len() + context.len() + schema.to_string().len() + 256;
         let output_tokens = config.output_tokens;
         if config
@@ -103,11 +123,28 @@ impl ProviderGateway {
                 if let Some(temperature) = config.temperature {
                     body["temperature"] = json!(temperature);
                 }
-                let result = if use_schema {
-                    self.generate_structured(config, authorization, body, schema.clone())
-                        .await
+                if use_schema {
+                    body["response_format"] =
+                        json!({ "type": "json_schema", "json_schema": schema });
+                }
+                let result = if let Some(report) = preview.as_mut().filter(|_| config.streaming) {
+                    let mut text = String::new();
+                    self.stream_chat(config, authorization, body, |delta| {
+                        if !delta.is_empty() {
+                            text.push_str(delta);
+                            report(&text);
+                        }
+                        Ok(())
+                    })
+                    .await
+                    .and_then(|_| {
+                        serde_json::from_str(&text).map_err(|_| ProviderError::MalformedResponse)
+                    })
                 } else {
-                    read_json_message(self.send(config, authorization, &mut body).await?).await
+                    match self.send(config, authorization, &mut body).await {
+                        Ok(response) => read_json_message(response).await,
+                        Err(error) => Err(error),
+                    }
                 };
                 match result.and_then(&validate) {
                     Err(ProviderError::UnsupportedCapability) if use_schema => {
@@ -115,7 +152,10 @@ impl ProviderGateway {
                         last_error = ProviderError::UnsupportedCapability;
                     }
                     Err(ProviderError::MalformedResponse) => {
-                        last_error = ProviderError::MalformedResponse
+                        if let Some(report) = preview.as_mut() {
+                            report("");
+                        }
+                        last_error = ProviderError::MalformedResponse;
                     }
                     result => return result,
                 }

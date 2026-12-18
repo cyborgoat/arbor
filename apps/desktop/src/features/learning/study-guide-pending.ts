@@ -5,6 +5,7 @@ export type PendingStudyGuide = {
   nodeId: string;
   runId: string;
   status: string;
+  summary?: string;
 };
 
 export function studyGuideEventLabel(event: StudyGuideEvent): string {
@@ -16,7 +17,11 @@ export function studyGuideEventLabel(event: StudyGuideEvent): string {
     case "webResultsFound":
       return event.count === 1 ? "1 result found" : `${event.count} results found`;
     case "generating":
-      return "Generating result…";
+      return "Waiting for provider…";
+    case "receiving":
+      return "Reading summary…";
+    case "preview":
+      return "Writing guide…";
     case "writingFile":
       return "Writing file…";
   }
@@ -43,10 +48,17 @@ export function beginStudyGuidePending(entry: Omit<PendingStudyGuide, "status"> 
   return true;
 }
 
-export function updateStudyGuidePendingStatus(nodeId: string, runId: string, status: string) {
+export function updateStudyGuidePendingStatus(nodeId: string, runId: string, update: StudyGuideEvent | string) {
   const current = pendingByNode.get(nodeId);
   if (!current || current.runId !== runId) return;
-  pendingByNode.set(nodeId, { ...current, status });
+  if (typeof update === "string") {
+    pendingByNode.set(nodeId, { ...current, status: update });
+  } else {
+    if (current.status === "Cancelling…") return;
+    const summary = update.type === "preview" ? update.summary
+      : update.type === "generating" ? undefined : current.summary;
+    pendingByNode.set(nodeId, { ...current, status: studyGuideEventLabel(update), summary });
+  }
   emit();
 }
 

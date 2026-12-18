@@ -7,6 +7,18 @@ export type PendingSetupAssessment = {
   answerRevision: number;
 };
 
+// Keep a small number of confirmed requests in flight, starting the next as soon as one finishes.
+export async function runSetupAssessments(
+  pending: PendingSetupAssessment[],
+  assess: (item: PendingSetupAssessment) => Promise<void>,
+) {
+  const queue = pending.values();
+  async function worker() {
+    for (const item of queue) await assess(item);
+  }
+  await Promise.all(Array.from({ length: Math.min(3, pending.length) }, worker));
+}
+
 /** Always read live learning records from Rust; never prefer the TanStack cache. */
 export async function collectSetupAssessments(
   client: QueryClient,

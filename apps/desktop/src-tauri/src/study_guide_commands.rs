@@ -1,5 +1,3 @@
-use std::{collections::HashMap, sync::Mutex};
-
 use tauri::{AppHandle, Manager, State, async_runtime, ipc::Channel};
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
@@ -8,59 +6,14 @@ use crate::{
     ai::{Keychain, ProviderError},
     attachments::AttachmentNode,
     commands::AppState,
+    learning_runs::LearningRuns,
     provider_commands::ProviderRuntime,
     search_commands,
     study_guides::{
         GenerateStudyGuideInput, StudyGuideAttachment, StudyGuideError, StudyGuideEvent,
-        parse_study_guide_output, study_guide_schema,
+        parse_study_guide_output, study_guide_preview, study_guide_schema,
     },
 };
-
-#[derive(Default)]
-pub(crate) struct StudyGuideRuns(Mutex<HashMap<Uuid, (Uuid, CancellationToken)>>);
-
-// The reservation lives across provider awaits, but the mutex never does.
-struct Reservation<'a> {
-    runs: &'a StudyGuideRuns,
-    node: Uuid,
-    cancel: CancellationToken,
-}
-
-impl Drop for Reservation<'_> {
-    fn drop(&mut self) {
-        self.cancel.cancel();
-        if let Ok(mut active) = self.runs.0.lock() {
-            active.remove(&self.node);
-        }
-    }
-}
-
-impl StudyGuideRuns {
-    fn begin(&self, node: Uuid, id: Uuid) -> Result<Reservation<'_>, StudyGuideError> {
-        let mut active = self.0.lock().map_err(|_| StudyGuideError::Storage)?;
-        if active.contains_key(&node) {
-            return Err(StudyGuideError::InProgress);
-        }
-        if active.values().any(|(run, _)| *run == id) {
-            return Err(StudyGuideError::InvalidReview);
-        }
-        let cancel = CancellationToken::new();
-        active.insert(node, (id, cancel.clone()));
-        Ok(Reservation {
-            runs: self,
-            node,
-            cancel,
-        })
-    }
-
-    fn cancel(&self, id: Uuid) -> Result<(), StudyGuideError> {
-        let active = self.0.lock().map_err(|_| StudyGuideError::Storage)?;
-        if let Some((_, token)) = active.values().find(|(run, _)| *run == id) {
-            token.cancel();
-        }
-        Ok(())
-    }
-}
 
 #[tauri::command]
 pub(crate) async fn generate_node_study_guide(
@@ -70,8 +23,8 @@ pub(crate) async fn generate_node_study_guide(
 ) -> Result<StudyGuideAttachment, StudyGuideError> {
     let id = Uuid::parse_str(&input.run_id).map_err(|_| StudyGuideError::InvalidReview)?;
     let node = Uuid::parse_str(&input.node_id).map_err(|_| StudyGuideError::NodeNotFound)?;
-    let runs = app.state::<StudyGuideRuns>();
-    let run = runs.begin(node, id)?;
+    let runs = app.state::<LearningRuns>();
+    let run = runs.guides.begin(node, id)?;
     generate(&app, &input, &run.cancel, &on_event).await
 }
 
@@ -94,24 +47,28 @@ async fn generate(
         let state = read_app.state::<AppState>();
         let store = state.lock().map_err(|_| StudyGuideError::Storage)?;
         let context = store.study_guide_context(&project_id, &node_id)?;
-        let (config, authorization) = store.provider_connection(&Keychain)?;
-        let search_enabled = store.search_connection_for_generation(&Keychain).is_some();
-        Ok::<_, StudyGuideError>((context, config, authorization, search_enabled))
+        let profile = store
+            .provider_settings()?
+            .ok_or(ProviderError::NotConfigured)?;
+        let search = store.generation_search_settings();
+        drop(store);
+        let (config, authorization) = profile.connection(&Keychain)?;
+        let search = search.and_then(|settings| settings.connection(&Keychain).ok());
+        Ok::<_, StudyGuideError>((context, config, authorization, search))
     });
-    let (context, mut config, authorization, search_enabled) = cancel
+    let (context, config, authorization, search) = cancel
         .run_until_cancelled(prepare)
         .await
         .ok_or(ProviderError::Cancelled)?
         .map_err(|_| StudyGuideError::Storage)??;
-    // Detailed guides often need several minutes even when the profile timeout is lower.
-    config.timeout_seconds = config
-        .timeout_seconds
-        .max(crate::ai::DEFAULT_TIMEOUT_SECONDS);
 
-    let web_sources = if search_enabled {
+    let web_sources = if let Some((mut settings, key)) = search {
         report(on_event, StudyGuideEvent::SearchingWeb);
-        let sources = search_commands::maybe_web_sources(
+        // Optional sources should not hold up the opening explanation.
+        settings.timeout_seconds = settings.timeout_seconds.min(5);
+        let sources = search_commands::web_sources(
             app,
+            (settings, key),
             &context.question,
             context.goal.as_deref(),
             cancel,
@@ -119,11 +76,6 @@ async fn generate(
         .await;
         let count = sources.as_ref().map_or(0, Vec::len) as u32;
         report(on_event, StudyGuideEvent::WebResultsFound { count });
-        // Brief pause so the results-found status is readable before generation starts.
-        cancel
-            .run_until_cancelled(tokio::time::sleep(std::time::Duration::from_millis(600)))
-            .await
-            .ok_or(ProviderError::Cancelled)?;
         sources
     } else {
         None
@@ -131,16 +83,34 @@ async fn generate(
 
     report(on_event, StudyGuideEvent::Generating);
     let (instructions, data) = context.prompts(web_sources.as_deref());
+    let mut receiving = false;
+    let mut previewed = false;
+    let mut preview = |text: &str| {
+        if text.is_empty() {
+            receiving = false;
+            previewed = false;
+            report(on_event, StudyGuideEvent::Generating);
+            return;
+        }
+        if !receiving {
+            receiving = true;
+            report(on_event, StudyGuideEvent::Receiving);
+        }
+        if !previewed && let Some(summary) = study_guide_preview(text) {
+            previewed = true;
+            report(on_event, StudyGuideEvent::Preview { summary });
+        }
+    };
     let output = app
         .state::<ProviderRuntime>()
         .gateway()?
-        .generate_json(
+        .generate_json_with_preview(
             &config,
             authorization.as_ref(),
-            (&instructions, &data),
-            study_guide_schema(),
+            (&instructions, &data, study_guide_schema()),
             cancel,
             parse_study_guide_output,
+            Some(&mut preview),
         )
         .await?;
 
@@ -165,48 +135,10 @@ async fn generate(
 
 #[tauri::command]
 pub(crate) fn cancel_study_guide_generation(
-    runs: State<'_, StudyGuideRuns>,
+    runs: State<'_, LearningRuns>,
     run_id: String,
 ) -> Result<(), StudyGuideError> {
-    runs.cancel(Uuid::parse_str(&run_id).map_err(|_| StudyGuideError::InvalidReview)?)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn study_guide_reservations_are_per_node_and_cancel_independently() {
-        let runs = StudyGuideRuns::default();
-        let node = Uuid::new_v4();
-        let id = Uuid::new_v4();
-        let first = runs.begin(node, id).unwrap();
-        let other = runs.begin(Uuid::new_v4(), Uuid::new_v4()).unwrap();
-        assert!(matches!(
-            runs.begin(node, Uuid::new_v4()),
-            Err(StudyGuideError::InProgress)
-        ));
-        runs.cancel(id).unwrap();
-        assert!(first.cancel.is_cancelled());
-        assert!(!other.cancel.is_cancelled());
-        drop(first);
-        let retry = runs.begin(node, Uuid::new_v4()).unwrap();
-        runs.cancel(id).unwrap();
-        assert!(!retry.cancel.is_cancelled());
-    }
-
-    #[test]
-    fn study_guide_failed_request_releases_reservation() {
-        let runs = StudyGuideRuns::default();
-        let node = Uuid::new_v4();
-        let mock_request = || -> Result<(), StudyGuideError> {
-            let _run = runs.begin(node, Uuid::new_v4())?;
-            Err(ProviderError::Timeout.into())
-        };
-        assert_eq!(
-            mock_request(),
-            Err(StudyGuideError::Provider(ProviderError::Timeout))
-        );
-        assert!(runs.begin(node, Uuid::new_v4()).is_ok());
-    }
+    runs.guides
+        .cancel(Uuid::parse_str(&run_id).map_err(|_| StudyGuideError::InvalidReview)?)?;
+    Ok(())
 }

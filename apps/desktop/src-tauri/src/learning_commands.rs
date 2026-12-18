@@ -1,5 +1,3 @@
-use std::sync::Mutex;
-
 use tauri::{AppHandle, Manager, State, WebviewWindow, async_runtime};
 use tauri_plugin_dialog::DialogExt;
 use tokio_util::sync::CancellationToken;
@@ -15,12 +13,10 @@ use crate::{
         RecordUnknownAnswerInput, SaveAnswerInput, SetManualMasteryInput,
         SetStudyGuideRevealedInput, answer_text_from_bytes, assessment_schema,
     },
+    learning_runs::LearningRuns,
     provider_commands::ProviderRuntime,
     search_commands,
 };
-
-#[derive(Default)]
-pub(crate) struct AssessmentRun(Mutex<Option<(Uuid, CancellationToken)>>);
 
 #[tauri::command]
 pub(crate) fn get_node_learning(
@@ -72,18 +68,10 @@ pub(crate) async fn assess_node_answer(
     input: AssessAnswerInput,
 ) -> Result<(), LearningError> {
     let id = Uuid::parse_str(&input.run_id).map_err(|_| LearningError::InvalidReview)?;
-    let runs = app.state::<AssessmentRun>();
-    let cancel = CancellationToken::new();
-    {
-        let mut active = runs.0.lock().map_err(|_| LearningError::Storage)?;
-        if active.is_some() {
-            return Err(LearningError::InProgress);
-        }
-        *active = Some((id, cancel.clone()));
-    }
-    let result = generate(&app, id, input, &cancel).await;
-    *runs.0.lock().map_err(|_| LearningError::Storage)? = None;
-    result
+    let node = Uuid::parse_str(&input.node_id).map_err(|_| LearningError::NodeNotFound)?;
+    let runs = app.state::<LearningRuns>();
+    let run = runs.assessments.begin(node, id)?;
+    generate(&app, id, input, &run.cancel).await
 }
 
 async fn generate(
@@ -97,7 +85,11 @@ async fn generate(
         let state = read_app.state::<AppState>();
         let store = state.lock().map_err(|_| LearningError::Storage)?;
         let context = store.assessment_context(&input.node_id, input.answer_revision)?;
-        let (config, authorization) = store.provider_connection(&Keychain)?;
+        let profile = store
+            .provider_settings()?
+            .ok_or(ProviderError::NotConfigured)?;
+        drop(store);
+        let (config, authorization) = profile.connection(&Keychain)?;
         Ok::<_, LearningError>((context, config, authorization))
     });
     let (context, config, authorization) = cancel
@@ -137,14 +129,11 @@ async fn generate(
 
 #[tauri::command]
 pub(crate) fn cancel_answer_assessment(
-    runs: State<'_, AssessmentRun>,
+    runs: State<'_, LearningRuns>,
     run_id: String,
 ) -> Result<(), LearningError> {
-    let active = runs.0.lock().map_err(|_| LearningError::Storage)?;
-    if let Some((id, cancel)) = active.as_ref()
-        && Uuid::parse_str(&run_id).is_ok_and(|run_id| run_id == *id)
-    {
-        cancel.cancel();
+    if let Ok(id) = Uuid::parse_str(&run_id) {
+        runs.assessments.cancel(id)?;
     }
     Ok(())
 }

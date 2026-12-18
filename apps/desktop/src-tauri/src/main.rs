@@ -11,6 +11,7 @@ mod graph;
 mod ipc_contracts;
 mod learning;
 mod learning_commands;
+mod learning_runs;
 mod project_bundle;
 mod projects;
 mod proposal_commands;
@@ -63,8 +64,7 @@ fn main() {
             app.manage(provider_commands::ProviderRuntime::default());
             app.manage(search_commands::SearchRuntime::default());
             app.manage(proposal_commands::ProposalRuns::default());
-            app.manage(learning_commands::AssessmentRun::default());
-            app.manage(study_guide_commands::StudyGuideRuns::default());
+            app.manage(learning_runs::LearningRuns::default());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

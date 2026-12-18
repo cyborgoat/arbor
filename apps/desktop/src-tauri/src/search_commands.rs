@@ -10,7 +10,7 @@ use crate::{
     ai::Keychain,
     commands::AppState,
     search::{
-        SaveSearchInput, SearchError, SearchSettings, WebSearchClient, WebSource,
+        SaveSearchInput, SearchConfig, SearchError, SearchSettings, WebSearchClient, WebSource,
         build_search_query,
     },
 };
@@ -40,11 +40,20 @@ pub(crate) async fn maybe_web_sources(
     let read_app = app.clone();
     let prepare = async_runtime::spawn_blocking(move || {
         let store = read_app.state::<AppState>();
-        let store = store.lock().ok()?;
-        store.search_connection_for_generation(&Keychain)
+        let settings = store.lock().ok()?.generation_search_settings()?;
+        settings.connection(&Keychain).ok()
     });
     let connection = cancel.run_until_cancelled(prepare).await?.ok()??;
-    let (config, authorization) = connection;
+    web_sources(app, connection, question, goal, cancel).await
+}
+
+pub(crate) async fn web_sources(
+    app: &AppHandle,
+    (config, authorization): (SearchConfig, reqwest::header::HeaderValue),
+    question: &str,
+    goal: Option<&str>,
+    cancel: &CancellationToken,
+) -> Option<Vec<WebSource>> {
     let query = build_search_query(question, goal);
     let runtime = app.state::<SearchRuntime>();
     let client = runtime.client().ok()?;

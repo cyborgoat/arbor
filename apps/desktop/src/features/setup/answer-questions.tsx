@@ -258,7 +258,8 @@ function AnswerForm({ projectId, question, index, total, onUnknown }: {
   const unsaved = latest?.status === "pending" || latest?.status === "error";
   const text = draft ?? (unsaved && typeof latest.variables === "string" ? latest.variables : data?.answer.text) ?? "";
   const markedUnknown = !writingAgain && isUnknownAnswerText(text);
-  const busy = !data || unknown.isPending || latest?.status === "pending";
+  const inputDisabled = !data || unknown.isPending;
+  const busy = inputDisabled || latest?.status === "pending";
 
   useEffect(() => {
     heading.current?.focus();
@@ -327,10 +328,11 @@ function AnswerForm({ projectId, question, index, total, onUnknown }: {
               id="starter-answer"
               placeholder="Explain it in your own words…"
               className="min-h-36 resize-y"
-              disabled={busy}
+              disabled={inputDisabled}
               value={text}
               aria-invalid={latest?.status === "error" || unknown.isError}
               onChange={(event) => {
+                setWritingAgain(true);
                 setDraft(event.currentTarget.value);
                 save.mutate(event.currentTarget.value);
               }}

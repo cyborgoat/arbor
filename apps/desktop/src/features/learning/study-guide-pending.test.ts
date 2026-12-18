@@ -5,6 +5,7 @@ import {
   getStudyGuidePending,
   getStudyGuidePendingSnapshot,
   subscribeStudyGuidePending,
+  updateStudyGuidePendingStatus,
 } from "./study-guide-pending";
 
 afterEach(() => {
@@ -30,6 +31,18 @@ describe("study-guide-pending", () => {
     expect(getStudyGuidePending("n1")?.runId).toBe("r1");
     endStudyGuidePending("n1", "r1");
     expect(getStudyGuidePending("n2")?.runId).toBe("r3");
+  });
+
+  it("keeps streamed summaries scoped to the current run and clears a rejected draft on retry", () => {
+    beginStudyGuidePending({ projectId: "p", nodeId: "a", runId: "first" });
+    beginStudyGuidePending({ projectId: "p", nodeId: "b", runId: "second" });
+    const preview = { type: "preview", summary: "An early explanation." } as const;
+    updateStudyGuidePendingStatus("a", "first", preview);
+    updateStudyGuidePendingStatus("b", "first", preview);
+    expect(getStudyGuidePending("a")?.summary).toBe(preview.summary);
+    expect(getStudyGuidePending("b")?.summary).toBeUndefined();
+    updateStudyGuidePendingStatus("a", "first", { type: "generating" });
+    expect(getStudyGuidePending("a")?.summary).toBeUndefined();
   });
 
   it("ignores end for a mismatched run id", () => {

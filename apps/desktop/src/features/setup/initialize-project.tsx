@@ -9,6 +9,7 @@ import { graphQuery } from "@/features/graph/queries";
 import {
   type PendingSetupAssessment,
   freshAssessmentTarget,
+  runSetupAssessments,
   syncLearningCache,
 } from "@/features/learning/setup-assessment-queue";
 import { projectDetails, projectList, projectSetup } from "@/features/projects/queries";
@@ -89,7 +90,7 @@ export function InitializeProject({
 
         setPhase("assessing");
         let failed = 0;
-        for (const item of pending) {
+        await runSetupAssessments(pending, async (item) => {
           setItems((current) =>
             current.map((entry) =>
               entry.nodeId === item.nodeId
@@ -108,7 +109,7 @@ export function InitializeProject({
                     : entry,
                 ),
               );
-              continue;
+              return;
             }
             if (target === "skip") {
               const record = await learning.get(item.nodeId);
@@ -123,7 +124,7 @@ export function InitializeProject({
                     : entry,
                 ),
               );
-              continue;
+              return;
             }
             if (target.answerRevision !== item.answerRevision) {
               throw new Error("Answer changed after confirmation. Assess it again from the node.");
@@ -134,7 +135,6 @@ export function InitializeProject({
               runId: crypto.randomUUID(),
             });
             await syncLearningCache(client, target.nodeId);
-            await client.invalidateQueries({ queryKey: graphQuery(project.id).queryKey });
             const record = await learning.get(target.nodeId);
             setItems((current) =>
               current.map((entry) =>
@@ -158,7 +158,8 @@ export function InitializeProject({
               ),
             );
           }
-        }
+        });
+        await client.invalidateQueries({ queryKey: graphQuery(project.id).queryKey });
 
         client.setQueryData(projectSetup(project.id).queryKey, { step: "complete" });
         if (failed > 0) {

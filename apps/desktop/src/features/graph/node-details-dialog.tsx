@@ -6,7 +6,7 @@ import { ActionMenu, ActionMenuItem, ActionMenuSeparator } from "@/components/ui
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { LearningAction } from "@/features/learning/learning-action";
-import { StudyGuideAction } from "@/features/learning/study-guide-action";
+import { StudyGuideAction, StudyGuidePreview } from "@/features/learning/study-guide-action";
 import { NodeLearning } from "@/features/learning/node-learning";
 import { nodeAnswerKey } from "@/features/learning/queries";
 import { NodeAttachments } from "./node-attachments";
@@ -114,6 +114,7 @@ export function NodeDetailsDialog({
             {arrangementError && <p role="alert" className="text-xs text-destructive">{arrangementError.message}</p>}
             {deleteError && <p role="alert" className="text-xs text-destructive">{deleteError.message}</p>}
           </div>
+          <StudyGuidePreview nodeId={node.id} />
           {managingFiles ? (
             <NodeAttachments projectId={projectId} nodeId={node.id} question={node.question} />
           ) : (

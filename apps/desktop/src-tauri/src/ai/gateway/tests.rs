@@ -367,3 +367,108 @@ async fn answer_assessment_retries_unsupported_evidence() {
         assert_eq!(request.authorization, None);
     }
 }
+
+#[tokio::test]
+async fn guide_preview_arrives_while_another_guide_can_finish_independently() {
+    use crate::study_guides::{parse_study_guide_output, study_guide_preview, study_guide_schema};
+
+    let (mut slow, stalled) = mock_provider(vec![Reply::Stream {
+        body: concat!(
+            r#"data: {"choices":[{"delta":{"content":"{\"title\":\"Gravity\",\"markdown\":\"Mass attracts "}}]}"#,
+            "\n\n",
+            r#"data: {"choices":[{"delta":{"content":"mass.\\n\\nThe rest"}}]}"#,
+            "\n\n",
+        ),
+        stall: true,
+    }]);
+    slow.structured_output = true;
+    let (fast, finished) = mock_provider(vec![Reply::Stream {
+        body: concat!(
+            r#"data: {"choices":[{"delta":{"content":"{\"markdown\":\"Water expands as it freezes.\\n\\n"}}]}"#,
+            "\n\n",
+            r#"data: {"choices":[{"delta":{"content":"Ice floats.\",\"title\":\"Ice\"}"}}]}"#,
+            "\n\n",
+            "data: [DONE]\n\n",
+        ),
+        stall: false,
+    }]);
+    let gateway = ProviderGateway::new().unwrap();
+    let cancel = CancellationToken::new();
+    let preview = tokio::sync::Notify::new();
+    let mut receive = |text: &str| {
+        if let Some(summary) = study_guide_preview(text) {
+            assert_eq!(summary, "Mass attracts mass.");
+            preview.notify_one();
+        }
+    };
+    let first = gateway.generate_json_with_preview(
+        &slow,
+        None,
+        ("guide", "gravity", study_guide_schema()),
+        &cancel,
+        parse_study_guide_output,
+        Some(&mut receive),
+    );
+    let second = async {
+        tokio::time::timeout(Duration::from_secs(2), preview.notified())
+            .await
+            .unwrap();
+        let output = gateway
+            .generate_json_with_preview(
+                &fast,
+                None,
+                ("guide", "ice", study_guide_schema()),
+                &CancellationToken::new(),
+                parse_study_guide_output,
+                Some(&mut |_| {}),
+            )
+            .await
+            .unwrap();
+        cancel.cancel();
+        output
+    };
+    let (first, second) = tokio::join!(first, second);
+    assert!(matches!(first, Err(ProviderError::Cancelled)));
+    assert_eq!(second.title, "Ice.md");
+    assert!(second.markdown.ends_with("Ice floats."));
+    assert_eq!(finished.join().unwrap()[0].body["stream"], true);
+    let requests = tokio::task::spawn_blocking(move || stalled.join().unwrap())
+        .await
+        .unwrap();
+    assert_eq!(
+        requests[0].body["response_format"]["json_schema"]["name"],
+        "study_guide"
+    );
+}
+
+#[tokio::test]
+async fn guide_generation_falls_back_to_a_validated_nonstreaming_response() {
+    use crate::study_guides::{parse_study_guide_output, study_guide_schema};
+
+    let (config, mock) = mock_provider(vec![
+        Reply::Json(
+            400,
+            r#"{"error":{"param":"stream","message":"unsupported"}}"#,
+        ),
+        Reply::Json(
+            200,
+            r#"{"choices":[{"message":{"content":"{\"title\":\"Ice\",\"markdown\":\"Ice floats.\"}"}}]}"#,
+        ),
+    ]);
+    let result = ProviderGateway::new()
+        .unwrap()
+        .generate_json_with_preview(
+            &config,
+            None,
+            ("guide", "ice", study_guide_schema()),
+            &CancellationToken::new(),
+            parse_study_guide_output,
+            Some(&mut |_| {}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(result.title, "Ice.md");
+    let requests = mock.join().unwrap();
+    assert_eq!(requests[0].body["stream"], true);
+    assert_eq!(requests[1].body["stream"], false);
+}

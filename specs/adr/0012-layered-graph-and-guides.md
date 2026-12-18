@@ -10,6 +10,8 @@ Rust saves positions and prerequisite routes together using the existing optimis
 
 Only explicit learner requests start study guides. The toolbar picker and node dialog share per-node progress. Rust reserves the canonical node for the lifetime of the request, so the same question shared across projects cannot start two requests. Each run has an independent cancellation token. Different nodes can contact the provider concurrently. An existing guide takes precedence if one arrives while generation is underway. [Study guide storage and mastery](0009-fused-study-aids.md) remain unchanged.
 
+The provider and optional search credentials are read outside the database lock. Guide generation allows up to five seconds for optional web results and honors the profile timeout for the model request. With streaming enabled, Arbor shows the opening paragraph as a plain-text preview while the same request completes. Only the validated full response becomes a file. A retry clears the preview. Providers that reject streaming can return the entire guide in one response.
+
 ## Request confirmation
 
 Each generation, assessment, and connection test requires approval in the UI. The confirmation describes the data sent, including optional web search. A starter project can be created locally before the learner approves generation. During initialization, Arbor waits for pending saves and asks once for the batch of outstanding answers. It checks the approved revisions again before sending them. Changed answers require a fresh assessment. Graph proposals still require a separate review before they can modify the graph.

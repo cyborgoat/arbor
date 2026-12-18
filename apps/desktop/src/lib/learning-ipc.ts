@@ -25,7 +25,7 @@ const messages: Record<Exclude<LearningError["code"], "provider">, string> = {
   assessmentNotFound: "This assessment could not be found.",
   invalidReview: "This assessment could not be updated.",
   invalidMasteryLevel: "Choose a mastery level from 0 to 4.",
-  inProgress: "An assessment is already running.",
+  inProgress: "An assessment is already running for this question.",
   stale: "The question or answer changed. Request feedback for the current answer.",
   unsupportedFile: "Choose a nonempty UTF-8 text or Markdown file.",
   fileTooLarge: "Choose a text file up to 10 MiB.",

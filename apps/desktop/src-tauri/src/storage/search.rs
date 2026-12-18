@@ -176,31 +176,34 @@ impl ProjectStore {
         credentials: &impl CredentialStore,
     ) -> Result<(SearchConfig, HeaderValue), SearchError> {
         let settings = self.search_settings()?.ok_or(SearchError::NotConfigured)?;
-        if !settings.has_api_key {
+        settings.connection(credentials)
+    }
+
+    pub(crate) fn generation_search_settings(&self) -> Option<SearchSettings> {
+        self.search_settings()
+            .ok()
+            .flatten()
+            .filter(|settings| settings.config.enabled_for_generation && settings.has_api_key)
+    }
+}
+
+impl SearchSettings {
+    pub(crate) fn connection(
+        self,
+        credentials: &impl CredentialStore,
+    ) -> Result<(SearchConfig, HeaderValue), SearchError> {
+        if !self.has_api_key {
             return Err(SearchError::CredentialMissing);
         }
         let credential = credentials
-            .read(&settings.id)
+            .read(&self.id)
             .map_err(map_credential_error)?
             .ok_or(SearchError::CredentialMissing)?;
-        if credential.base_url != settings.config.base_url {
+        if credential.base_url != self.config.base_url {
             return Err(SearchError::CredentialMissing);
         }
         let authorization = bearer_header(&credential.key).map_err(|_| SearchError::InvalidKey)?;
-        Ok((settings.config, authorization))
-    }
-
-    /// Returns search credentials only when generation use is explicitly enabled.
-    pub(crate) fn search_connection_for_generation(
-        &self,
-        credentials: &impl CredentialStore,
-    ) -> Option<(SearchConfig, HeaderValue)> {
-        match self.search_connection(credentials) {
-            Ok((config, authorization)) if config.enabled_for_generation => {
-                Some((config, authorization))
-            }
-            _ => None,
-        }
+        Ok((self.config, authorization))
     }
 }
 
@@ -252,11 +255,7 @@ mod tests {
         let mut store = ProjectStore::open(&path).unwrap();
 
         assert!(store.search_settings().unwrap().is_none());
-        assert!(
-            store
-                .search_connection_for_generation(&credentials)
-                .is_none()
-        );
+        assert!(store.generation_search_settings().is_none());
 
         let saved = store
             .save_search_settings(
@@ -283,11 +282,7 @@ mod tests {
         let (config, header) = store.search_connection(&credentials).unwrap();
         assert!(config.enabled_for_generation);
         assert!(header.is_sensitive());
-        assert!(
-            store
-                .search_connection_for_generation(&credentials)
-                .is_some()
-        );
+        assert!(store.generation_search_settings().is_some());
 
         let disabled = store
             .save_search_settings(
@@ -303,11 +298,7 @@ mod tests {
             )
             .unwrap();
         assert!(!disabled.config.enabled_for_generation);
-        assert!(
-            store
-                .search_connection_for_generation(&credentials)
-                .is_none()
-        );
+        assert!(store.generation_search_settings().is_none());
         assert!(store.search_connection(&credentials).is_ok());
     }
 }

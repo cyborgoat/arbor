@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
 import { LearningAction, LearningProgress } from "./learning-action";
 import {
   beginStudyGuidePending, endStudyGuidePending, getStudyGuidePendingSnapshot,
-  studyGuideEventLabel, subscribeStudyGuidePending, updateStudyGuidePendingStatus,
+  subscribeStudyGuidePending, updateStudyGuidePendingStatus,
 } from "./study-guide-pending";
 
 type GuideTarget = AttachmentNode & { question: string };
@@ -48,7 +48,7 @@ function useStudyGuide({ projectId, nodeId, question }: GuideTarget) {
     if (!beginStudyGuidePending(input)) return;
     try {
       const file = await studyGuides.generate(input, (event) => {
-        updateStudyGuidePendingStatus(nodeId, input.runId, studyGuideEventLabel(event));
+        updateStudyGuidePendingStatus(nodeId, input.runId, event);
       });
       await invalidateMaterials(client, nodeId);
       toast.success(`Study guide ready · ${file.filename}`);
@@ -83,6 +83,17 @@ function useStudyGuide({ projectId, nodeId, question }: GuideTarget) {
     />
   );
   return { label, pending, loading: list.isPending, error: list.error, guide, activate, cancel, confirmation };
+}
+
+export function StudyGuidePreview({ nodeId }: { nodeId: string }) {
+  const summary = useSyncExternalStore(subscribeStudyGuidePending, getStudyGuidePendingSnapshot).get(nodeId)?.summary;
+  if (!summary) return null;
+  return (
+    <div role="status" className="space-y-1 rounded-xl bg-muted/60 px-3.5 py-3">
+      <p className="text-xs font-semibold text-muted-foreground">Study guide preview</p>
+      <p className="text-sm leading-relaxed wrap-anywhere">{summary}</p>
+    </div>
+  );
 }
 
 export function StudyGuideAction({ disabled, ...node }: GuideTarget & { disabled?: boolean }) {
@@ -125,6 +136,9 @@ export function StudyGuideItem({ onShowProgress, ...node }: GuideTarget & {
       >
         <span className="min-w-0 flex-1 space-y-1">
           <span className="line-clamp-3 leading-5 wrap-anywhere" title={question}>{question}</span>
+          {pending?.summary && (
+            <span className="line-clamp-2 text-xs leading-5 wrap-anywhere" title={pending.summary}>{pending.summary}</span>
+          )}
           {pending && <span role="status" className="block text-xs text-muted-foreground">{label}</span>}
         </span>
         <span className={cn(
