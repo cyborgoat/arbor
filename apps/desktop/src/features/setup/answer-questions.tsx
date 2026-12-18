@@ -1,6 +1,6 @@
 import { useIsMutating, useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, ArrowRight, Check, CircleHelp, Sprout } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
@@ -122,45 +122,46 @@ export function AnswerQuestions({ project, questions, onInitialize }: {
                 const next = questions.findIndex((item, position) => position > index && !item.answered);
                 if (next >= 0) select(next);
               }}
-            />
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <Button
+                  variant="outline"
+                  className="h-10 min-w-28"
+                  disabled={index === 0 || blocked}
+                  onClick={() => select(index - 1)}
+                >
+                  <ArrowLeft className="size-4" aria-hidden="true" /> Back
+                </Button>
+                {index < questions.length - 1 && (
+                  <Button
+                    className="h-10 min-w-28"
+                    disabled={blocked || !question.answered}
+                    onClick={() => select(index + 1)}
+                  >
+                    Next <ArrowRight className="size-4" aria-hidden="true" />
+                  </Button>
+                )}
+              </div>
+            </AnswerForm>
           </ScrollPanel>
         </div>
 
-        <div className="flex shrink-0 flex-wrap items-center gap-2 border-t border-border/80 bg-muted/20 px-4 py-3 sm:px-5">
-          <Button
-            variant="outline"
-            size="compact"
-            disabled={index === 0 || blocked}
-            onClick={() => select(index - 1)}
-          >
-            <ArrowLeft className="size-3.5" aria-hidden="true" /> Back
-          </Button>
-          {index < questions.length - 1 && (
-            <Button
-              size="compact"
-              disabled={blocked || !question.answered}
-              onClick={() => select(index + 1)}
-            >
-              Next <ArrowRight className="size-3.5" aria-hidden="true" />
-            </Button>
+        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2.5 border-t border-border/80 bg-muted/20 px-4 py-3 sm:px-5">
+          {prepare.error && <p role="alert" className="text-xs text-destructive">{prepare.error.message}</p>}
+          {!allAnswered && (
+            <p className="text-xs text-muted-foreground">Answer or skip every question to continue.</p>
           )}
-          <div className="ml-auto flex flex-wrap items-center gap-2.5">
-            {prepare.error && <p role="alert" className="text-xs text-destructive">{prepare.error.message}</p>}
-            {!allAnswered && (
-              <p className="text-xs text-muted-foreground">Answer or skip every question to continue.</p>
-            )}
-            {allAnswered && savingAnswers && (
-              <p className="text-xs text-muted-foreground">Saving answers…</p>
-            )}
-            <Button
-              size="compact"
-              onClick={() => prepare.mutate()}
-              disabled={blocked || !allAnswered}
-            >
-              <Sprout className="size-3.5" aria-hidden="true" />
-              {prepare.isPending ? "Checking answers…" : "Initialize project"}
-            </Button>
-          </div>
+          {allAnswered && savingAnswers && (
+            <p className="text-xs text-muted-foreground">Saving answers…</p>
+          )}
+          <Button
+            size="compact"
+            onClick={() => prepare.mutate()}
+            disabled={blocked || !allAnswered}
+          >
+            <Sprout className="size-3.5" aria-hidden="true" />
+            {prepare.isPending ? "Checking answers…" : "Initialize project"}
+          </Button>
         </div>
       </div>
       {pending && pending.length > 0 && (
@@ -236,7 +237,8 @@ function QuestionNavItem({
   );
 }
 
-function AnswerForm({ projectId, question, index, total, onUnknown }: {
+function AnswerForm({ projectId, question, index, total, onUnknown, children }: {
+  children: ReactNode;
   projectId: string;
   question: SetupQuestion;
   index: number;
@@ -312,54 +314,57 @@ function AnswerForm({ projectId, question, index, total, onUnknown }: {
           </div>
         </div>
       ) : (
-        <div className="space-y-3">
-          <div>
-            <div className="mb-1.5 flex flex-wrap items-center justify-between gap-1">
-              <Label htmlFor="starter-answer">Your answer</Label>
-              <span role="status" className="text-xs font-medium text-muted-foreground">
-                {latest?.status === "pending" || unknown.isPending
-                  ? "Saving…"
-                  : question.answered
-                    ? "Saved"
-                    : ""}
-              </span>
-            </div>
-            <Textarea
-              id="starter-answer"
-              placeholder="Explain it in your own words…"
-              className="min-h-36 resize-y"
-              disabled={inputDisabled}
-              value={text}
-              aria-invalid={latest?.status === "error" || unknown.isError}
-              onChange={(event) => {
-                setWritingAgain(true);
-                setDraft(event.currentTarget.value);
-                save.mutate(event.currentTarget.value);
-              }}
-            />
+        <div>
+          <div className="mb-1.5 flex flex-wrap items-center justify-between gap-1">
+            <Label htmlFor="starter-answer">Your answer</Label>
+            <span role="status" className="text-xs font-medium text-muted-foreground">
+              {latest?.status === "pending" || unknown.isPending
+                ? "Saving…"
+                : question.answered
+                  ? "Saved"
+                  : ""}
+            </span>
           </div>
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-3">
-            <p className="text-xs text-muted-foreground">Not ready to answer this one?</p>
-            <Button
-              type="button"
-              variant="ghost"
-              size="compact"
-              className="text-muted-foreground hover:text-foreground"
-              disabled={busy}
-              onClick={() => {
-                unknown.mutate(undefined, {
-                  onSuccess: () => {
-                    setWritingAgain(false);
-                    setDraft(UNKNOWN_ANSWER_TEXT);
-                    onUnknown();
-                  },
-                });
-              }}
-            >
-              <CircleHelp className="size-3.5" aria-hidden="true" />
-              {unknown.isPending ? "Skipping…" : "Skip — I don’t know"}
-            </Button>
-          </div>
+          <Textarea
+            id="starter-answer"
+            placeholder="Explain it in your own words…"
+            className="min-h-36 resize-y"
+            disabled={inputDisabled}
+            value={text}
+            aria-invalid={latest?.status === "error" || unknown.isError}
+            onChange={(event) => {
+              setWritingAgain(true);
+              setDraft(event.currentTarget.value);
+              save.mutate(event.currentTarget.value);
+            }}
+          />
+        </div>
+      )}
+
+      {children}
+
+      {!markedUnknown && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-3">
+          <p className="text-xs text-muted-foreground">Not ready to answer this one?</p>
+          <Button
+            type="button"
+            variant="ghost"
+            size="compact"
+            className="text-muted-foreground hover:text-foreground"
+            disabled={busy}
+            onClick={() => {
+              unknown.mutate(undefined, {
+                onSuccess: () => {
+                  setWritingAgain(false);
+                  setDraft(UNKNOWN_ANSWER_TEXT);
+                  onUnknown();
+                },
+              });
+            }}
+          >
+            <CircleHelp className="size-3.5" aria-hidden="true" />
+            {unknown.isPending ? "Skipping…" : "Skip — I don’t know"}
+          </Button>
         </div>
       )}
 

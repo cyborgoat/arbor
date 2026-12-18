@@ -28,7 +28,10 @@ it("keeps the starter answer editable while the previous keystroke is saving", a
           id: "project", title: "Physics", goal: null, pinned: false, setupPending: true,
           root: { id: "root", question: "Physics" }, createdAt: "", updatedAt: "",
         }}
-        questions={[{ nodeId, question: "What is gravity?", answered: false }]}
+        questions={[
+          { nodeId, question: "What is gravity?", answered: false },
+          { nodeId: "second", question: "What is mass?", answered: false },
+        ]}
         onInitialize={vi.fn()}
       />
     </QueryClientProvider>,
@@ -37,4 +40,5 @@ it("keeps the starter answer editable while the previous keystroke is saving", a
   expect(html).toContain("Saving…");
   expect(html).toMatch(/<textarea[^>]*>A<\/textarea>/);
   expect(html).not.toMatch(/<textarea[^>]* disabled=/);
+  expect(html).toMatch(/<\/textarea>.*Back<\/button>.*Next .*Skip — I don’t know.*Initialize project/);
 });

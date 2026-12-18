@@ -22,9 +22,16 @@ const messages: Record<Exclude<ProposalError["code"], "provider">, string> = {
   storage: "Arbor couldn’t save or load this proposal.",
 };
 
+const generationMessages = {
+  ...providerErrorMessages,
+  timeout: "Question generation timed out. Try again.",
+  cancelled: "Question generation cancelled.",
+  responseTooLarge: "The provider returned too much text for question generation.",
+};
+
 export class ProposalRequestError extends Error {
   constructor(readonly reason: ProposalError) {
-    const message = reason.code === "provider" ? providerErrorMessages[reason.detail] : messages[reason.code];
+    const message = reason.code === "provider" ? generationMessages[reason.detail] : messages[reason.code];
     super(message ?? "Arbor couldn’t complete this proposal request.");
   }
 }

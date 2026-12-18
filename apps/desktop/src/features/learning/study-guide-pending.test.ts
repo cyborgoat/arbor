@@ -28,6 +28,9 @@ describe("study-guide-pending", () => {
     expect(beginStudyGuidePending(first)).toBe(true);
     expect(beginStudyGuidePending({ ...first, projectId: "p2", runId: "r2" })).toBe(false);
     expect(beginStudyGuidePending({ ...first, nodeId: "n2", runId: "r3" })).toBe(true);
+    updateStudyGuidePendingStatus("n1", "r1", { type: "generating" });
+    expect(getStudyGuidePending("n1")?.status).toBe("Generating study guide…");
+    expect(getStudyGuidePending("n2")?.status).toBe("Preparing…");
     expect(getStudyGuidePending("n1")?.runId).toBe("r1");
     endStudyGuidePending("n1", "r1");
     expect(getStudyGuidePending("n2")?.runId).toBe("r3");

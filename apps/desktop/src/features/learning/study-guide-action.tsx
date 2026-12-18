@@ -47,13 +47,14 @@ function useStudyGuide({ projectId, nodeId, question }: GuideTarget) {
     const input = { projectId, nodeId, runId: crypto.randomUUID() };
     if (!beginStudyGuidePending(input)) return;
     try {
-      const file = await studyGuides.generate(input, (event) => {
+      await studyGuides.generate(input, (event) => {
         updateStudyGuidePendingStatus(nodeId, input.runId, event);
       });
       await invalidateMaterials(client, nodeId);
-      toast.success(`Study guide ready · ${file.filename}`);
+      toast.success("Study guide ready", { description: question });
     } catch (error) {
-      if (error instanceof Error && error.message !== "Study guide cancelled.") toast.error(error.message);
+      const message = error instanceof Error ? error.message : "Arbor couldn’t generate this study guide.";
+      if (message !== "Study guide cancelled.") toast.error(message, { description: question });
     } finally {
       endStudyGuidePending(nodeId, input.runId);
     }
@@ -66,7 +67,7 @@ function useStudyGuide({ projectId, nodeId, question }: GuideTarget) {
       await studyGuides.cancel(pending.runId);
     } catch (error) {
       updateStudyGuidePendingStatus(nodeId, pending.runId, pending.status);
-      if (error instanceof Error) toast.error(error.message);
+      toast.error(error instanceof Error ? error.message : "Couldn’t cancel study guide generation.", { description: question });
     }
   }
 

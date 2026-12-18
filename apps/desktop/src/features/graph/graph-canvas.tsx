@@ -12,10 +12,14 @@ import {
   type ReactFlowInstance,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
+import { useMutationState, useQuery } from "@tanstack/react-query";
 import { Network, Trash2 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { openContextMenu } from "@/components/ui/context-menu";
 import { Button } from "@/components/ui/button";
+import { assessmentKey } from "@/features/learning/queries";
+import { getStudyGuidePendingSnapshot, subscribeStudyGuidePending } from "@/features/learning/study-guide-pending";
+import { projectMaterials } from "@/features/materials/material-queries";
 import { useAppPreferences } from "@/features/settings/preferences";
 import type { NodePosition, ProjectGraph } from "@/lib/graph.gen";
 import { graphEdgeTypes, graphNodeTypes, toFlowEdges, toFlowNodes, type GraphEdge, type QuestionNode } from "./graph-elements";
@@ -31,6 +35,7 @@ interface GraphCanvasProps {
   projectId: string;
   rootId: string;
   graph: ProjectGraph;
+  expandingNodeId?: string;
   selectedNodeId: string | null;
   dialogOpen: boolean;
   canArrange: boolean;
@@ -42,7 +47,7 @@ interface GraphCanvasProps {
 }
 
 export function GraphCanvas({
-  projectId, rootId, graph, selectedNodeId, dialogOpen, canArrange, arranging, fitRequest,
+  projectId, rootId, graph, expandingNodeId, selectedNodeId, dialogOpen, canArrange, arranging, fitRequest,
   onArrange, onNodeSelect, onCreateEdge,
 }: GraphCanvasProps) {
   const depths = useMemo(() => getGraphDepths(graph), [graph]);
@@ -64,10 +69,24 @@ export function GraphCanvas({
     .filter(({ fromNodeId, toNodeId }) => visibleNodeIds.has(fromNodeId) && visibleNodeIds.has(toNodeId))
     .map(({ id }) => id)), [graph.edges, visibleNodeIds]);
 
-  const graphNodes = useMemo(() => toFlowNodes(graph, rootId), [graph, rootId]);
+  const { data: materials } = useQuery(projectMaterials(projectId));
+  const graphNodes = useMemo(() => toFlowNodes(graph, rootId, materials), [graph, rootId, materials]);
   const [nodes, setNodes, onNodesChange] = useNodesState(graphNodes);
-  const canvasNodes = useMemo(() => nodes.map((node) =>
-    visibleNodeIds.has(node.id) ? node : { ...node, hidden: true, selected: false }), [nodes, visibleNodeIds]);
+  const guides = useSyncExternalStore(subscribeStudyGuidePending, getStudyGuidePendingSnapshot);
+  const assessments = useMutationState({
+    filters: { mutationKey: assessmentKey, status: "pending" },
+    select: (mutation) => mutation.options.mutationKey?.[1],
+  });
+  const canvasNodes = useMemo(() => nodes.map((node) => {
+    if (!visibleNodeIds.has(node.id)) return { ...node, hidden: true, selected: false };
+    const activity = [
+      guides.has(node.id) && "Generating study guide",
+      assessments.includes(node.id) && "Assessing answer",
+      expandingNodeId === node.id && "Generating prerequisites",
+    ].filter(Boolean).join(" · ");
+    if (!activity) return node;
+    return { ...node, ariaLabel: `${node.ariaLabel} ${activity}.`, data: { ...node.data, activity } };
+  }), [nodes, visibleNodeIds, guides, assessments, expandingNodeId]);
   const dragging = nodes.some((node) => node.dragging);
   const [hovered, setHovered] = useState<string | null>(null);
   const [focused, setFocused] = useState<string | null>(null);

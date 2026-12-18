@@ -30,7 +30,9 @@ pnpm dev
 
 ## Work with the graph and files
 
-Each completed project opens on its graph. The **Materials** sidebar lists files across the project, newest first. Select a filename to open it or the question underneath to see its node. Hover over either line for the full text. Select the project name to return to the graph with your viewport and filters intact.
+Each completed project opens on its graph. Select the file icon on a node to open its Markdown note or study guide. If the icon shows a count, select it to choose a file by name.
+
+The **Materials** sidebar lists files across the project, newest first. Select a file row to open it. Choose **Open question** from its menu to see the node. Each node lists its attachments under **Files**, below the assessment history. Select the project name to return to the graph with your viewport and filters intact.
 
 - Search filenames and linked questions. Filter by file type and node, or sort by date or name. Searches and filters stay in place as you open files within a project.
 - Choose **+ → New Markdown** or **Add file**. Pick a node, or filter to one first to add files to it directly. Arbor accepts text, Markdown, images, and PDFs up to 10 MiB each. Preview text and images or save a copy of any attachment.
@@ -44,7 +46,7 @@ Each completed project opens on its graph. The **Materials** sidebar lists files
 
 Choose **Study guide** in the graph toolbar and search for a question. Select **Generate** and confirm the request, or choose **Open** to read a saved guide. You can also generate a guide from node details or **Manage files**.
 
-Arbor runs one guide request per question. Different questions can generate in parallel. Choose **Progress** to see the current step or cancel the request. Generating or reading a guide leaves mastery unchanged.
+Arbor runs one guide request per question. Different questions can generate in parallel. A spinner marks each active node on the graph. Choose **Progress** to see the current step or cancel the request. Notifications name the question when a guide finishes or fails. Generating or reading a guide leaves mastery unchanged.
 
 ## Learning and project management
 
@@ -74,6 +76,8 @@ Manual projects, graph editing, notes, and attachments work offline. Arbor keeps
 For AI features, open **Settings** and enter the URL and model ID of an OpenAI-compatible Chat Completions provider. You can enter a base URL such as `http://localhost:11434/v1` or the full URL ending in `/chat/completions`. Use HTTPS across untrusted networks because HTTP sends prompts and API keys without encryption.
 
 Add an API key if required, then choose **Save profile** or **Save changes**. Select **Test connection** to check the saved profile. Arbor stores keys in macOS Keychain or Windows Credential Manager. If you change the endpoint, re-enter or remove the saved key.
+
+For questions, guides, and assessments, **Idle timeout in seconds** controls how long Arbor waits between updates. Arbor allows at least 60 seconds for the first output and up to 10 minutes total, including retries. With **Try streaming replies** enabled, the model can keep a long request active as it writes. Connection tests use the configured timeout for the entire test.
 
 For optional web search, configure Tavily under **Settings → AI Providers**, turn on **Use for AI generation**, and choose **Save search**. **Test search** uses a sample query. If search fails, Arbor can continue with the AI provider alone.
 

@@ -19,6 +19,8 @@ import { normalizeQuestion } from "./normalize-question";
 interface Props {
   projectId: string;
   target: Node;
+  running: boolean;
+  onRunningChange: (running: boolean) => void;
   hasGoal: boolean;
   isRoot: boolean;
   nodes: Node[];
@@ -29,14 +31,13 @@ interface Props {
 type ActiveRun = { id?: string; cancelRequested?: boolean };
 type Draft = { question: string; choice: string };
 
-export function ProposalDialog({ projectId, target, hasGoal, isRoot, nodes, onClose, onAccepted }: Props) {
+export function ProposalDialog({ projectId, target, running, onRunningChange, hasGoal, isRoot, nodes, onClose, onAccepted }: Props) {
   const client = useQueryClient();
   const stagedId = useRef<string | null>(null);
   const active = useRef<ActiveRun | null>(null);
   const [proposal, setProposal] = useState<GraphProposal | null>(null);
   const [drafts, setDrafts] = useState<Draft[]>([]);
   const [confirmAgain, setConfirmAgain] = useState(false);
-  const [running, setRunning] = useState(false);
   const [canCancel, setCanCancel] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [error, setError] = useState<Error | null>(null);
@@ -67,13 +68,13 @@ export function ProposalDialog({ projectId, target, hasGoal, isRoot, nodes, onCl
     clearPreview();
     const run: ActiveRun = {};
     active.current = run;
-    setRunning(true);
+    onRunningChange(true);
     setCancelled(false);
     setError(null);
 
     function finish() {
       active.current = null;
-      setRunning(false);
+      onRunningChange(false);
       setCanCancel(false);
       setCancelling(false);
     }

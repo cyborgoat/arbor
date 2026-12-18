@@ -12,7 +12,8 @@ import type { ProjectGraph } from "@/lib/graph.gen";
 export const answerSaveKey = ["node-answer"] as const;
 export const nodeAnswerKey = (nodeId: string) => [...answerSaveKey, nodeId] as const;
 export const nodeUnknownKey = (nodeId: string) => ["node-unknown", nodeId] as const;
-export const nodeAssessmentKey = (nodeId: string) => ["assess-answer", nodeId] as const;
+export const assessmentKey = ["assess-answer"] as const;
+export const nodeAssessmentKey = (nodeId: string) => [...assessmentKey, nodeId] as const;
 
 export const UNKNOWN_ANSWER_TEXT = "I don't know.";
 

@@ -43,6 +43,7 @@ export function GraphWorkspace({ projectId }: { projectId: string }) {
   const [editor, setEditor] = useState<"add" | "link" | null>(null);
   const [edgeType, setEdgeType] = useState<EdgeType>("prerequisite");
   const [proposalTarget, setProposalTarget] = useState<ProjectNode | null>(null);
+  const [proposalRunning, setProposalRunning] = useState(false);
   const [pendingDeleteNodeId, setPendingDeleteNodeId] = useState<string | null>(null);
   const createEdge = useCreateEdge(projectId);
   const deleteNode = useDeleteNode(projectId, nodeDeleted);
@@ -108,6 +109,7 @@ export function GraphWorkspace({ projectId }: { projectId: string }) {
     ?? (deleteNode.variables?.nodeId !== selectedNodeId ? deleteNode.error : null);
 
   function openProposal(node: ProjectNode) {
+    setProposalRunning(false);
     setProposalTarget(node);
   }
 
@@ -212,6 +214,7 @@ export function GraphWorkspace({ projectId }: { projectId: string }) {
               projectId={projectId}
               rootId={rootId}
               graph={currentGraph}
+              expandingNodeId={proposalRunning ? proposalTarget?.id : undefined}
               selectedNodeId={selectedNodeId}
               dialogOpen={Boolean(selectedNode || picker || proposalTarget || editor || pendingDeleteNodeId)}
               canArrange={canArrange}
@@ -286,6 +289,8 @@ export function GraphWorkspace({ projectId }: { projectId: string }) {
         <ProposalDialog
           projectId={projectId}
           target={currentGraph.nodes.find((node) => node.id === proposalTarget.id) ?? proposalTarget}
+          running={proposalRunning}
+          onRunningChange={setProposalRunning}
           hasGoal={Boolean(project.data.goal)}
           isRoot={proposalTarget.id === rootId}
           nodes={currentGraph.nodes}

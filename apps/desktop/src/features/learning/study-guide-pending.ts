@@ -17,7 +17,7 @@ export function studyGuideEventLabel(event: StudyGuideEvent): string {
     case "webResultsFound":
       return event.count === 1 ? "1 result found" : `${event.count} results found`;
     case "generating":
-      return "Waiting for provider…";
+      return "Generating study guide…";
     case "receiving":
       return "Reading summary…";
     case "preview":

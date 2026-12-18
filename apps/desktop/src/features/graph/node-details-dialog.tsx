@@ -9,7 +9,7 @@ import { LearningAction } from "@/features/learning/learning-action";
 import { StudyGuideAction, StudyGuidePreview } from "@/features/learning/study-guide-action";
 import { NodeLearning } from "@/features/learning/node-learning";
 import { nodeAnswerKey } from "@/features/learning/queries";
-import { NodeAttachments } from "./node-attachments";
+import { NodeAttachments, NodeFileList } from "./node-attachments";
 
 export type NodeDetailsSection = "mastery" | "materials";
 
@@ -115,9 +115,7 @@ export function NodeDetailsDialog({
             {deleteError && <p role="alert" className="text-xs text-destructive">{deleteError.message}</p>}
           </div>
           <StudyGuidePreview nodeId={node.id} />
-          {managingFiles ? (
-            <NodeAttachments projectId={projectId} nodeId={node.id} question={node.question} />
-          ) : (
+          {!managingFiles && (
             <NodeLearning
               nodeId={node.id}
               guideAction={<StudyGuideAction projectId={projectId} nodeId={node.id} question={node.question} disabled={deleting} />}
@@ -127,6 +125,11 @@ export function NodeDetailsDialog({
                 </LearningAction>
               }
             />
+          )}
+          {managingFiles ? (
+            <NodeAttachments projectId={projectId} nodeId={node.id} question={node.question} />
+          ) : (
+            <NodeFileList projectId={projectId} nodeId={node.id} onManage={() => setManagingFiles(true)} />
           )}
         </div>
       </DialogContent>

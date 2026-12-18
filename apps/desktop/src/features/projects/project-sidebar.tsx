@@ -2,8 +2,8 @@ import { useMemo, useState, type KeyboardEvent, type MouseEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
-  ArrowDownUp, ArrowLeft, BookOpen, Check, ChevronDown, Download, File, FilePlus2, FileText,
-  FolderInput, FolderOpen, Image, MessageSquareText, Network, Paperclip, Pencil, Plus, Search, Settings, Trash2, X,
+  ArrowDownUp, ArrowLeft, Check, ChevronDown, Download, FilePlus2,
+  FolderInput, FolderOpen, MessageSquareText, Network, Paperclip, Pencil, Plus, Search, Settings, Trash2, X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { ActionMenu, ActionMenuItem } from "@/components/ui/action-menu";
@@ -15,8 +15,9 @@ import {
   Sidebar, SidebarContent, SidebarFooter, SidebarHeader, SidebarRail, useSidebar,
 } from "@/components/ui/sidebar";
 import { graphQuery } from "@/features/graph/queries";
-import { attachmentKindLabel, isImageAttachment, isTextAttachment } from "@/features/materials/attachment-kind";
+import { attachmentKindLabel, isTextAttachment } from "@/features/materials/attachment-kind";
 import { RemoveFileDialog, useFileAction } from "@/features/materials/file-actions";
+import { MaterialIcon } from "@/features/materials/material-icon";
 import { projectMaterials } from "@/features/materials/material-queries";
 import { folderQuery } from "@/features/settings/project-folder-queries";
 import type { Attachment } from "@/lib/attachments.gen";
@@ -265,7 +266,6 @@ function MaterialRow({ projectId, node, file, files, canMove, active, closeMobil
   const report = (error: Error) => toast.error(error.message);
   const busy = files.busy || action.isPending;
   const editable = isTextAttachment(file);
-  const FileIcon = file.studyGuide ? BookOpen : isImageAttachment(file) ? Image : editable ? FileText : File;
   const showQuestion = () => {
     closeMobile();
     void navigate({ to: "/projects/$projectId", params: { projectId }, search: { node: node.id } });
@@ -295,45 +295,36 @@ function MaterialRow({ projectId, node, file, files, canMove, active, closeMobil
         label={file.filename}
         trigger={
           <div className={cn(
-            "group/material flex min-w-0 items-center gap-2 rounded-lg px-2 py-2 hover:bg-sidebar-accent data-[state=open]:bg-sidebar-accent",
+            "group/material flex min-w-0 items-center rounded-lg hover:bg-sidebar-accent data-[state=open]:bg-sidebar-accent",
             active && "bg-sidebar-accent text-primary",
           )}>
-            <FileIcon className={cn("size-4 shrink-0 self-start mt-0.5", file.studyGuide ? "text-primary" : "text-muted-foreground")} aria-hidden="true" />
-            <div className="min-w-0 flex-1">
-              <Link
-                data-row
-                to="/projects/$projectId/nodes/$nodeId/materials/$materialId"
-                params={{ ...ref, materialId: file.id }}
-                search={active ? true : {}}
-                className="block truncate rounded text-[13px] font-medium hover:text-primary focus-visible:outline-2"
-                aria-current={active ? "page" : undefined}
-                aria-label={`${file.filename} · ${attachmentKindLabel(file)} · ${node.question}`}
-                aria-keyshortcuts={editable ? "Shift+F10 F2" : "Shift+F10"}
-                title={file.filename}
-                onClick={closeMobile}
-                onKeyDown={(event) => {
-                  if (editable && event.key === "F2") {
-                    event.preventDefault();
-                    openFile(true);
-                  }
-                }}
-              >
-                {file.filename}
-              </Link>
-              <button
-                type="button" title={node.question} aria-label={`Open question · ${node.question}`}
-                className="block w-full truncate rounded text-left text-xs text-muted-foreground hover:text-primary hover:underline focus-visible:outline-2 focus-visible:outline-ring"
-                onClick={showQuestion}
-              >
-                {node.question}
-              </button>
-            </div>
+            <Link
+              data-row
+              to="/projects/$projectId/nodes/$nodeId/materials/$materialId"
+              params={{ ...ref, materialId: file.id }}
+              search={active ? true : {}}
+              className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-lg pr-1 pl-2 text-[13px] font-medium hover:text-primary focus-visible:outline-2"
+              aria-current={active ? "page" : undefined}
+              aria-label={`${file.filename} · ${attachmentKindLabel(file)} · ${node.question}`}
+              aria-keyshortcuts={editable ? "Shift+F10 F2" : "Shift+F10"}
+              title={file.filename}
+              onClick={closeMobile}
+              onKeyDown={(event) => {
+                if (editable && event.key === "F2") {
+                  event.preventDefault();
+                  openFile(true);
+                }
+              }}
+            >
+              <MaterialIcon file={file} />
+              <span className="truncate">{file.filename}</span>
+            </Link>
             <MaterialMenuButton label={file.filename} />
           </div>
         }
       >
         <ContextMenuItem onSelect={() => openFile()}>
-          <FileIcon aria-hidden="true" /> Open
+          <MaterialIcon file={file} /> Open
         </ContextMenuItem>
         {editable && (
           <ContextMenuItem onSelect={() => openFile(true)}>

@@ -9,17 +9,22 @@ import {
   type Node,
   type NodeProps,
 } from "@xyflow/react";
-import { CircleDot, Clock3, FileText, ListTree, Paperclip, SlidersHorizontal, Sprout, Trash2 } from "lucide-react";
+import { CircleDot, Clock3, FileText, ListTree, LoaderCircle, Paperclip, SlidersHorizontal, Sprout, Trash2 } from "lucide-react";
 import { useContext } from "react";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { masteryFreshness, masteryLabel } from "@/features/learning/mastery";
+import { isMarkdownFilename, isTextAttachment } from "@/features/materials/attachment-kind";
+import type { Attachment, ProjectMaterial } from "@/lib/attachments.gen";
 import { cn } from "@/lib/utils";
 import type { LayoutPoint, ProjectGraph } from "@/lib/graph.gen";
 import { getCardAnchor, graphCardSize, graphInputHandle, graphOutputHandle } from "./graph-geometry";
 import { nodeContextActions } from "./node-context-actions";
+import { NodeMarkdownFiles } from "./node-markdown-files";
 
 export type QuestionNode = Node<{
   question: string;
+  markdownFiles?: Attachment[];
+  activity?: string;
   isCenter: boolean;
   isRoot: boolean;
   masteryLevel: number;
@@ -43,7 +48,19 @@ function QuestionCard({ id, data, selected }: NodeProps<QuestionNode>) {
       )}
     >
       <Handle id={graphInputHandle} type="target" position={Position.Right} />
-      <span className="line-clamp-2 wrap-anywhere" title={data.question}>{data.question}</span>
+      {data.activity && (
+        <span
+          title={data.activity}
+          aria-hidden="true"
+          className="absolute -top-3.5 -right-3.5 grid size-6 place-items-center rounded-full bg-primary text-primary-foreground shadow-sm ring-2 ring-card"
+        >
+          <LoaderCircle className="size-4 motion-safe:animate-spin" />
+        </span>
+      )}
+      <div className="flex items-start justify-between gap-2">
+        <span className="line-clamp-2 min-w-0 wrap-anywhere" title={data.question}>{data.question}</span>
+        {data.markdownFiles && <NodeMarkdownFiles nodeId={id} files={data.markdownFiles} />}
+      </div>
       <span className="arbor-node-meta">
         <span className="mr-auto inline-flex items-center gap-1.5">
           <span className="size-1.5 rounded-full bg-current" aria-hidden="true" />
@@ -145,10 +162,18 @@ function FloatingLink({ id, source, target, sourceX, sourceY, targetX, targetY, 
 export const graphNodeTypes = { question: QuestionCard };
 export const graphEdgeTypes = { prerequisiteRoute: PrerequisiteRoute, floatingLink: FloatingLink };
 
-export function toFlowNodes(graph: ProjectGraph, rootId: string): QuestionNode[] {
+export function toFlowNodes(graph: ProjectGraph, rootId: string, materials: ProjectMaterial[] = []): QuestionNode[] {
   const positions = new Map(graph.positions.map((position) => [position.nodeId, position]));
+  const markdownByNode = new Map<string, Attachment[]>();
+  for (const { nodeId, file } of materials) {
+    if (!isTextAttachment(file) || !isMarkdownFilename(file.filename)) continue;
+    const files = markdownByNode.get(nodeId);
+    if (files) files.push(file);
+    else markdownByNode.set(nodeId, [file]);
+  }
   return graph.nodes.map((node): QuestionNode => {
     const position = positions.get(node.id);
+    const markdownFiles = markdownByNode.get(node.id);
     const isCenter = node.id === graph.centerNodeId;
     const isRoot = node.id === rootId;
     const isManualMastery = node.manualMasteryLevel !== null;
@@ -159,9 +184,9 @@ export function toFlowNodes(graph: ProjectGraph, rootId: string): QuestionNode[]
       type: "question",
       ...graphCardSize,
       position: { x: position?.canvasX ?? 0, y: position?.canvasY ?? 0 },
-      data: { question: node.question, isCenter, isRoot, masteryLevel: node.masteryLevel, isManualMastery, freshness },
+      data: { question: node.question, markdownFiles, isCenter, isRoot, masteryLevel: node.masteryLevel, isManualMastery, freshness },
       ariaLabel: `${role}${node.question} · Mastery ${masteryLabel(node.masteryLevel)}${isManualMastery ? " (Manual)" : ""}. ${freshness}.`,
-      ariaRole: "button",
+      ariaRole: markdownFiles ? "group" : "button",
       domAttributes: { "aria-haspopup": "dialog", "aria-keyshortcuts": "Shift+F10" },
       deletable: false,
     };

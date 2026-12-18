@@ -6,12 +6,15 @@ use reqwest::{
 };
 use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::{Value, json};
+use tokio::time::{Instant, timeout_at};
 use tokio_util::sync::CancellationToken;
 
 use super::{ConnectionEvent, ConnectionMode, ProviderConfig, ProviderError};
 
 /// Large enough for structured replies near the 128K output ceiling.
 const MAX_BODY_BYTES: usize = 2 * 1024 * 1024;
+const MIN_FIRST_OUTPUT: Duration = Duration::from_secs(60);
+const GENERATION_LIMIT: Duration = Duration::from_secs(600);
 
 pub(crate) struct ProviderGateway(Client);
 
@@ -62,7 +65,12 @@ impl ProviderGateway {
             Ok(mode)
         };
 
-        with_deadline(config, cancel, operation).await
+        with_deadline(
+            Duration::from_secs(config.timeout_seconds.into()),
+            cancel,
+            operation,
+        )
+        .await
     }
 
     pub(crate) async fn generate_json<T: DeserializeOwned>(
@@ -127,25 +135,22 @@ impl ProviderGateway {
                     body["response_format"] =
                         json!({ "type": "json_schema", "json_schema": schema });
                 }
-                let result = if let Some(report) = preview.as_mut().filter(|_| config.streaming) {
-                    let mut text = String::new();
-                    self.stream_chat(config, authorization, body, |delta| {
+                // Stream all generation types when enabled, even if only guides show a preview.
+                let mut text = String::new();
+                let result = self
+                    .stream_chat(config, authorization, body, |delta| {
                         if !delta.is_empty() {
                             text.push_str(delta);
-                            report(&text);
+                            if let Some(report) = preview.as_mut() {
+                                report(&text);
+                            }
                         }
                         Ok(())
                     })
                     .await
                     .and_then(|_| {
                         serde_json::from_str(&text).map_err(|_| ProviderError::MalformedResponse)
-                    })
-                } else {
-                    match self.send(config, authorization, &mut body).await {
-                        Ok(response) => read_json_message(response).await,
-                        Err(error) => Err(error),
-                    }
-                };
+                    });
                 match result.and_then(&validate) {
                     Err(ProviderError::UnsupportedCapability) if use_schema => {
                         use_schema = false;
@@ -162,7 +167,7 @@ impl ProviderGateway {
             }
             Err(last_error)
         };
-        with_deadline(config, cancel, operation).await
+        with_deadline(GENERATION_LIMIT, cancel, operation).await
     }
 
     async fn stream_chat(
@@ -172,25 +177,28 @@ impl ProviderGateway {
         mut body: Value,
         mut on_text: impl FnMut(&str) -> Result<(), ProviderError>,
     ) -> Result<ConnectionMode, ProviderError> {
-        if config.streaming {
-            body["stream"] = json!(true);
+        let idle = Duration::from_secs(config.timeout_seconds.into());
+        let first_output = Instant::now() + idle.max(MIN_FIRST_OUTPUT);
+        body["stream"] = json!(config.streaming);
+        let request = async {
             match self.send(config, authorization, &mut body).await {
-                Ok(response) if is_event_stream(&response) => {
-                    read_stream(response, on_text).await?;
-                    return Ok(ConnectionMode::Streaming);
+                Err(ProviderError::UnsupportedCapability) if config.streaming => {
+                    body["stream"] = json!(false);
+                    self.send(config, authorization, &mut body).await
                 }
-                Ok(response) => {
-                    on_text(&read_message(response).await?.require_text()?)?;
-                    return Ok(ConnectionMode::Fallback);
-                }
-                Err(ProviderError::UnsupportedCapability) => (),
-                Err(error) => return Err(error),
+                result => result,
             }
-            body["stream"] = json!(false);
+        };
+        // Headers and capability negotiation share the first-output budget.
+        let response = timeout_at(first_output, request)
+            .await
+            .map_err(|_| ProviderError::Timeout)??;
+        if is_event_stream(&response) {
+            read_stream(response, first_output, idle, on_text).await?;
+            return Ok(ConnectionMode::Streaming);
         }
-
-        let response = self.send(config, authorization, &mut body).await?;
-        on_text(&read_message(response).await?.require_text()?)?;
+        let body = read_chat_body(response, first_output, idle).await?;
+        on_text(&parse_message(&body)?.require_text()?)?;
         Ok(if config.streaming {
             ConnectionMode::Fallback
         } else {
@@ -326,14 +334,14 @@ impl ProviderGateway {
 }
 
 async fn with_deadline<T>(
-    config: &ProviderConfig,
+    limit: Duration,
     cancel: &CancellationToken,
     operation: impl Future<Output = Result<T, ProviderError>>,
 ) -> Result<T, ProviderError> {
     tokio::select! {
         biased;
         _ = cancel.cancelled() => Err(ProviderError::Cancelled),
-        result = tokio::time::timeout(Duration::from_secs(config.timeout_seconds.into()), operation) => {
+        result = tokio::time::timeout(limit, operation) => {
             result.map_err(|_| ProviderError::Timeout)?
         }
     }
@@ -418,9 +426,12 @@ struct ToolFunction {
 }
 
 async fn read_message(response: Response) -> Result<Message, ProviderError> {
-    let body = read_body(response).await?;
+    parse_message(&read_body(response).await?)
+}
+
+fn parse_message(body: &[u8]) -> Result<Message, ProviderError> {
     let parsed: ChatEnvelope<MessageChoice> =
-        serde_json::from_slice(&body).map_err(|_| ProviderError::MalformedResponse)?;
+        serde_json::from_slice(body).map_err(|_| ProviderError::MalformedResponse)?;
     parsed
         .choices
         .into_iter()
@@ -434,9 +445,29 @@ async fn read_json_message<T: DeserializeOwned>(response: Response) -> Result<T,
     serde_json::from_str(&text).map_err(|_| ProviderError::MalformedResponse)
 }
 
-async fn read_body(mut response: Response) -> Result<Vec<u8>, ProviderError> {
+async fn read_body(response: Response) -> Result<Vec<u8>, ProviderError> {
+    read_chat_body(
+        response,
+        Instant::now() + GENERATION_LIMIT,
+        GENERATION_LIMIT,
+    )
+    .await
+}
+
+async fn read_chat_body(
+    mut response: Response,
+    mut deadline: Instant,
+    idle: Duration,
+) -> Result<Vec<u8>, ProviderError> {
     let mut body = Vec::new();
-    while let Some(chunk) = response.chunk().await.map_err(transport_error)? {
+    while let Some(chunk) = timeout_at(deadline, response.chunk())
+        .await
+        .map_err(|_| ProviderError::Timeout)?
+        .map_err(transport_error)?
+    {
+        if chunk.iter().any(|byte| !byte.is_ascii_whitespace()) {
+            deadline = Instant::now() + idle;
+        }
         if body.len() + chunk.len() > MAX_BODY_BYTES {
             return Err(ProviderError::ResponseTooLarge);
         }
@@ -466,6 +497,8 @@ struct StreamChoice {
 #[derive(Deserialize)]
 struct Delta {
     content: Option<String>,
+    // Count model activity without including private reasoning in the guide or preview.
+    reasoning_content: Option<Value>,
 }
 
 #[derive(Default)]
@@ -474,7 +507,7 @@ struct EventStream {
     data: Vec<u8>,
     after_cr: bool,
     saw_text: bool,
-    finished: bool,
+    progressed: bool,
 }
 
 impl EventStream {
@@ -522,11 +555,19 @@ impl EventStream {
             let event: ChatEnvelope<StreamChoice> =
                 serde_json::from_str(data).map_err(|_| ProviderError::MalformedResponse)?;
             if let Some(choice) = event.choices.into_iter().next() {
-                self.finished |= choice.finish_reason.is_some();
+                self.progressed |= choice
+                    .delta
+                    .reasoning_content
+                    .as_ref()
+                    .and_then(Value::as_str)
+                    .is_some_and(|text| !text.is_empty());
                 if let Some(text) = choice.delta.content {
+                    self.progressed |= !text.is_empty();
                     self.saw_text |= !text.trim().is_empty();
                     on_text(&text)?;
                 }
+                // Some providers finish the choice but keep the SSE connection open.
+                return Ok(choice.finish_reason.is_some());
             }
         }
         Ok(false)
@@ -535,12 +576,18 @@ impl EventStream {
 
 async fn read_stream(
     mut response: Response,
+    mut deadline: Instant,
+    idle: Duration,
     mut on_text: impl FnMut(&str) -> Result<(), ProviderError>,
 ) -> Result<(), ProviderError> {
     let mut stream = EventStream::default();
     let mut bytes = 0;
     let mut done = false;
-    while let Some(chunk) = response.chunk().await.map_err(transport_error)? {
+    while let Some(chunk) = timeout_at(deadline, response.chunk())
+        .await
+        .map_err(|_| ProviderError::Timeout)?
+        .map_err(transport_error)?
+    {
         bytes += chunk.len();
         if bytes > MAX_BODY_BYTES {
             return Err(ProviderError::ResponseTooLarge);
@@ -549,10 +596,12 @@ async fn read_stream(
             done = true;
             break;
         }
+        // SSE comments, empty deltas and keep-alives cannot extend a stalled generation.
+        if std::mem::take(&mut stream.progressed) {
+            deadline = Instant::now() + idle;
+        }
     }
-    if stream.saw_text
-        && (done || (stream.finished && stream.line.is_empty() && stream.data.is_empty()))
-    {
+    if stream.saw_text && done {
         Ok(())
     } else {
         Err(ProviderError::MalformedResponse)

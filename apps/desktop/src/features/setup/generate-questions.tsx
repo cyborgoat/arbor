@@ -104,7 +104,7 @@ export function GenerateQuestions({ project, promptOnOpen, onPromptClose, finish
                     <div className="h-full w-2/5 rounded-full bg-primary" />
                   </div>
                   <p role="status" className="text-sm text-muted-foreground">
-                    {cancel.isPending || cancel.isSuccess ? "Cancelling generation…" : "Waiting for your provider… You’ll review the questions next."}
+                    {cancel.isPending || cancel.isSuccess ? "Cancelling generation…" : "Generating starter questions… You’ll review them next."}
                   </p>
                 </div>
               )}

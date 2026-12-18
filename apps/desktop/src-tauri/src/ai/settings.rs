@@ -8,7 +8,7 @@ use ts_rs::TS;
 /// Aligns with Gemini’s common 65,536 output default and sits under OpenAI/Anthropic 128K ceilings.
 pub const DEFAULT_OUTPUT_TOKENS: u32 = 65_536;
 pub const MAX_OUTPUT_TOKENS: u32 = 131_072;
-/// Default request deadline for new provider profiles (long enough for detailed study guides).
+/// Idle timeout for generation and total deadline for connection tests.
 pub const DEFAULT_TIMEOUT_SECONDS: u32 = 300;
 pub const MAX_TIMEOUT_SECONDS: u32 = 600;
 const CHAT_PATH: &str = "/chat/completions";

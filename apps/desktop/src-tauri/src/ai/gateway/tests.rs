@@ -18,6 +18,7 @@ const STREAM: &str = concat!(
 enum Reply {
     Json(u16, &'static str),
     Stream { body: &'static str, stall: bool },
+    PacedStream(Vec<(u64, Value)>),
     Redirect(String),
     Stall,
 }
@@ -78,6 +79,15 @@ fn mock_provider(replies: Vec<Reply>) -> (ProviderConfig, JoinHandle<Vec<Request
                                 });
                             }
                         }
+                    }
+                    Reply::PacedStream(events) => {
+                        write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n").unwrap();
+                        for (delay_ms, delta) in events {
+                            thread::sleep(Duration::from_millis(delay_ms));
+                            let event = json!({"choices": [{"delta": delta}]});
+                            write!(stream, "data: {event}\n\n").unwrap();
+                        }
+                        write!(stream, "data: [DONE]\n\n").unwrap();
                     }
                     Reply::Redirect(url) => write!(
                         stream,
@@ -471,4 +481,75 @@ async fn guide_generation_falls_back_to_a_validated_nonstreaming_response() {
     let requests = mock.join().unwrap();
     assert_eq!(requests[0].body["stream"], true);
     assert_eq!(requests[1].body["stream"], false);
+}
+
+#[tokio::test]
+async fn generation_allows_slow_start_and_resets_idle_deadline_on_model_output() {
+    // The first token and the whole stream each take longer than the idle budget.
+    let (mut config, mock) = mock_provider(vec![Reply::PacedStream(vec![
+        (1100, json!({"content": "{\"ok\":"})),
+        (550, json!({"reasoning_content": "fixture"})),
+        (550, json!({"content": "true"})),
+        (550, json!({"content": "}"})),
+    ])]);
+    config.timeout_seconds = 1;
+    let result: Value = ProviderGateway::new()
+        .unwrap()
+        .generate_json(
+            &config,
+            None,
+            ("fixture", "{}"),
+            json!({}),
+            &CancellationToken::new(),
+            Ok,
+        )
+        .await
+        .unwrap();
+    assert_eq!(result, json!({"ok": true}));
+    assert_eq!(mock.join().unwrap()[0].body["stream"], true);
+}
+
+#[tokio::test]
+async fn generation_times_out_if_output_stops_and_closes_the_stream() {
+    let (mut config, mock) = mock_provider(vec![Reply::Stream {
+        body: "data: {\"choices\":[{\"delta\":{\"content\":\"{\"}}]}\n\n: keep-alive\n\n",
+        stall: true,
+    }]);
+    config.timeout_seconds = 1;
+    let gateway = ProviderGateway::new().unwrap();
+    let cancel = CancellationToken::new();
+    let result = tokio::time::timeout(
+        Duration::from_secs(3),
+        gateway.generate_json::<Value>(&config, None, ("fixture", "{}"), json!({}), &cancel, Ok),
+    )
+    .await
+    .unwrap();
+    assert_eq!(result, Err(ProviderError::Timeout));
+    tokio::task::spawn_blocking(move || mock.join().unwrap())
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn generation_finishes_on_stop_even_if_the_server_keeps_the_socket_open() {
+    let (config, mock) = mock_provider(vec![Reply::Stream {
+        body: "data: {\"choices\":[{\"delta\":{\"content\":\"{}\"},\"finish_reason\":\"stop\"}]}\n\n",
+        stall: true,
+    }]);
+    let result: Value = ProviderGateway::new()
+        .unwrap()
+        .generate_json(
+            &config,
+            None,
+            ("fixture", "{}"),
+            json!({}),
+            &CancellationToken::new(),
+            Ok,
+        )
+        .await
+        .unwrap();
+    assert_eq!(result, json!({}));
+    tokio::task::spawn_blocking(move || mock.join().unwrap())
+        .await
+        .unwrap();
 }

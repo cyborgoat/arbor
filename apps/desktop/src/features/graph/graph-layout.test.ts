@@ -4,6 +4,25 @@ import { graphCardSize } from "./graph-geometry";
 import { arrangeGraph } from "./graph-layout";
 import { toFlowNodes } from "./graph-elements";
 
+it("shows only the Markdown files linked to each card, including shared notes", () => {
+  const graph: ProjectGraph = {
+    centerNodeId: "topic", edges: [], positions: [], layoutRoutes: [],
+    nodes: ["topic", "a", "b"].map((id) => ({
+      id, question: id, notes: null, createdAt: "", updatedAt: "",
+      masteryLevel: 0, manualMasteryLevel: null, answerRevision: 0, masteryRevision: null,
+    })),
+  };
+  const note = { id: "note", filename: "Notes.MD", mime: "text/plain", createdAt: "", size: 10, studyGuide: false };
+  const guide = { ...note, id: "guide", filename: "Guide.markdown", studyGuide: true };
+  const cards = toFlowNodes(graph, "topic", [
+    { nodeId: "topic", file: note },
+    { nodeId: "a", file: guide },
+    { nodeId: "a", file: note },
+    { nodeId: "b", file: { ...note, id: "text", filename: "Source.txt" } },
+  ]);
+  expect(cards.map(({ data }) => data.markdownFiles)).toEqual([[note], [guide, note], undefined]);
+});
+
 it("places shared prerequisites to the right of their dependents without overlapping cards", async () => {
   const edge = (from: string, to: string): Edge => ({
     id: `${from}-${to}`, fromNodeId: from, toNodeId: to, edgeType: "prerequisite", createdAt: "",

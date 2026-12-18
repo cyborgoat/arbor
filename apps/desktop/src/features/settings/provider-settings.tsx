@@ -660,9 +660,10 @@ function ProviderForm({
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="timeout-seconds">Timeout in seconds</Label>
+                <Label htmlFor="timeout-seconds">Idle timeout in seconds</Label>
                 <Input
                   id="timeout-seconds"
+                  aria-describedby="timeout-help"
                   type="number"
                   min={1}
                   max={MAX_TIMEOUT_SECONDS}
@@ -684,6 +685,10 @@ function ProviderForm({
                   onChange={(event) => update("temperature", event.currentTarget.value)}
                 />
               </div>
+              <p id="timeout-help" className="text-xs leading-relaxed text-muted-foreground sm:col-span-2">
+                Arbor waits at least 60 seconds for the first output. Each new response chunk restarts
+                the idle timer. Generation stops after 10 minutes. Connection tests use the entered timeout for the entire test.
+              </p>
               <div className="space-y-2.5 pt-1 sm:col-span-2">
                 {([
                   ["streaming", "Try streaming replies"],
