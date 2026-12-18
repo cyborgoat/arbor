@@ -4,7 +4,7 @@ import { graphCardSize } from "./graph-geometry";
 import { arrangeGraph } from "./graph-layout";
 import { toFlowNodes } from "./graph-elements";
 
-it("places shared prerequisites above their dependents without overlapping cards", async () => {
+it("places shared prerequisites to the right of their dependents without overlapping cards", async () => {
   const edge = (from: string, to: string): Edge => ({
     id: `${from}-${to}`, fromNodeId: from, toNodeId: to, edgeType: "prerequisite", createdAt: "",
   });
@@ -31,7 +31,7 @@ it("places shared prerequisites above their dependents without overlapping cards
     return { x: canvasX + graphCardSize.width / 2, y: canvasY + graphCardSize.height / 2 };
   };
   for (const { fromNodeId, toNodeId } of edges) {
-    expect(center(fromNodeId).y + graphCardSize.height).toBeLessThan(center(toNodeId).y);
+    expect(center(fromNodeId).x).toBeGreaterThan(center(toNodeId).x + graphCardSize.width);
   }
   expect(routes).toHaveLength(edges.length);
   for (const [index, id] of ids.entries()) {
@@ -79,13 +79,12 @@ it("preserves the center, routes around cards and ignores related links for rank
 
   for (const { edgeId, points } of routes) {
     const edge = edges.find((edge) => edge.id === edgeId)!;
-    const endpoints = [[points[0], center(edge.fromNodeId)], [points.at(-1)!, center(edge.toNodeId)]];
-    for (const [point, card] of endpoints) {
-      expect(Math.max(
-        2 * Math.abs(point.x - card.x) / graphCardSize.width,
-        2 * Math.abs(point.y - card.y) / graphCardSize.height,
-      )).toBeCloseTo(1);
-    }
+    const from = center(edge.fromNodeId);
+    const to = center(edge.toNodeId);
+    expect(points[0].x).toBeCloseTo(from.x - graphCardSize.width / 2);
+    expect(points.at(-1)!.x).toBeCloseTo(to.x + graphCardSize.width / 2);
+    expect(Math.abs(points[0].y - from.y)).toBeLessThanOrEqual(graphCardSize.height / 2);
+    expect(Math.abs(points.at(-1)!.y - to.y)).toBeLessThanOrEqual(graphCardSize.height / 2);
     const otherCards = ids.filter((id) => id !== edge.fromNodeId && id !== edge.toNodeId).map(center);
     for (const [index, end] of points.slice(1).entries()) {
       const start = points[index];

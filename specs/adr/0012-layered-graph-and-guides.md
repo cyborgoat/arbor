@@ -2,9 +2,9 @@
 
 ## Layout
 
-This supersedes the radial placement in [0006](0006-project-graph-arrangement.md) and [0007](0007-graph-centers-and-node-attachments.md). A bundled worker uses ELK to arrange prerequisites above their dependents after starter question approval, on Arrange, and when changing the center. Related links stay outside the ranking calculation. The center remains the origin for coordinates and the reference for branch filters. The viewport fits the visible cards.
+This supersedes the radial placement in [0006](0006-project-graph-arrangement.md) and [0007](0007-graph-centers-and-node-attachments.md). A bundled worker uses ELK to arrange prerequisites to the right of their dependents after starter question approval, on Arrange, and when changing the center. The graph expands from left to right, with arrows pointing back toward the questions each prerequisite unlocks. Related links stay outside the ranking calculation. The center remains the origin for coordinates and the reference for branch filters. The viewport fits the visible cards.
 
-Rust saves positions and prerequisite routes together using the existing optimistic checks. New prerequisites take free slots above the target without moving existing nodes. Reopening a project reads saved coordinates, including older radial layouts. No data migration is required.
+Rust saves positions and prerequisite routes together using the existing optimistic checks. New prerequisites take free slots in the column to the right of the target without moving existing nodes. Reopening a project reads saved coordinates, including older vertical and radial layouts. No data migration is required.
 
 ## Guides
 

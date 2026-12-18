@@ -817,8 +817,8 @@ fn insert_project_edge(
     })
 }
 
-// Keep existing cards fixed until Arrange. Try the row above the target,
-// moving outwards in both directions to find the nearest free slot.
+// Keep existing cards fixed until Arrange. Match the card size and gaps in
+// graph-layout.ts and search up and down in the column to the target's right.
 fn prerequisite_position(
     transaction: &rusqlite::Transaction,
     project_id: &str,
@@ -829,10 +829,10 @@ fn prerequisite_position(
         .iter()
         .find(|pos| pos.node_id == target_id)
         .ok_or(GraphError::NodeNotFound)?;
-    let y = target.canvas_y - 160.0;
+    let x = target.canvas_x + 208.0 + 76.0;
     for offset in 0..=positions.len() + 1 {
         for direction in [1.0, -1.0] {
-            let x = target.canvas_x + direction * offset as f64 * 248.0;
+            let y = target.canvas_y + direction * offset as f64 * (84.0 + 40.0);
             if positions
                 .iter()
                 .all(|pos| (pos.canvas_x - x).abs() >= 232.0 || (pos.canvas_y - y).abs() >= 108.0)

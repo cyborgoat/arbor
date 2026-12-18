@@ -70,7 +70,7 @@ Graph semantics: prerequisite edge A -> B means learn A before B; reject self-li
 ### Example knowledge graph
 
 ```mermaid
-flowchart BT
+flowchart RL
   MATRIX[How does matrix multiplication work?] --> ATT[How does attention work?]
   SOFT[What does softmax do?] --> ATT
   ATT --> MHA[Why use multiple attention heads?]

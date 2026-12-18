@@ -42,7 +42,7 @@ function QuestionCard({ id, data, selected }: NodeProps<QuestionNode>) {
         selected && "arbor-selected-node",
       )}
     >
-      <Handle id={graphInputHandle} type="target" position={Position.Top} />
+      <Handle id={graphInputHandle} type="target" position={Position.Right} />
       <span className="line-clamp-2 wrap-anywhere" title={data.question}>{data.question}</span>
       <span className="arbor-node-meta">
         <span className="mr-auto inline-flex items-center gap-1.5">
@@ -59,7 +59,7 @@ function QuestionCard({ id, data, selected }: NodeProps<QuestionNode>) {
         {data.isManualMastery && <span title="Manual mastery"><SlidersHorizontal size={12} aria-hidden="true" /></span>}
         {isStale && <span title={data.freshness}><Clock3 size={13} aria-hidden="true" /></span>}
       </span>
-      <Handle id={graphOutputHandle} type="source" position={Position.Bottom} />
+      <Handle id={graphOutputHandle} type="source" position={Position.Left} />
     </div>
   );
   if (!actions) return card;

@@ -219,7 +219,7 @@ export function GraphCanvas({
             aria-label={arranging ? "Arranging graph" : "Arrange graph"}
             aria-busy={arranging}
           >
-            <Network aria-hidden="true" />
+            <Network className="-rotate-90" aria-hidden="true" />
           </ControlButton>
         </Controls>
         <GraphExpansionControls

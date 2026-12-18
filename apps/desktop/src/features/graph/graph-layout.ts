@@ -10,7 +10,8 @@ export async function arrangeGraph(graph: ProjectGraph, centerNodeId: string): P
     id: "project",
     layoutOptions: {
       "elk.algorithm": "layered",
-      "elk.direction": "DOWN",
+      // Edges point back to dependents, so the topic expands to the right.
+      "elk.direction": "LEFT",
       "elk.edgeRouting": "ORTHOGONAL",
       "elk.spacing.nodeNode": "40",
       "elk.layered.spacing.nodeNodeBetweenLayers": "76",

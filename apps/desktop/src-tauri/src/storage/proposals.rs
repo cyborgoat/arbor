@@ -568,9 +568,10 @@ mod tests {
                 .find(|pos| pos.node_id == id)
                 .unwrap()
         };
-        assert!(
-            position(&first.created_node_ids[0]).canvas_y < position(&project.root.id).canvas_y
-        );
+        let added = position(&first.created_node_ids[0]);
+        let root = position(&project.root.id);
+        assert!(added.canvas_x > root.canvas_x + 208.0);
+        assert_eq!(added.canvas_y, root.canvas_y);
         assert_eq!(position(&existing).canvas_x, 40.0);
         assert_eq!(position(&existing).canvas_y, 50.0);
         assert!(
