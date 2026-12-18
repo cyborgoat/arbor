@@ -1,4 +1,4 @@
-use std::sync::Mutex;
+use std::{collections::HashMap, sync::Mutex};
 
 use tauri::{AppHandle, Manager, State, async_runtime, ipc::Channel};
 use tokio_util::sync::CancellationToken;
@@ -17,7 +17,50 @@ use crate::{
 };
 
 #[derive(Default)]
-pub(crate) struct StudyGuideRun(Mutex<Option<(Uuid, CancellationToken)>>);
+pub(crate) struct StudyGuideRuns(Mutex<HashMap<Uuid, (Uuid, CancellationToken)>>);
+
+// The reservation lives across provider awaits, but the mutex never does.
+struct Reservation<'a> {
+    runs: &'a StudyGuideRuns,
+    node: Uuid,
+    cancel: CancellationToken,
+}
+
+impl Drop for Reservation<'_> {
+    fn drop(&mut self) {
+        self.cancel.cancel();
+        if let Ok(mut active) = self.runs.0.lock() {
+            active.remove(&self.node);
+        }
+    }
+}
+
+impl StudyGuideRuns {
+    fn begin(&self, node: Uuid, id: Uuid) -> Result<Reservation<'_>, StudyGuideError> {
+        let mut active = self.0.lock().map_err(|_| StudyGuideError::Storage)?;
+        if active.contains_key(&node) {
+            return Err(StudyGuideError::InProgress);
+        }
+        if active.values().any(|(run, _)| *run == id) {
+            return Err(StudyGuideError::InvalidReview);
+        }
+        let cancel = CancellationToken::new();
+        active.insert(node, (id, cancel.clone()));
+        Ok(Reservation {
+            runs: self,
+            node,
+            cancel,
+        })
+    }
+
+    fn cancel(&self, id: Uuid) -> Result<(), StudyGuideError> {
+        let active = self.0.lock().map_err(|_| StudyGuideError::Storage)?;
+        if let Some((_, token)) = active.values().find(|(run, _)| *run == id) {
+            token.cancel();
+        }
+        Ok(())
+    }
+}
 
 #[tauri::command]
 pub(crate) async fn generate_node_study_guide(
@@ -26,18 +69,10 @@ pub(crate) async fn generate_node_study_guide(
     on_event: Channel<StudyGuideEvent>,
 ) -> Result<StudyGuideAttachment, StudyGuideError> {
     let id = Uuid::parse_str(&input.run_id).map_err(|_| StudyGuideError::InvalidReview)?;
-    let runs = app.state::<StudyGuideRun>();
-    let cancel = CancellationToken::new();
-    {
-        let mut active = runs.0.lock().map_err(|_| StudyGuideError::Storage)?;
-        if active.is_some() {
-            return Err(StudyGuideError::InProgress);
-        }
-        *active = Some((id, cancel.clone()));
-    }
-    let result = generate(&app, &input, &cancel, &on_event).await;
-    *runs.0.lock().map_err(|_| StudyGuideError::Storage)? = None;
-    result
+    let node = Uuid::parse_str(&input.node_id).map_err(|_| StudyGuideError::NodeNotFound)?;
+    let runs = app.state::<StudyGuideRuns>();
+    let run = runs.begin(node, id)?;
+    generate(&app, &input, &run.cancel, &on_event).await
 }
 
 fn report(on_event: &Channel<StudyGuideEvent>, event: StudyGuideEvent) {
@@ -122,7 +157,7 @@ async fn generate(
         if cancel.is_cancelled() {
             return Err(ProviderError::Cancelled.into());
         }
-        store.upsert_study_guide(&node, &output.title, &output.markdown)
+        store.add_study_guide(&node, &output.title, &output.markdown)
     })
     .await
     .map_err(|_| StudyGuideError::Storage)?
@@ -130,14 +165,48 @@ async fn generate(
 
 #[tauri::command]
 pub(crate) fn cancel_study_guide_generation(
-    runs: State<'_, StudyGuideRun>,
+    runs: State<'_, StudyGuideRuns>,
     run_id: String,
 ) -> Result<(), StudyGuideError> {
-    let active = runs.0.lock().map_err(|_| StudyGuideError::Storage)?;
-    if let Some((id, cancel)) = active.as_ref()
-        && Uuid::parse_str(&run_id).is_ok_and(|run_id| run_id == *id)
-    {
-        cancel.cancel();
+    runs.cancel(Uuid::parse_str(&run_id).map_err(|_| StudyGuideError::InvalidReview)?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn study_guide_reservations_are_per_node_and_cancel_independently() {
+        let runs = StudyGuideRuns::default();
+        let node = Uuid::new_v4();
+        let id = Uuid::new_v4();
+        let first = runs.begin(node, id).unwrap();
+        let other = runs.begin(Uuid::new_v4(), Uuid::new_v4()).unwrap();
+        assert!(matches!(
+            runs.begin(node, Uuid::new_v4()),
+            Err(StudyGuideError::InProgress)
+        ));
+        runs.cancel(id).unwrap();
+        assert!(first.cancel.is_cancelled());
+        assert!(!other.cancel.is_cancelled());
+        drop(first);
+        let retry = runs.begin(node, Uuid::new_v4()).unwrap();
+        runs.cancel(id).unwrap();
+        assert!(!retry.cancel.is_cancelled());
     }
-    Ok(())
+
+    #[test]
+    fn study_guide_failed_request_releases_reservation() {
+        let runs = StudyGuideRuns::default();
+        let node = Uuid::new_v4();
+        let mock_request = || -> Result<(), StudyGuideError> {
+            let _run = runs.begin(node, Uuid::new_v4())?;
+            Err(ProviderError::Timeout.into())
+        };
+        assert_eq!(
+            mock_request(),
+            Err(StudyGuideError::Provider(ProviderError::Timeout))
+        );
+        assert!(runs.begin(node, Uuid::new_v4()).is_ok());
+    }
 }

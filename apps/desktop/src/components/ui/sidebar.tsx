@@ -163,7 +163,7 @@ export function Sidebar({ children }: PropsWithChildren) {
     <div className={cn("hidden shrink-0 md:block", open && "w-(--sidebar-width)")}>
       <aside
         inert={!open}
-        aria-label="Project explorer"
+        aria-label="Project materials"
         className={cn(
           "fixed inset-y-0 left-0 z-20 flex w-(--sidebar-width) p-2 pr-0 text-sidebar-foreground transition-transform duration-200 ease-out",
           !open && "-translate-x-full",
@@ -213,7 +213,7 @@ export function SidebarRail() {
     <div
       role="separator"
       aria-orientation="vertical"
-      aria-label="Resize explorer"
+      aria-label="Resize materials sidebar"
       aria-valuemin={MIN_WIDTH}
       aria-valuemax={MAX_WIDTH}
       aria-valuenow={width}

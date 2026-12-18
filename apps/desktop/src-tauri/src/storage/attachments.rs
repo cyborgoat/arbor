@@ -7,8 +7,8 @@ use uuid::Uuid;
 
 use super::ProjectStore;
 use crate::attachments::{
-    Attachment, AttachmentError, AttachmentNode, AttachmentRef, ImportFile, sanitize_filename,
-    text_attachment_bytes,
+    Attachment, AttachmentError, AttachmentNode, AttachmentRef, ImportFile, ProjectMaterial,
+    sanitize_filename, text_attachment_bytes,
 };
 use crate::study_guides::{
     STUDY_GUIDE_MARKER, StudyGuideAttachment, StudyGuideContext, StudyGuideError,
@@ -22,7 +22,7 @@ impl From<rusqlite::Error> for AttachmentError {
 }
 
 const ATTACHMENT_SELECT: &str = "SELECT m.id, nm.filename, m.mime, length(m.bytes), nm.created_at,
-             CASE WHEN instr(CAST(m.bytes AS TEXT), ?1) > 0 THEN 1 ELSE 0 END";
+             CASE WHEN m.mime = 'text/plain' AND instr(CAST(m.bytes AS TEXT), ?1) > 0 THEN 1 ELSE 0 END";
 
 fn read_attachment(row: &rusqlite::Row<'_>) -> rusqlite::Result<Attachment> {
     Ok(Attachment {
@@ -57,6 +57,26 @@ impl ProjectStore {
         node: &AttachmentNode,
     ) -> Result<(), AttachmentError> {
         require_membership(&self.0, node)
+    }
+
+    pub(crate) fn list_project_materials(
+        &self,
+        project_id: &str,
+    ) -> Result<Vec<ProjectMaterial>, AttachmentError> {
+        let mut statement = self.0.prepare(&format!(
+            "{ATTACHMENT_SELECT}, nm.node_id
+             FROM project_nodes pn JOIN node_materials nm ON nm.node_id = pn.node_id
+             JOIN materials m ON m.id = nm.material_id
+             WHERE pn.project_id = ?2 ORDER BY nm.created_at DESC, nm.node_id, m.id"
+        ))?;
+        Ok(statement
+            .query_map(params![STUDY_GUIDE_MARKER, project_id], |row| {
+                Ok(ProjectMaterial {
+                    node_id: row.get(6)?,
+                    file: read_attachment(row)?,
+                })
+            })?
+            .collect::<Result<_, _>>()?)
     }
 
     pub(crate) fn list_attachments(
@@ -284,7 +304,7 @@ impl ProjectStore {
         })
     }
 
-    pub(crate) fn upsert_study_guide(
+    pub(crate) fn add_study_guide(
         &mut self,
         node: &AttachmentNode,
         title: &str,
@@ -292,24 +312,10 @@ impl ProjectStore {
     ) -> Result<StudyGuideAttachment, StudyGuideError> {
         let existing = self.list_attachments(node)?;
         if let Some(current) = existing.iter().find(|attachment| attachment.study_guide) {
-            let filename = study_guide_filename(
-                title,
-                existing
-                    .iter()
-                    .map(|attachment| attachment.filename.as_str()),
-                Some(&current.filename),
-            )?;
-            let updated = self.update_attachment(
-                &AttachmentRef {
-                    node: node.clone(),
-                    material_id: current.id.clone(),
-                },
-                markdown,
-                Some(&filename),
-            )?;
+            // A guide may have been moved here during the provider request.
             return Ok(StudyGuideAttachment {
-                id: updated.id,
-                filename: updated.filename,
+                id: current.id.clone(),
+                filename: current.filename.clone(),
             });
         }
         let filename = study_guide_filename(
@@ -550,6 +556,14 @@ fn attachments_survive_reopening_and_remove_only_unlinked_bytes() {
     drop(store);
 
     let mut store = ProjectStore::open(&database).unwrap();
+    let first_files = store.list_project_materials(&first.project_id).unwrap();
+    assert_eq!(first_files.len(), 1);
+    assert_eq!(first_files[0].node_id, first.node_id);
+    assert_eq!(first_files[0].file, original);
+    assert_eq!(
+        store.list_project_materials(&second.project_id).unwrap()[0].file,
+        shared
+    );
     assert_eq!(store.list_attachments(&first).unwrap(), vec![original]);
     let invalid_ref = AttachmentRef {
         node: mismatched,
@@ -802,13 +816,21 @@ fn moves_keep_file_identity_and_reject_conflicts_without_removing_the_source() {
         store.move_attachment(&end, &from.node_id),
         Err(AttachmentError::AlreadyAttached)
     );
+    let rows = store.list_project_materials(&from.project_id).unwrap();
+    let shared = rows.iter().filter(|row| row.file.id == end.material_id);
+    assert_eq!(
+        shared
+            .map(|row| &row.node_id)
+            .collect::<std::collections::HashSet<_>>(),
+        std::collections::HashSet::from([&from.node_id, &to.node_id])
+    );
     assert_eq!(store.attachment_bytes(&end).unwrap(), bytes);
 
     let guide = store
-        .upsert_study_guide(&from, "Trees", &format!("{STUDY_GUIDE_MARKER}\nTrees"))
+        .add_study_guide(&from, "Trees", &format!("{STUDY_GUIDE_MARKER}\nTrees"))
         .unwrap();
     store
-        .upsert_study_guide(&to, "Seeds", &format!("{STUDY_GUIDE_MARKER}\nSeeds"))
+        .add_study_guide(&to, "Seeds", &format!("{STUDY_GUIDE_MARKER}\nSeeds"))
         .unwrap();
     let guide = AttachmentRef {
         node: from,

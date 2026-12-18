@@ -15,7 +15,7 @@ import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator,
 import { masteryFreshness, masteryLabel } from "@/features/learning/mastery";
 import { cn } from "@/lib/utils";
 import type { LayoutPoint, ProjectGraph } from "@/lib/graph.gen";
-import { getCardAnchor, graphCardSize, graphInputHandle, graphOutputHandle } from "./graph-layout";
+import { getCardAnchor, graphCardSize, graphInputHandle, graphOutputHandle } from "./graph-geometry";
 import { nodeContextActions } from "./node-context-actions";
 
 export type QuestionNode = Node<{
@@ -31,7 +31,6 @@ export type GraphEdge = Edge<{ points?: LayoutPoint[] }>;
 function QuestionCard({ id, data, selected }: NodeProps<QuestionNode>) {
   const actions = useContext(nodeContextActions);
   const isStale = data.freshness === "Assessment stale";
-  const hasMeta = data.isRoot || data.isCenter || data.isManualMastery || isStale;
   const card = (
     <div
       data-node-context-trigger
@@ -45,19 +44,21 @@ function QuestionCard({ id, data, selected }: NodeProps<QuestionNode>) {
     >
       <Handle id={graphInputHandle} type="target" position={Position.Top} />
       <span className="line-clamp-2 wrap-anywhere" title={data.question}>{data.question}</span>
-      {hasMeta && (
-        <span className="arbor-node-meta">
-          {data.isRoot && (
-            <span className="arbor-root-badge" title="Project topic">
-              <Sprout size={11} aria-hidden="true" />
-              Topic
-            </span>
-          )}
-          {data.isCenter && <span title="Graph center"><CircleDot size={13} aria-hidden="true" /></span>}
-          {data.isManualMastery && <span title="Manual mastery"><SlidersHorizontal size={12} aria-hidden="true" /></span>}
-          {isStale && <span title={data.freshness}><Clock3 size={13} aria-hidden="true" /></span>}
+      <span className="arbor-node-meta">
+        <span className="mr-auto inline-flex items-center gap-1.5">
+          <span className="size-1.5 rounded-full bg-current" aria-hidden="true" />
+          {masteryLabel(data.masteryLevel)}
         </span>
-      )}
+        {data.isRoot && (
+          <span className="arbor-root-badge" title="Project topic">
+            <Sprout size={11} aria-hidden="true" />
+            Topic
+          </span>
+        )}
+        {data.isCenter && <span title="Graph center"><CircleDot size={13} aria-hidden="true" /></span>}
+        {data.isManualMastery && <span title="Manual mastery"><SlidersHorizontal size={12} aria-hidden="true" /></span>}
+        {isStale && <span title={data.freshness}><Clock3 size={13} aria-hidden="true" /></span>}
+      </span>
       <Handle id={graphOutputHandle} type="source" position={Position.Bottom} />
     </div>
   );
@@ -113,7 +114,16 @@ function QuestionCard({ id, data, selected }: NodeProps<QuestionNode>) {
 
 function PrerequisiteRoute({ id, data, markerEnd, interactionWidth }: EdgeProps<GraphEdge>) {
   const points = data?.points ?? [];
-  const path = points.map(({ x, y }, index) => `${index === 0 ? "M" : "L"}${x},${y}`).join(" ");
+  // Round orthogonal elbows only. Older saved layouts contain sampled curves.
+  const path = points.map(({ x, y }, index) => {
+    const a = points[index - 1];
+    const b = points[index + 1];
+    if (!a) return `M${x},${y}`;
+    if (!b || !((a.x === x && b.y === y) || (a.y === y && b.x === x))) return `L${x},${y}`;
+    const r = Math.min(10, Math.hypot(a.x - x, a.y - y) / 2, Math.hypot(b.x - x, b.y - y) / 2);
+    const near = (p: LayoutPoint) => `${x + Math.sign(p.x - x) * r},${y + Math.sign(p.y - y) * r}`;
+    return `L${near(a)} Q${x},${y} ${near(b)}`;
+  }).join(" ");
   return <BaseEdge id={id} path={path} markerEnd={markerEnd} interactionWidth={interactionWidth} />;
 }
 

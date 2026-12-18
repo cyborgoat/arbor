@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { RequestConfirmation } from "@/features/settings/request-confirmation";
 import { learning } from "@/lib/learning-ipc";
 import { useAssessAnswer, useRecordUnknownAnswer, useSaveAnswer } from "./queries";
 
@@ -30,6 +31,7 @@ export function AssessAnswerDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const id = useId();
+  const [confirming, setConfirming] = useState(false);
   const [text, setText] = useState(initialText);
   const [error, setError] = useState<string | null>(null);
   const save = useSaveAnswer(nodeId);
@@ -140,11 +142,21 @@ export function AssessAnswerDialog({
           <DialogClose asChild>
             <Button type="button" variant="outline" disabled={busy}>Cancel</Button>
           </DialogClose>
-          <Button type="button" disabled={!canSubmit} onClick={() => void submit()}>
+          <Button type="button" disabled={!canSubmit} onClick={() => setConfirming(true)}>
             <CirclePlay className="size-3.5" aria-hidden="true" />
             {save.isPending || assess.isPending || assessing ? "Starting…" : "Start assessment"}
           </Button>
         </DialogFooter>
+        {confirming && (
+          <RequestConfirmation
+            request="assessment"
+            title="Assess this answer?"
+            description="Arbor will send the question and your answer text to your AI provider, then save the assessment and update mastery."
+            action="Assess answer"
+            onCancel={() => setConfirming(false)}
+            onConfirm={() => { setConfirming(false); void submit(); }}
+          />
+        )}
       </DialogContent>
     </Dialog>
   );

@@ -54,6 +54,7 @@
     "allow-set-study-guide-revealed",
     "allow-pick-answer-text-file",
     "allow-list-node-attachments",
+    "allow-list-project-materials",
     "allow-attach-node-file",
     "allow-create-node-markdown-note",
     "allow-update-node-attachment",

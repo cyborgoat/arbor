@@ -1,3 +1,4 @@
+import { projectMaterials } from "@/features/materials/material-queries";
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
@@ -30,6 +31,7 @@ export function useProjectBundles() {
     await client.cancelQueries({ queryKey: detailKey });
     client.setQueryData(detailKey, project);
     client.removeQueries({ queryKey: graphQuery(project.id).queryKey });
+    client.removeQueries({ queryKey: projectMaterials(project.id).queryKey });
     client.removeQueries({ queryKey: projectSetup(project.id).queryKey });
     void client.invalidateQueries({ queryKey: projectList.queryKey });
   }

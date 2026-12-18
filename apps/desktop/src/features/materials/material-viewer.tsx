@@ -191,7 +191,7 @@ function MaterialViewer({ projectId, nodeId, materialId }: {
   }
 
   return (
-    <main className="flex min-h-0 flex-1 flex-col bg-[radial-gradient(120%_80%_at_50%_-10%,color-mix(in_srgb,var(--accent)_55%,transparent),transparent_55%)]">
+    <main className="flex min-h-0 min-w-0 flex-1 flex-col bg-card">
       <PageChrome
         leading={<SidebarTrigger />}
         breadcrumbs={[
@@ -200,7 +200,7 @@ function MaterialViewer({ projectId, nodeId, materialId }: {
         ]}
       />
 
-      <article className="mx-auto flex w-full max-w-3xl min-h-0 flex-1 flex-col px-4 pt-4 pb-5 sm:px-5 sm:pt-5 sm:pb-6">
+      <article className="flex min-h-0 min-w-0 w-full flex-1 flex-col px-[clamp(20px,3vw,40px)] pt-5 pb-6">
         <header className="mb-3 space-y-1.5">
           <div className="flex items-center justify-between gap-3">
             <Button asChild variant="ghost" size="compact" className="-ml-2 text-muted-foreground hover:text-foreground">

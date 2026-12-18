@@ -7,6 +7,36 @@ import {
 import { useMaterialEditorMode } from "./material-editor-mode";
 import { cn } from "@/lib/utils";
 
+async function loadMermaid() {
+  const { default: mermaid } = await import("mermaid");
+  mermaid.initialize({
+    startOnLoad: false,
+    securityLevel: "strict",
+    theme: "base",
+    darkMode: false,
+    fontFamily: '"Inter Variable", system-ui, sans-serif',
+    themeVariables: {
+      darkMode: false,
+      background: "#ffffff",
+      primaryColor: "#ebebeb",
+      primaryBorderColor: "#666666",
+      primaryTextColor: "#171717",
+      secondaryColor: "#f4f4f4",
+      secondaryTextColor: "#171717",
+      tertiaryColor: "#fafafa",
+      tertiaryTextColor: "#171717",
+      textColor: "#171717",
+      lineColor: "#555555",
+      edgeLabelBackground: "#ffffff",
+      clusterBkg: "#fafafa",
+      clusterBorder: "#cdcdcd",
+    },
+  });
+  return mermaid;
+}
+
+let renderer: ReturnType<typeof loadMermaid> | undefined;
+
 function MermaidDiagram({ code }: { code: string }) {
   const reactId = useId().replace(/:/g, "");
   const hostRef = useRef<HTMLDivElement>(null);
@@ -19,18 +49,18 @@ function MermaidDiagram({ code }: { code: string }) {
 
     void (async () => {
       try {
-        const { default: mermaid } = await import("mermaid");
-        mermaid.initialize({
-          startOnLoad: false,
-          securityLevel: "strict",
-          theme: "neutral",
-          fontFamily: "inherit",
-        });
+        const mermaid = await (renderer ??= loadMermaid());
+        if (cancelled) return;
         const id = `arbor-mermaid-${reactId}-${Math.random().toString(36).slice(2, 8)}`;
         const source = code.trim() || "flowchart TD\n  empty[Empty diagram]";
         const { svg } = await mermaid.render(id, source);
         if (cancelled || !hostRef.current) return;
         hostRef.current.innerHTML = svg;
+        const diagram = host.querySelector("svg");
+        if (diagram?.viewBox.baseVal.width) {
+          // Preserve a diagram's natural label size when it exceeds the editor width.
+          diagram.setAttribute("width", String(diagram.viewBox.baseVal.width));
+        }
         setError(undefined);
       } catch (reason) {
         if (cancelled || !hostRef.current) return;
@@ -48,7 +78,7 @@ function MermaidDiagram({ code }: { code: string }) {
     <div className="space-y-2">
       <div
         ref={hostRef}
-        className="arbor-mermaid overflow-x-auto rounded-xl bg-muted/35 px-3 py-4 text-foreground [&_svg]:mx-auto [&_svg]:max-w-full"
+        className="arbor-mermaid overflow-x-auto rounded-xl border bg-card px-3 py-4 text-foreground"
       />
       {error && (
         <p role="alert" className="text-xs text-destructive">

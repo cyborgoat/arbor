@@ -1,10 +1,12 @@
 import { useRef, useState } from "react";
 import { useIsMutating } from "@tanstack/react-query";
-import { ArrowLeft, CircleDot, FolderOpen, ListTree, MoreHorizontal, Trash2, X } from "lucide-react";
+import { ArrowLeft, CircleDot, CircleHelp, ListTree, MoreHorizontal, Sprout, Trash2, X } from "lucide-react";
 import type { Node } from "@/lib/graph.gen";
 import { ActionMenu, ActionMenuItem, ActionMenuSeparator } from "@/components/ui/action-menu";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { LearningAction } from "@/features/learning/learning-action";
+import { StudyGuideAction } from "@/features/learning/study-guide-action";
 import { NodeLearning } from "@/features/learning/node-learning";
 import { nodeAnswerKey } from "@/features/learning/queries";
 import { NodeAttachments } from "./node-attachments";
@@ -34,37 +36,39 @@ export function NodeDetailsDialog({
   deleting, deleteError, onSetCenter, onDelete, onClose, onExpand,
 }: NodeDetailsDialogProps) {
   const [managingFiles, setManagingFiles] = useState(section === "materials");
+  const NodeIcon = isRoot ? Sprout : CircleHelp;
   const questionRef = useRef<HTMLHeadingElement>(null);
   const isSavingAnswer = useIsMutating({ mutationKey: nodeAnswerKey(node.id) }) > 0;
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent
+        className="rounded-[22px]"
         onOpenAutoFocus={(event) => {
           event.preventDefault();
           questionRef.current?.focus({ preventScroll: true });
         }}
       >
-        <header className="flex shrink-0 items-center gap-1 border-b border-border/70 py-3 pr-4 pl-6">
-          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium text-muted-foreground">
+        <header className="flex shrink-0 items-center gap-1 pt-3 pr-3 pl-5">
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1 text-[13px] font-medium text-muted-foreground">
+            <NodeIcon className="size-4" aria-hidden="true" />
             <span>{isRoot ? "Project topic" : "Question"}</span>
             {isCenter && (
-              <span className="inline-flex items-center gap-1 text-primary">
+              <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-1 text-xs text-foreground">
                 <CircleDot className="size-3" aria-hidden="true" /> Graph center
               </span>
             )}
           </div>
-          <Button
-            variant="ghost"
-            size="compact"
-            onClick={() => setManagingFiles(!managingFiles)}
-          >
-            {managingFiles ? (
-              <><ArrowLeft className="size-3.5" aria-hidden="true" /> Back to question</>
-            ) : (
-              <><FolderOpen className="size-3.5" aria-hidden="true" /> Manage files</>
-            )}
-          </Button>
+          {managingFiles && (
+            <Button
+              variant="ghost"
+              size="compact"
+              className="rounded-full"
+              onClick={() => setManagingFiles(false)}
+            >
+              <ArrowLeft className="size-3.5" aria-hidden="true" /> Back to question
+            </Button>
+          )}
           {(!isCenter || !isRoot) && (
             <ActionMenu label="Node actions" icon={<MoreHorizontal className="size-4" aria-hidden="true" />} iconOnly>
               {!isCenter && (
@@ -72,36 +76,31 @@ export function NodeDetailsDialog({
                   <CircleDot className="size-4 text-muted-foreground" aria-hidden="true" /> Set as graph center
                 </ActionMenuItem>
               )}
+              {!isCenter && !isRoot && <ActionMenuSeparator />}
               {!isRoot && (
-                <>
-                  <ActionMenuItem onSelect={onExpand} disabled={deleting}>
-                    <ListTree className="size-4 text-primary" aria-hidden="true" /> Expand question
-                  </ActionMenuItem>
-                  <ActionMenuSeparator />
-                  <ActionMenuItem
-                    className="text-destructive data-highlighted:bg-destructive/10 data-highlighted:text-destructive"
-                    onSelect={onDelete}
-                    disabled={arranging || isSavingAnswer || deleting}
-                  >
-                    <Trash2 className="size-4" aria-hidden="true" /> Delete node
-                  </ActionMenuItem>
-                </>
+                <ActionMenuItem
+                  className="text-destructive data-highlighted:bg-destructive/10 data-highlighted:text-destructive"
+                  onSelect={onDelete}
+                  disabled={arranging || isSavingAnswer || deleting}
+                >
+                  <Trash2 className="size-4" aria-hidden="true" /> Delete node
+                </ActionMenuItem>
               )}
             </ActionMenu>
           )}
           <DialogClose asChild>
-            <Button variant="ghost" size="icon" aria-label="Close node details" title="Close node details">
+            <Button variant="ghost" size="icon" className="rounded-full" aria-label="Close node details" title="Close node details">
               <X className="size-4" aria-hidden="true" />
             </Button>
           </DialogClose>
         </header>
 
-        <div key={managingFiles ? "files" : "question"} className="min-h-0 space-y-5 overflow-y-auto overscroll-contain p-6">
+        <div key={managingFiles ? "files" : "question"} className="min-h-0 space-y-4 overflow-y-auto overscroll-contain px-5 pt-2 pb-4">
           <div className="space-y-3">
             <DialogTitle
               ref={questionRef}
               tabIndex={-1}
-              className="font-display text-2xl leading-tight font-medium wrap-anywhere outline-none sm:text-[1.75rem]"
+              className="text-xl leading-snug font-semibold tracking-tight text-balance wrap-anywhere outline-none sm:text-[22px]"
             >
               {node.question}
             </DialogTitle>
@@ -116,9 +115,17 @@ export function NodeDetailsDialog({
             {deleteError && <p role="alert" className="text-xs text-destructive">{deleteError.message}</p>}
           </div>
           {managingFiles ? (
-            <NodeAttachments projectId={projectId} nodeId={node.id} />
+            <NodeAttachments projectId={projectId} nodeId={node.id} question={node.question} />
           ) : (
-            <NodeLearning nodeId={node.id} />
+            <NodeLearning
+              nodeId={node.id}
+              guideAction={<StudyGuideAction projectId={projectId} nodeId={node.id} question={node.question} disabled={deleting} />}
+              expandAction={
+                <LearningAction icon={ListTree} onClick={onExpand} disabled={deleting}>
+                  {isRoot ? "Generate questions" : "Expand question"}
+                </LearningAction>
+              }
+            />
           )}
         </div>
       </DialogContent>

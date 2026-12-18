@@ -1,6 +1,6 @@
-import { useId, useState } from "react";
+import { type ReactNode, useId, useState } from "react";
 import { useMutation, useMutationState, useQuery } from "@tanstack/react-query";
-import { ChevronDown, CirclePlay, Trash2 } from "lucide-react";
+import { ChevronDown, PenLine, Trash2 } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -11,7 +11,6 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { masteryBadgeClass } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -19,6 +18,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { learning } from "@/lib/learning-ipc";
 import type { Assessment, NodeLearning as LearningRecord } from "@/lib/learning.gen";
 import { AssessAnswerDialog } from "./assess-answer-dialog";
+import { LearningAction, LearningProgress } from "./learning-action";
 import {
   nodeAssessmentKey, nodeLearningQuery, useDeleteAssessment, useSetManualMastery,
 } from "./queries";
@@ -42,10 +42,26 @@ function MasteryDot({ level }: { level: number }) {
   );
 }
 
-export function NodeLearning({ nodeId }: { nodeId: string }) {
+interface NodeLearningProps {
+  nodeId: string;
+  guideAction: ReactNode;
+  expandAction: ReactNode;
+}
+
+function LearningActions({ guideAction, expandAction, children }: Omit<NodeLearningProps, "nodeId"> & { children: ReactNode }) {
+  return (
+    <div role="group" aria-label="Learning actions" className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))] gap-2">
+      {guideAction}
+      {children}
+      {expandAction}
+    </div>
+  );
+}
+
+export function NodeLearning({ nodeId, ...actions }: NodeLearningProps) {
   const record = useQuery(nodeLearningQuery(nodeId));
   if (!record.data) {
-    return record.error ? (
+    const placeholder = record.error ? (
       <div className="space-y-2.5 rounded-xl border border-destructive/20 bg-destructive/5 p-3.5">
         <p role="alert" className="text-sm text-destructive">{record.error.message}</p>
         <Button variant="outline" size="compact" onClick={() => void record.refetch()}>
@@ -58,16 +74,24 @@ export function NodeLearning({ nodeId }: { nodeId: string }) {
         <Skeleton className="h-32 w-full rounded-xl" />
       </div>
     );
+    return (
+      <div className="space-y-3.5">
+        {placeholder}
+        <LearningActions {...actions}>
+          <LearningAction icon={PenLine} disabled>Assess answer</LearningAction>
+        </LearningActions>
+      </div>
+    );
   }
 
-  return <LearningWorkspace nodeId={nodeId} record={record.data} />;
+  return <LearningWorkspace nodeId={nodeId} record={record.data} {...actions} />;
 }
 
 function LearningWorkspace({
   nodeId,
   record,
-}: {
-  nodeId: string;
+  ...actions
+}: NodeLearningProps & {
   record: LearningRecord;
 }) {
   const { answer, assessments } = record;
@@ -88,78 +112,72 @@ function LearningWorkspace({
 
   return (
     <div className="space-y-6">
-      <section aria-labelledby={`${id}-mastery`} className="space-y-4">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="space-y-1.5">
-            <h4 id={`${id}-mastery`} className="sr-only">
-              Mastery
-            </h4>
-            <div className="flex flex-wrap items-center gap-2">
-              <Select
-                value={String(answer.masteryLevel)}
-                disabled={setManualMastery.isPending}
-                onValueChange={(value) => setManualMastery.mutate(Number(value))}
-              >
-                <SelectTrigger
-                  id={`${id}-mastery-select`}
-                  aria-label="Mastery level"
-                  className={`h-8 w-44 text-xs font-medium ${masteryBadgeClass(answer.masteryLevel)}`}
-                >
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {masteryLevels.map((name, level) => (
-                    <SelectItem key={name} value={String(level)} className="text-xs">
-                      <span className="inline-flex items-center gap-2">
-                        <MasteryDot level={level} />
-                        {level} · {name}
-                      </span>
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              {isManualMastery && (
-                <Button
-                  type="button"
-                  size="compact"
-                  variant="ghost"
-                  disabled={setManualMastery.isPending}
-                  onClick={() => setManualMastery.mutate(null)}
-                >
-                  Reset
-                </Button>
-              )}
-            </div>
-            <p role="status" className="text-xs text-muted-foreground">
+      <section aria-labelledby={`${id}-mastery`} className="space-y-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-muted px-3.5 py-2.5">
+          <div className="min-w-40 flex-1 space-y-0.5">
+            <h4 id={`${id}-mastery`} className="text-sm font-medium">Mastery</h4>
+            <p role="status" className="text-xs leading-5 text-muted-foreground">
               {revisionStatus}
               {isManualMastery && ` · Manual (assessed: ${masteryLabel(answer.assessedMasteryLevel)})`}
             </p>
           </div>
-
           <div className="flex flex-wrap items-center gap-2">
-            <Button
-              size="compact"
-              onClick={() => {
-                cancel.reset();
-                setAssessOpen(true);
-              }}
-              disabled={isAssessing}
+            <Select
+              value={String(answer.masteryLevel)}
+              disabled={setManualMastery.isPending}
+              onValueChange={(value) => setManualMastery.mutate(Number(value))}
             >
-              <CirclePlay className="size-3.5" aria-hidden="true" />
-              {isAssessing ? "Assessing…" : "Assess answer"}
-            </Button>
-            {isAssessing && runId && (
-              <Button
-                size="compact"
-                variant="outline"
-                disabled={cancel.isPending || cancel.isSuccess}
-                onClick={() => cancel.mutate(runId)}
+              <SelectTrigger
+                id={`${id}-mastery-select`}
+                aria-label="Mastery level"
+                className="w-48 bg-card text-[13px] font-medium shadow-none"
               >
-                {cancel.isSuccess ? "Cancelling…" : "Cancel"}
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {masteryLevels.map((name, level) => (
+                  <SelectItem key={name} value={String(level)} className="text-[13px]">
+                    <span className="inline-flex items-center gap-2">
+                      <MasteryDot level={level} />
+                      {level} · {name}
+                    </span>
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {isManualMastery && (
+              <Button
+                type="button"
+                size="compact"
+                variant="ghost"
+                disabled={setManualMastery.isPending}
+                onClick={() => setManualMastery.mutate(null)}
+              >
+                Reset
               </Button>
             )}
           </div>
         </div>
+        <LearningActions {...actions}>
+          {isAssessing ? (
+            <LearningProgress
+              status={cancel.isSuccess ? "Cancelling…" : "Assessing…"}
+              cancelLabel="Cancel assessment"
+              cancelling={cancel.isPending || cancel.isSuccess}
+              onCancel={runId ? () => cancel.mutate(runId) : undefined}
+            />
+          ) : (
+            <LearningAction
+              icon={PenLine}
+              onClick={() => {
+                cancel.reset();
+                setAssessOpen(true);
+              }}
+            >
+              Assess answer
+            </LearningAction>
+          )}
+        </LearningActions>
         {(cancel.error ?? latestAssessment?.error ?? remove.error ?? setManualMastery.error) && (
           <p role="alert" className="text-xs font-medium text-destructive">
             {(cancel.error ?? latestAssessment?.error ?? remove.error ?? setManualMastery.error)?.message}
@@ -167,7 +185,7 @@ function LearningWorkspace({
         )}
         {assessments.length > 0 ? (
           <div className="space-y-2 pt-1">
-            <h5 className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
+            <h5 className="text-sm font-semibold">
               Progress history
             </h5>
             <div className="divide-y divide-border/65 border-t border-border/65">
@@ -183,29 +201,16 @@ function LearningWorkspace({
               ))}
             </div>
           </div>
-        ) : answer.text.trim() ? (
-          <p className="text-sm text-muted-foreground">Assess your answer to start your progress history.</p>
         ) : null}
       </section>
 
-      {answer.text.trim() ? (
-        <section aria-labelledby={`${id}-answer`} className="space-y-2 border-t border-border/65 pt-5">
-          <div className="space-y-0.5">
-            <h4 id={`${id}-answer`} className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
-              Current answer
-            </h4>
-            <p className="text-xs text-muted-foreground">
-              Reference for this topic. Use Assess answer to submit a new attempt.
-            </p>
-          </div>
+      {answer.text.trim() && (
+        <section aria-labelledby={`${id}-answer`} className="space-y-2 border-t border-border pt-5">
+          <h4 id={`${id}-answer`} className="text-sm font-semibold">Current answer</h4>
           <blockquote className="rounded-lg bg-muted/35 px-3.5 py-3 text-sm leading-relaxed whitespace-pre-wrap wrap-anywhere text-foreground/90">
             {answer.text}
           </blockquote>
         </section>
-      ) : (
-        <p className="border-t border-border/65 pt-5 text-sm text-muted-foreground">
-          Explain the question in your own words. Choose <strong>Assess answer</strong> to type a response or attach a file.
-        </p>
       )}
 
       {assessOpen && (

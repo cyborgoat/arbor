@@ -1,3 +1,4 @@
+import { projectMaterials } from "@/features/materials/material-queries";
 import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 import { projects } from "@/lib/project-ipc";
 import type { UpdateProjectInput } from "@/lib/projects.gen";
@@ -52,6 +53,7 @@ export function useDeleteProject() {
       client.removeQueries({ queryKey: projectDetails(deletedId).queryKey });
       client.removeQueries({ queryKey: projectSetup(deletedId).queryKey });
       client.removeQueries({ queryKey: graphQuery(deletedId).queryKey });
+      client.removeQueries({ queryKey: projectMaterials(deletedId).queryKey });
       void client.invalidateQueries({ queryKey: projectList.queryKey });
     },
   });

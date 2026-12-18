@@ -2,9 +2,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Navigate, getRouteApi } from "@tanstack/react-router";
 import { useCallback, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { graphQuery } from "@/features/graph/queries";
+import { graphQuery, useSaveGraphLayout } from "@/features/graph/queries";
 import { projectDetails, projectList, projectSetup } from "@/features/projects/queries";
-import { queueStudyGuides } from "@/features/learning/queue-study-guides";
+import { toast } from "sonner";
+import type { PendingSetupAssessment } from "@/features/learning/setup-assessment-queue";
 import { AnswerQuestions } from "@/features/setup/answer-questions";
 import { GenerateQuestions } from "@/features/setup/generate-questions";
 import { InitializeProject } from "@/features/setup/initialize-project";
@@ -27,11 +28,20 @@ function ProjectSetupWizard({ projectId }: { projectId: string }) {
   const client = useQueryClient();
   const details = useQuery(projectDetails(projectId));
   const setup = useQuery(projectSetup(projectId));
-  const [initializingQuestions, setInitializingQuestions] = useState<SetupQuestion[] | null>(null);
+  const [initialization, setInitialization] = useState<{
+    questions: SetupQuestion[];
+    pending: PendingSetupAssessment[];
+  } | null>(null);
+  const layout = useSaveGraphLayout(projectId);
   const approve = useMutation({
     mutationFn: (input: AcceptProposalInput) => proposals.accept(input),
-    onSuccess: (result) => {
-      queueStudyGuides(client, projectId, result.createdNodeIds);
+    onSuccess: async () => {
+      try {
+        const graph = await client.fetchQuery({ ...graphQuery(projectId), staleTime: 0 });
+        await layout.mutateAsync({ graph, centerNodeId: graph.centerNodeId });
+      } catch {
+        toast.error("Questions saved. Choose Arrange graph to retry the layout.");
+      }
     },
     onSettled: async () => {
       await Promise.all([
@@ -77,13 +87,14 @@ function ProjectSetupWizard({ projectId }: { projectId: string }) {
       </main>
     );
   }
-  if (initializingQuestions) {
+  if (initialization) {
     return (
       <InitializeProject
         project={project}
-        questions={initializingQuestions}
+        questions={initialization.questions}
+        pending={initialization.pending}
         onReady={openMap}
-        onCancel={() => setInitializingQuestions(null)}
+        onCancel={() => setInitialization(null)}
       />
     );
   }
@@ -95,7 +106,7 @@ function ProjectSetupWizard({ projectId }: { projectId: string }) {
       <AnswerQuestions
         project={project}
         questions={state.questions}
-        onInitialize={() => setInitializingQuestions(state.questions)}
+        onInitialize={(pending) => setInitialization({ questions: state.questions, pending })}
       />
     );
   }
@@ -118,8 +129,8 @@ function ProjectSetupWizard({ projectId }: { projectId: string }) {
       />
     );
   }
-  return <GenerateQuestions project={project} autoStart={Boolean(start)}
-    onAutoStart={() => {
+  return <GenerateQuestions project={project} promptOnOpen={Boolean(start)}
+    onPromptClose={() => {
       if (start) void navigate({ to: "/projects/$projectId/setup", params: { projectId }, search: {}, replace: true });
     }}
     finishManual={() => finish.mutate(true)} finishing={finish.isPending} finishError={finish.error} />;

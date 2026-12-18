@@ -22,6 +22,16 @@ describe("study-guide-pending", () => {
     expect(getStudyGuidePending("n1")).toBeUndefined();
   });
 
+  it("allows parallel nodes but keeps the original run for shared nodes", () => {
+    const first = { projectId: "p1", nodeId: "n1", runId: "r1" };
+    expect(beginStudyGuidePending(first)).toBe(true);
+    expect(beginStudyGuidePending({ ...first, projectId: "p2", runId: "r2" })).toBe(false);
+    expect(beginStudyGuidePending({ ...first, nodeId: "n2", runId: "r3" })).toBe(true);
+    expect(getStudyGuidePending("n1")?.runId).toBe("r1");
+    endStudyGuidePending("n1", "r1");
+    expect(getStudyGuidePending("n2")?.runId).toBe("r3");
+  });
+
   it("ignores end for a mismatched run id", () => {
     beginStudyGuidePending({ projectId: "p1", nodeId: "n1", runId: "r1" });
     endStudyGuidePending("n1", "other");

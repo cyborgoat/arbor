@@ -5,6 +5,7 @@ import { FolderOpen, FolderSync, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { invalidateMaterials } from "@/features/materials/material-queries";
 import { editingNode } from "@/features/graph/unsaved-edits";
 import { projectFolder } from "@/lib/project-folder-ipc";
 import type { SyncReport } from "@/lib/project-folder.gen";
@@ -25,6 +26,8 @@ export function ProjectFolderSync() {
     refetchIntervalInBackground: true,
     queryFn: async () => {
       const result = await projectFolder.sync(editingNode());
+      const changed = result.imported.filter((edit) => edit.materialId).map((edit) => edit.nodeId);
+      if (changed.length) void invalidateMaterials(client, ...new Set(changed));
       for (const edit of result.imported) {
         if (!edit.materialId) {
           void client.invalidateQueries({ queryKey: ["graph"] });
@@ -43,7 +46,6 @@ export function ProjectFolderSync() {
             replace: true,
           });
         }
-        void client.invalidateQueries({ queryKey: ["node-attachments", edit.nodeId] });
         void client.invalidateQueries({
           predicate: ({ queryKey: key }) => key[0] === "attachment-content" && key[2] === edit.nodeId,
         });
@@ -103,8 +105,8 @@ export function ProjectFolderSettings() {
           <FolderSync className="size-4 text-primary" aria-hidden="true" /> Project files
         </CardTitle>
         <CardDescription>
-          Choose a private folder for all projects. Arbor creates a folder per project and question,
-          with Markdown notes, study guides, and attachments inside.
+          Choose a private folder for all projects. Each project contains folders named by node ID.
+          Editing a question keeps its files at the same path.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">

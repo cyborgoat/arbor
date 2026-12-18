@@ -1,4 +1,4 @@
-import { CircleDot, Link2, ListTree, Plus, Search, Undo2 } from "lucide-react";
+import { BookOpen, CircleDot, Link2, ListTree, Plus, Search, Undo2 } from "lucide-react";
 import { Breadcrumbs } from "@/components/ui/breadcrumbs";
 import { ActionMenu, ActionMenuItem } from "@/components/ui/action-menu";
 import { Button } from "@/components/ui/button";
@@ -12,6 +12,7 @@ interface GraphToolbarProps {
   centeredOnTopic: boolean;
   canResetCenter: boolean;
   canLink: boolean;
+  onStudyGuide: () => void;
   onShowNodeList: () => void;
   onResetCenter: () => void;
   onAddNode: () => void;
@@ -25,6 +26,7 @@ export function GraphToolbar({
   centeredOnTopic,
   canResetCenter,
   canLink,
+  onStudyGuide,
   onShowNodeList,
   onResetCenter,
   onAddNode,
@@ -85,6 +87,9 @@ export function GraphToolbar({
           <TooltipContent side="bottom">Find nodes (⌘K)</TooltipContent>
         </Tooltip>
 
+        <Button size="compact" onClick={onStudyGuide}>
+          <BookOpen className="size-4" aria-hidden="true" /> Study guide
+        </Button>
         <ActionMenu
           label="Add to graph"
           title="Add"

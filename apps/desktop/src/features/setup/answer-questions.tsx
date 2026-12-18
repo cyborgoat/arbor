@@ -1,4 +1,4 @@
-import { useIsMutating, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useIsMutating, useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, ArrowRight, Check, CircleHelp, Sprout } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -16,6 +16,8 @@ import {
   useRecordUnknownAnswer,
   useSaveAnswer,
 } from "@/features/learning/queries";
+import { collectSetupAssessments, type PendingSetupAssessment } from "@/features/learning/setup-assessment-queue";
+import { RequestConfirmation } from "@/features/settings/request-confirmation";
 import { projectSetup } from "@/features/projects/queries";
 import { cn } from "@/lib/utils";
 import type { Project } from "@/lib/projects.gen";
@@ -25,8 +27,16 @@ import { SetupFrame } from "./setup-frame";
 export function AnswerQuestions({ project, questions, onInitialize }: {
   project: Project;
   questions: SetupQuestion[];
-  onInitialize: () => void;
+  onInitialize: (pending: PendingSetupAssessment[]) => void;
 }) {
+  const client = useQueryClient();
+  const prepare = useMutation({
+    mutationFn: () => collectSetupAssessments(client, questions),
+    onSuccess: (pending) => {
+      if (!pending.length) onInitialize(pending);
+    },
+  });
+  const pending = prepare.data;
   const [index, select] = useState(() => Math.max(0, questions.findIndex((question) => !question.answered)));
   const question = questions[index] ?? questions[0];
   const count = questions.filter((item) => item.answered).length;
@@ -43,7 +53,8 @@ export function AnswerQuestions({ project, questions, onInitialize }: {
     select: (mutation) => mutation.state,
   }).at(-1);
   const blocked =
-    latest?.status === "pending"
+    prepare.isPending
+    || latest?.status === "pending"
     || latest?.status === "error"
     || unknownState?.status === "pending"
     || unknownState?.status === "error"
@@ -66,7 +77,7 @@ export function AnswerQuestions({ project, questions, onInitialize }: {
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-border/85 bg-card shadow-xs">
-        <div className="flex min-h-0 flex-1 flex-col md:grid md:grid-cols-[13rem_minmax(0,1fr)]">
+        <div inert={prepare.isPending} className="flex min-h-0 flex-1 flex-col md:grid md:grid-cols-[13rem_minmax(0,1fr)]">
           <nav
             aria-label="Starter question checklist"
             className="shrink-0 border-b border-border/80 bg-muted/20 md:flex md:min-h-0 md:flex-col md:border-r md:border-b-0"
@@ -134,6 +145,7 @@ export function AnswerQuestions({ project, questions, onInitialize }: {
             </Button>
           )}
           <div className="ml-auto flex flex-wrap items-center gap-2.5">
+            {prepare.error && <p role="alert" className="text-xs text-destructive">{prepare.error.message}</p>}
             {!allAnswered && (
               <p className="text-xs text-muted-foreground">Answer or skip every question to continue.</p>
             )}
@@ -142,15 +154,25 @@ export function AnswerQuestions({ project, questions, onInitialize }: {
             )}
             <Button
               size="compact"
-              onClick={onInitialize}
+              onClick={() => prepare.mutate()}
               disabled={blocked || !allAnswered}
             >
               <Sprout className="size-3.5" aria-hidden="true" />
-              Initialize project
+              {prepare.isPending ? "Checking answers…" : "Initialize project"}
             </Button>
           </div>
         </div>
       </div>
+      {pending && pending.length > 0 && (
+        <RequestConfirmation
+          request="assessment"
+          title={pending.length === 1 ? "Assess 1 starter answer?" : `Assess ${pending.length} starter answers?`}
+          description="Arbor will finish setup and send each pending question and answer to your AI provider separately. Each assessment updates mastery."
+          action="Initialize and assess"
+          onCancel={prepare.reset}
+          onConfirm={() => onInitialize(pending)}
+        />
+      )}
     </SetupFrame>
   );
 }

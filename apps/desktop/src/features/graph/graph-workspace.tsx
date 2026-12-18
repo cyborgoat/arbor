@@ -15,7 +15,6 @@ import {
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { nodeAnswerKey } from "@/features/learning/queries";
-import { queueStudyGuides } from "@/features/learning/queue-study-guides";
 import { ProjectNavigation } from "@/features/projects/project-sidebar";
 import { projectDetails } from "@/features/projects/queries";
 import type { EdgeType, Node as ProjectNode, ProjectGraph } from "@/lib/graph.gen";
@@ -38,9 +37,9 @@ export function GraphWorkspace({ projectId }: { projectId: string }) {
   const project = useQuery(projectDetails(projectId));
   const client = useQueryClient();
   const [localSelection, setSelection] = useState<{ nodeId: string; section?: NodeDetailsSection } | null>(null);
-  // Explorer actions can target a question while the graph is already mounted.
+  // Material actions can target a question while the graph is already mounted.
   const selection = search.node ? { nodeId: search.node, section: search.section } : localSelection;
-  const [showNodeList, setShowNodeList] = useState(false);
+  const [picker, setPicker] = useState<"find" | "guide" | null>(null);
   const [editor, setEditor] = useState<"add" | "link" | null>(null);
   const [edgeType, setEdgeType] = useState<EdgeType>("prerequisite");
   const [proposalTarget, setProposalTarget] = useState<ProjectNode | null>(null);
@@ -55,7 +54,7 @@ export function GraphWorkspace({ projectId }: { projectId: string }) {
     function handleKeyDown(event: KeyboardEvent) {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
-        setShowNodeList((open) => !open);
+        setPicker((open) => open ? null : "find");
       }
     }
     window.addEventListener("keydown", handleKeyDown);
@@ -181,7 +180,8 @@ export function GraphWorkspace({ projectId }: { projectId: string }) {
         centeredOnTopic={centerId === rootId}
         canResetCenter={canArrange}
         canLink={currentGraph.nodes.length > 1}
-        onShowNodeList={() => setShowNodeList(true)}
+        onShowNodeList={() => setPicker("find")}
+        onStudyGuide={() => setPicker("guide")}
         onResetCenter={() => arrange(rootId)}
         onAddNode={() => setEditor("add")}
         onAddLink={() => {
@@ -213,7 +213,7 @@ export function GraphWorkspace({ projectId }: { projectId: string }) {
               rootId={rootId}
               graph={currentGraph}
               selectedNodeId={selectedNodeId}
-              dialogOpen={Boolean(selectedNode || showNodeList || proposalTarget || editor || pendingDeleteNodeId)}
+              dialogOpen={Boolean(selectedNode || picker || proposalTarget || editor || pendingDeleteNodeId)}
               canArrange={canArrange}
               arranging={arrangement.isPending}
               fitRequest={fitRequest}
@@ -271,14 +271,15 @@ export function GraphWorkspace({ projectId }: { projectId: string }) {
           }}
         />
       )}
-      {showNodeList && (
+      {picker && (
         <NodeListDialog
+          guideProjectId={picker === "guide" ? projectId : undefined}
           nodes={currentGraph.nodes}
           rootId={rootId}
           centerId={centerId}
           selectedNodeId={selectedNodeId}
           onSelectNode={openDetails}
-          onClose={() => setShowNodeList(false)}
+          onClose={() => setPicker(null)}
         />
       )}
       {proposalTarget && (
@@ -289,9 +290,8 @@ export function GraphWorkspace({ projectId }: { projectId: string }) {
           isRoot={proposalTarget.id === rootId}
           nodes={currentGraph.nodes}
           onClose={() => setProposalTarget(null)}
-          onAccepted={(count, createdNodeIds) => {
+          onAccepted={(count) => {
             toast.success(`Added ${count} ${count === 1 ? "prerequisite" : "prerequisites"}.`);
-            queueStudyGuides(client, projectId, createdNodeIds);
             setProposalTarget(null);
           }}
         />

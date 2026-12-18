@@ -1,9 +1,10 @@
 import { expect, it } from "vitest";
 import type { Edge, LayoutPoint, ProjectGraph } from "@/lib/graph.gen";
-import { arrangeGraph, graphCardSize } from "./graph-layout";
+import { graphCardSize } from "./graph-geometry";
+import { arrangeGraph } from "./graph-layout";
 import { toFlowNodes } from "./graph-elements";
 
-it("keeps every expansion inside its parent's wedge and never routes around the whole ring", () => {
+it("places shared prerequisites above their dependents without overlapping cards", async () => {
   const edge = (from: string, to: string): Edge => ({
     id: `${from}-${to}`, fromNodeId: from, toNodeId: to, edgeType: "prerequisite", createdAt: "",
   });
@@ -24,32 +25,24 @@ it("keeps every expansion inside its parent's wedge and never routes around the 
     edges,
     layoutRoutes: [],
   };
-  const { positions, routes } = arrangeGraph(graph, "topic");
+  const { positions, routes } = await arrangeGraph(graph, "topic");
   const center = (id: string) => {
     const { canvasX, canvasY } = positions.find((position) => position.nodeId === id)!;
     return { x: canvasX + graphCardSize.width / 2, y: canvasY + graphCardSize.height / 2 };
   };
-  const angle = (id: string) => Math.atan2(center(id).y, center(id).x);
-  const difference = (first: string, second: string) => {
-    const delta = Math.abs(angle(first) - angle(second)) % (2 * Math.PI);
-    return Math.min(delta, 2 * Math.PI - delta);
-  };
-  // Descendants sit closer in angle to their own parent than to a sibling branch.
-  expect(difference("a1x", "a1")).toBeLessThan(difference("a1x", "b1"));
-  expect(difference("a1y", "a1")).toBeLessThan(difference("a1y", "c"));
-  expect(difference("b1x", "b1")).toBeLessThan(difference("b1x", "a1"));
-
-  const outer = Math.max(...ids.map((id) => Math.hypot(center(id).x, center(id).y)));
-  for (const { edgeId, points } of routes) {
-    // No route may wander beyond the ring of cards or loop around the center.
-    for (const point of points) expect(Math.hypot(point.x, point.y)).toBeLessThanOrEqual(outer + graphCardSize.width);
-    const { fromNodeId: from, toNodeId: to } = edges.find(({ id }) => id === edgeId)!;
-    const length = points.reduce((sum, point, index) => index ? sum + Math.hypot(point.x - points[index - 1].x, point.y - points[index - 1].y) : 0, 0);
-    expect(length).toBeLessThan(Math.hypot(center(from).x - center(to).x, center(from).y - center(to).y) * 2);
+  for (const { fromNodeId, toNodeId } of edges) {
+    expect(center(fromNodeId).y + graphCardSize.height).toBeLessThan(center(toNodeId).y);
+  }
+  expect(routes).toHaveLength(edges.length);
+  for (const [index, id] of ids.entries()) {
+    for (const other of ids.slice(index + 1)) {
+      expect(Math.abs(center(id).x - center(other).x) >= graphCardSize.width
+        || Math.abs(center(id).y - center(other).y) >= graphCardSize.height).toBe(true);
+    }
   }
 });
 
-it("arranges questions in rings around the topic and routes around intervening cards", () => {
+it("preserves the center, routes around cards and ignores related links for ranking", async () => {
   const ids = ["topic", "recursion", "iteration", "base cases", "unlinked", "unlinked detail"];
   const edges: Edge[] = [
     { id: "recursion-topic", fromNodeId: "recursion", toNodeId: "topic", edgeType: "prerequisite", createdAt: "" },
@@ -70,7 +63,7 @@ it("arranges questions in rings around the topic and routes around intervening c
     edges,
     layoutRoutes: [],
   };
-  const { positions, routes } = arrangeGraph(graph, "topic");
+  const { positions, routes } = await arrangeGraph(graph, "topic");
   expect(positions.map(({ nodeId }) => nodeId).sort()).toEqual([...ids].sort());
   expect(routes.map(({ edgeId }) => edgeId)).toEqual(edges.filter((edge) => edge.edgeType === "prerequisite").map((edge) => edge.id));
 
@@ -78,13 +71,11 @@ it("arranges questions in rings around the topic and routes around intervening c
     const { canvasX, canvasY } = positions.find((position) => position.nodeId === id)!;
     return { x: canvasX + graphCardSize.width / 2, y: canvasY + graphCardSize.height / 2 };
   };
-  const radius = (id: string) => Math.hypot(center(id).x, center(id).y);
   expect(center("topic")).toEqual({ x: 0, y: 0 });
-  expect(radius("recursion")).toBeCloseTo(radius("iteration"));
-  expect(radius("base cases")).toBeGreaterThan(radius("recursion"));
-  expect(radius("unlinked")).toBeGreaterThan(radius("base cases"));
-  expect(radius("unlinked detail")).toBeGreaterThan(radius("unlinked"));
-  expect(routes.find(({ edgeId }) => edgeId === "recursion-iteration")!.points.length).toBeGreaterThan(2);
+  const withoutRelated = await arrangeGraph({
+    ...graph, edges: edges.filter((edge) => edge.edgeType !== "related"),
+  }, "topic");
+  expect(withoutRelated.positions).toEqual(positions);
 
   for (const { edgeId, points } of routes) {
     const edge = edges.find((edge) => edge.id === edgeId)!;
@@ -110,14 +101,14 @@ it("arranges questions in rings around the topic and routes around intervening c
     }
   }
 
-  const recentered = arrangeGraph(graph, "iteration");
+  const recentered = await arrangeGraph(graph, "iteration");
   expect(recentered.expectedCenterNodeId).toBe("topic");
   expect(recentered.centerNodeId).toBe("iteration");
   expect(recentered.positions.find(({ nodeId }) => nodeId === "iteration")).toEqual({
     nodeId: "iteration", canvasX: -graphCardSize.width / 2, canvasY: -graphCardSize.height / 2,
   });
   expect(recentered.positions.map(({ nodeId }) => nodeId).sort()).toEqual([...ids].sort());
-  expect(arrangeGraph({ ...graph, centerNodeId: "iteration" }, "topic").positions).toEqual(positions);
+  expect((await arrangeGraph({ ...graph, centerNodeId: "iteration" }, "topic")).positions).toEqual(positions);
 
   const cards = toFlowNodes({ ...graph, centerNodeId: "iteration" }, "topic");
   const mastery = ["Unexplored", "Recognized", "Understood", "Applied", "Transferred"];

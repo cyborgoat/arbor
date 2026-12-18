@@ -25,10 +25,11 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import type { ConnectionEvent, ConnectionMode, ProviderSettings } from "@/lib/provider.gen";
 import { providerErrorMessages, providers } from "@/lib/provider-ipc";
+import { RequestConfirmation } from "./request-confirmation";
+import { providerSettingsQuery } from "./request-queries";
 
-const providerQueryKey = ["provider-settings"] as const;
+const providerQueryKey = providerSettingsQuery.queryKey;
 const providerProfilesKey = ["provider-profiles"] as const;
-export const providerSettingsQuery = queryOptions({ queryKey: providerQueryKey, queryFn: providers.get });
 export const providerProfilesQuery = queryOptions({ queryKey: providerProfilesKey, queryFn: providers.list });
 
 const CUSTOM_PRESET = "__custom__";
@@ -354,6 +355,7 @@ function ProviderForm({
   const [keyEntered, setKeyEntered] = useState(false);
   const [removeKey, setRemoveKey] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [confirmTest, setConfirmTest] = useState(false);
   const [testing, setTesting] = useState(false);
   const [canCancel, setCanCancel] = useState(false);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
@@ -728,11 +730,23 @@ function ProviderForm({
         {testing ? (
           <Button variant="outline" disabled={!canCancel} onClick={() => void cancel()}>Cancel test</Button>
         ) : (
-          <Button variant="outline" disabled={busy || dirty || !profile} onClick={() => void test()}>
+          <Button variant="outline" disabled={busy || dirty || !profile} onClick={() => setConfirmTest(true)}>
             Test connection
           </Button>
         )}
       </div>
+
+      {confirmTest && profile && (
+        <RequestConfirmation
+          request="test"
+          title="Test AI connection?"
+          subject={`${profile.name} / ${profile.config.model}`}
+          description="Arbor will send test prompts to this provider to check the connection and selected capabilities. Your project data stays on this device."
+          action="Test connection"
+          onCancel={() => setConfirmTest(false)}
+          onConfirm={() => { setConfirmTest(false); void test(); }}
+        />
+      )}
 
       {feedback ? (
         <p role={feedback.error ? "alert" : "status"} className={feedback.error ? "text-sm font-medium text-destructive" : "text-sm text-muted-foreground"}>

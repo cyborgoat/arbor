@@ -35,6 +35,10 @@ pub(crate) enum Error {
     #[error("The file changed during sync. Try again.")]
     Changed,
     #[error(
+        "The new node folder already contains a different or untracked file. Both paths were left untouched."
+    )]
+    MigrationConflict,
+    #[error(
         "Arbor couldn’t import the edit. Check the file size, UTF-8 text and duplicate content."
     )]
     Invalid,
@@ -129,12 +133,15 @@ pub(crate) fn check_root(root: &Path) -> Result<()> {
     Ok(())
 }
 
-fn subfolder(parent: &Path, label: &str, id: &str) -> Result<PathBuf> {
+fn labeled_folder(parent: &Path, label: &str, id: &str) -> Result<PathBuf> {
     let id = Uuid::parse_str(id).map_err(|_| Error::Unsafe)?;
     let short: String = label.chars().take(48).collect();
     let name = sanitize_filename(short.trim_end_matches(['?', '.', ' ']));
-    let path = parent.join(format!("{name} [{}]", &id.simple().to_string()[..8]));
-    match fs::create_dir(&path) {
+    Ok(parent.join(format!("{name} [{}]", &id.simple().to_string()[..8])))
+}
+
+fn ensure_folder(path: &Path) -> Result<()> {
+    match fs::create_dir(path) {
         Ok(()) => (),
         Err(e) if e.kind() == io::ErrorKind::AlreadyExists => (),
         Err(e) => return Err(e.into()),
@@ -142,7 +149,7 @@ fn subfolder(parent: &Path, label: &str, id: &str) -> Result<PathBuf> {
     if !path.symlink_metadata()?.file_type().is_dir() || path.canonicalize()? != path {
         return Err(Error::Unsafe);
     }
-    Ok(path)
+    Ok(())
 }
 
 fn unique_name(filename: &str, names: &mut HashSet<String>) -> String {
@@ -293,6 +300,7 @@ fn digest(bytes: &[u8]) -> Vec<u8> {
 
 struct Baseline {
     source: String,
+    moving_hash: Option<Vec<u8>>,
     hash: Vec<u8>,
 }
 
@@ -314,9 +322,9 @@ fn snapshot(state: &AppState, root: &str) -> Result<(Vec<NodeFolder>, HashMap<St
             })
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
-    let mut stmt = store
-        .0
-        .prepare("SELECT relative_path, source, sha256 FROM folder_files WHERE directory=?1")?;
+    let mut stmt = store.0.prepare(
+        "SELECT relative_path, source, sha256, moving_sha256 FROM folder_files WHERE directory=?1",
+    )?;
     let files = stmt
         .query_map([root], |r| {
             Ok((
@@ -324,6 +332,7 @@ fn snapshot(state: &AppState, root: &str) -> Result<(Vec<NodeFolder>, HashMap<St
                 Baseline {
                     source: r.get(1)?,
                     hash: r.get(2)?,
+                    moving_hash: r.get(3)?,
                 },
             ))
         })?
@@ -371,6 +380,7 @@ struct Sync<'a> {
     root: &'a str,
     editing_node: Option<&'a str>,
     known: HashMap<String, Baseline>,
+    legacy: HashMap<String, Vec<String>>,
     report: SyncReport,
 }
 
@@ -430,9 +440,124 @@ impl Sync<'_> {
         Ok(())
     }
 
+    // Only touch a file if it was tracked for this exact attachment. Look
+    // up its previous parent by source so editing a question cannot orphan it.
+    fn migrate_file(
+        &mut self,
+        node: &NodeFolder,
+        item: &Item,
+        path: &Path,
+        relative: &str,
+    ) -> Result<()> {
+        if self.known.contains_key(relative) {
+            return Ok(());
+        }
+        let Some(paths) = self.legacy.get(&item.source) else {
+            return Ok(());
+        };
+        let project = path.parent().and_then(Path::parent).ok_or(Error::Unsafe)?;
+        let old = labeled_folder(project, &node.question, &node.node_id)?;
+        let suffix = format!(" [{}]", &node.node_id[..8]);
+        let filename = path.file_name().ok_or(Error::Unsafe)?;
+        let current = old.join(filename);
+        let mut candidates = paths.iter().filter(|name| {
+            let candidate = Path::new(name);
+            let Some(parent) = candidate.parent() else {
+                return false;
+            };
+            candidate.file_name() == Some(filename)
+                && parent
+                    .file_name()
+                    .is_some_and(|n| n.to_string_lossy().ends_with(&suffix))
+                && parent
+                    .parent()
+                    .is_some_and(|dir| Path::new(self.root).join(dir) == project)
+        });
+        let Some(first) = candidates.next() else {
+            return Ok(());
+        };
+        let previous = if candidates.next().is_some() {
+            // Historical question renames may leave more than one tracked copy.
+            paths
+                .iter()
+                .find(|name| Path::new(self.root).join(name) == current)
+                .ok_or(Error::MigrationConflict)?
+        } else {
+            first
+        };
+        let from = Path::new(self.root).join(previous);
+        let parent = from.parent().ok_or(Error::Unsafe)?;
+        match fs::symlink_metadata(parent) {
+            Ok(meta) if meta.is_dir() => check_root(parent)?,
+            Ok(_) => return Err(Error::Unsafe),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => (),
+            Err(e) => return Err(e.into()),
+        }
+
+        self.move_tracked_copy(previous, &from, path, relative)?;
+        let baseline = self.known.remove(previous).ok_or(Error::Changed)?;
+        self.known.insert(relative.to_owned(), baseline);
+        // Non-empty directories, including unrelated user files, stay put.
+        let _ = fs::remove_dir(parent);
+        Ok(())
+    }
+
+    fn move_tracked_copy(
+        &self,
+        previous: &str,
+        from: &Path,
+        path: &Path,
+        relative: &str,
+    ) -> Result<()> {
+        let source = disk_file(from)?;
+        let target = disk_file(path)?;
+        let baseline = self.known.get(previous).ok_or(Error::Changed)?;
+        if let Some(bytes) = target.as_deref() {
+            // Only resume a previous copy that we journaled before creation.
+            if baseline.moving_hash.as_ref() != Some(&digest(bytes))
+                || source.as_deref().is_some_and(|original| original != bytes)
+            {
+                return Err(Error::MigrationConflict);
+            }
+        } else if let Some(bytes) = source.as_deref() {
+            lock(self.state)?.0.execute(
+                "UPDATE folder_files SET moving_sha256=?1 WHERE directory=?2 AND relative_path=?3",
+                params![digest(bytes), self.root, previous],
+            )?;
+            write_file(path, bytes, None)?;
+        }
+        if let Some(bytes) = source.as_deref() {
+            check_root(from.parent().ok_or(Error::Unsafe)?)?;
+            check_root(path.parent().ok_or(Error::Unsafe)?)?;
+            if disk_file(from)?.as_deref() != Some(bytes)
+                || disk_file(path)?.as_deref() != Some(bytes)
+            {
+                return Err(Error::Changed);
+            }
+            fs::remove_file(from)?;
+        }
+        // A single atomic update keeps the original hash for three-way sync.
+        lock(self.state)?.0.execute(
+            "UPDATE folder_files SET relative_path=?1, moving_sha256=NULL WHERE directory=?2 AND relative_path=?3",
+            params![relative, self.root, previous],
+        )?;
+        Ok(())
+    }
+
     fn folder(&mut self, node: &NodeFolder) -> Result<()> {
-        let project = subfolder(Path::new(self.root), &node.title, &node.project_id)?;
-        let folder = subfolder(&project, &node.question, &node.node_id)?;
+        let project = labeled_folder(Path::new(self.root), &node.title, &node.project_id)?;
+        ensure_folder(&project)?;
+        let id = Uuid::parse_str(&node.node_id).map_err(|_| Error::Unsafe)?;
+        let folder = project.join(id.to_string());
+        let first_sync = !folder.try_exists()?;
+        ensure_folder(&folder)?;
+        if first_sync {
+            let old = labeled_folder(&project, &node.question, &node.node_id)?;
+            if old.symlink_metadata().is_ok_and(|meta| meta.is_dir()) {
+                // This only succeeds for empty legacy folders.
+                let _ = fs::remove_dir(old);
+            }
+        }
         let mut names = HashSet::new();
         let items = node.items(&*lock(self.state)?)?;
         for item in items {
@@ -442,7 +567,10 @@ impl Sync<'_> {
                 .map_err(|_| Error::Unsafe)?
                 .to_str()
                 .ok_or(Error::Unsafe)?;
-            match self.file(node, &item, &path, relative) {
+            let result = self
+                .migrate_file(node, &item, &path, relative)
+                .and_then(|()| self.file(node, &item, &path, relative));
+            match result {
                 Ok(()) => self.report.files += 1,
                 Err(e) => self.report.issues.push(format!("{relative} — {e}")),
             }
@@ -457,11 +585,25 @@ pub(crate) fn sync(state: &AppState, editing_node: Option<&str>) -> Result<SyncR
     };
     check_root(Path::new(&root))?;
     let (nodes, known) = snapshot(state, &root)?;
+    let mut legacy: HashMap<String, Vec<String>> = HashMap::new();
+    for (path, baseline) in &known {
+        if Path::new(path)
+            .parent()
+            .and_then(Path::file_name)
+            .is_some_and(|name| name.to_string_lossy().ends_with(']'))
+        {
+            legacy
+                .entry(baseline.source.clone())
+                .or_default()
+                .push(path.clone());
+        }
+    }
     let mut sync = Sync {
         state,
         root: &root,
         editing_node,
         known,
+        legacy,
         report: SyncReport::default(),
     };
     for node in nodes {

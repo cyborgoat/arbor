@@ -1,20 +1,22 @@
 import { useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
-import { RotateCw, Sprout } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { Sparkles, RotateCw, Sprout } from "lucide-react";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { ScrollPanel, StickyActionBar } from "@/components/ui/scroll-panel";
 import { projectSetup } from "@/features/projects/queries";
-import { ProviderSettingsPanel, providerSettingsQuery } from "@/features/settings/provider-settings";
+import { RequestConfirmation } from "@/features/settings/request-confirmation";
+import { providerSettingsQuery } from "@/features/settings/request-queries";
+import { ProviderSettingsPanel } from "@/features/settings/provider-settings";
 import { proposals, ProposalRequestError } from "@/lib/proposals-ipc";
 import type { Project } from "@/lib/projects.gen";
 import { cn } from "@/lib/utils";
 import { SetupFrame } from "./setup-frame";
 
-export function GenerateQuestions({ project, autoStart, onAutoStart, finishManual, finishing, finishError }: {
+export function GenerateQuestions({ project, promptOnOpen, onPromptClose, finishManual, finishing, finishError }: {
   project: Project;
-  autoStart: boolean;
-  onAutoStart: () => void;
+  promptOnOpen: boolean;
+  onPromptClose: () => void;
   finishManual: () => void;
   finishing: boolean;
   finishError: Error | null;
@@ -22,7 +24,7 @@ export function GenerateQuestions({ project, autoStart, onAutoStart, finishManua
   const client = useQueryClient();
   const provider = useQuery(providerSettingsQuery);
   const [editProvider, setEditProvider] = useState(false);
-  const started = useRef(false);
+  const [confirming, setConfirming] = useState(promptOnOpen);
   const mutationKey = ["generate-setup-questions", project.id];
   const latest = useMutationState({
     filters: { mutationKey, exact: true },
@@ -41,22 +43,18 @@ export function GenerateQuestions({ project, autoStart, onAutoStart, finishManua
   const wasCancelled = failure instanceof ProposalRequestError
     && failure.reason.code === "provider" && failure.reason.detail === "cancelled";
 
-  useEffect(() => {
-    if (autoStart && provider.data && !needsProvider && !running && !started.current) {
-      started.current = true;
-      start(crypto.randomUUID());
-      onAutoStart();
-    }
-  }, [autoStart, provider.data, needsProvider, running, start, onAutoStart]);
-
-  function generate() {
-    started.current = true;
-    cancel.reset();
-    start(crypto.randomUUID());
-    onAutoStart();
+  function closePrompt() {
+    setConfirming(false);
+    onPromptClose();
   }
 
-  const activity = running || (autoStart && Boolean(provider.data) && !needsProvider);
+  function generate() {
+    closePrompt();
+    if (running || finishing || !provider.data) return;
+    cancel.reset();
+    start(crypto.randomUUID());
+  }
+
   const failureMessage = cancel.error ?? finishError ?? provider.error ?? (!wasCancelled ? failure : null);
 
   return (
@@ -64,7 +62,7 @@ export function GenerateQuestions({ project, autoStart, onAutoStart, finishManua
       projectId={project.id}
       project={project.title}
       step={0}
-      title={needsProvider ? "Connect an AI provider" : activity ? "Creating your questions" : "Generate starter questions"}
+      title={needsProvider ? "Connect an AI provider" : running ? "Creating your questions" : "Generate starter questions"}
       description={needsProvider
         ? "Connect a model to turn your topic and learning goal into a set of questions you can review."
         : "Arbor finds the questions that will help you build an explanation of your topic."}
@@ -72,7 +70,7 @@ export function GenerateQuestions({ project, autoStart, onAutoStart, finishManua
       {needsProvider ? (
         <div className="flex min-h-0 max-w-[40rem] flex-1 flex-col">
           <ScrollPanel fill label="Provider settings">
-            <ProviderSettingsPanel onSaved={() => { setEditProvider(false); generate(); }} />
+            <ProviderSettingsPanel onSaved={() => { setEditProvider(false); setConfirming(true); }} />
           </ScrollPanel>
           <StickyActionBar>
             <Button variant="outline" onClick={finishManual} disabled={finishing}>
@@ -88,7 +86,7 @@ export function GenerateQuestions({ project, autoStart, onAutoStart, finishManua
                 <span
                   className={cn(
                     "relative grid size-11 shrink-0 place-items-center overflow-hidden rounded-xl bg-accent text-primary",
-                    activity && "setup-sprout-shine",
+                    running && "setup-sprout-shine",
                   )}
                 >
                   <Sprout className="relative z-10 size-5" aria-hidden="true" />
@@ -100,7 +98,7 @@ export function GenerateQuestions({ project, autoStart, onAutoStart, finishManua
                 </div>
               </div>
 
-              {activity && (
+              {running && (
                 <div className="space-y-2.5">
                   <div className="setup-progress h-1.5 overflow-hidden rounded-full bg-accent" role="progressbar" aria-label="Generating starter questions">
                     <div className="h-full w-2/5 rounded-full bg-primary" />
@@ -114,7 +112,7 @@ export function GenerateQuestions({ project, autoStart, onAutoStart, finishManua
               {provider.isPending && <p role="status" className="text-sm text-muted-foreground">Checking provider settings…</p>}
               {wasCancelled && <p role="status" className="text-sm text-muted-foreground">Generation cancelled.</p>}
 
-              {activity ? (
+              {running ? (
                 <Button
                   variant="outline"
                   onClick={() => { if (runId) cancel.mutate(runId); }}
@@ -126,9 +124,9 @@ export function GenerateQuestions({ project, autoStart, onAutoStart, finishManua
                 <div className="flex flex-wrap gap-2">
                   {provider.data && (
                     <>
-                      <Button onClick={generate} disabled={finishing}>
-                        <RotateCw className="size-4" aria-hidden="true" />
-                        {failure ? "Try again" : "Resume generation"}
+                      <Button onClick={() => setConfirming(true)} disabled={finishing}>
+                        {failure ? <RotateCw className="size-4" aria-hidden="true" /> : <Sparkles className="size-4" aria-hidden="true" />}
+                        {failure ? "Try again" : "Generate questions"}
                       </Button>
                       <Button variant="outline" onClick={() => setEditProvider(true)} disabled={finishing}>
                         Edit provider
@@ -141,7 +139,7 @@ export function GenerateQuestions({ project, autoStart, onAutoStart, finishManua
             </CardContent>
           </Card>
           {failureMessage && <p role="alert" className="mt-3 text-sm font-medium text-destructive">{failureMessage.message}</p>}
-          {!activity && (
+          {!running && (
             <StickyActionBar className="mt-auto">
               <Button variant="outline" onClick={finishManual} disabled={finishing}>
                 {finishing ? "Opening project…" : "Continue manually"}
@@ -149,6 +147,17 @@ export function GenerateQuestions({ project, autoStart, onAutoStart, finishManua
             </StickyActionBar>
           )}
         </div>
+      )}
+      {confirming && provider.data && !needsProvider && !running && (
+        <RequestConfirmation
+          request="generation"
+          title="Generate starter questions?"
+          subject={project.title}
+          description="Arbor will send your topic and any learning goal to your AI provider. You can review the questions before adding them."
+          action="Generate questions"
+          onCancel={closePrompt}
+          onConfirm={generate}
+        />
       )}
     </SetupFrame>
   );

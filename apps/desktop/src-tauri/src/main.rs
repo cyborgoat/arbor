@@ -64,7 +64,7 @@ fn main() {
             app.manage(search_commands::SearchRuntime::default());
             app.manage(proposal_commands::ProposalRuns::default());
             app.manage(learning_commands::AssessmentRun::default());
-            app.manage(study_guide_commands::StudyGuideRun::default());
+            app.manage(study_guide_commands::StudyGuideRuns::default());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -117,6 +117,7 @@ fn main() {
             learning_commands::set_study_guide_revealed,
             learning_commands::pick_answer_text_file,
             attachment_commands::list_node_attachments,
+            attachment_commands::list_project_materials,
             attachment_commands::attach_node_file,
             attachment_commands::create_node_markdown_note,
             attachment_commands::update_node_attachment,

@@ -1,4 +1,4 @@
-import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Globe, KeyRound, RotateCcw } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { toast } from "sonner";
@@ -12,12 +12,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import type { SearchConfig, SearchSettings, WebSource } from "@/lib/search.gen";
 import { searchSettings } from "@/lib/search-ipc";
-
-const searchQueryKey = ["search-settings"] as const;
-export const searchSettingsQuery = queryOptions({
-  queryKey: searchQueryKey,
-  queryFn: searchSettings.get,
-});
+import { RequestConfirmation } from "./request-confirmation";
+import { searchSettingsQuery } from "./request-queries";
 
 const DEFAULT_BASE_URL = "https://api.tavily.com";
 const DEFAULT_MAX_RESULTS = 5;
@@ -92,6 +88,7 @@ function SearchSettingsForm({ settings }: { settings: SearchSettings | null }) {
   const queryClient = useQueryClient();
   const [draft, setDraft] = useState(() => draftFrom(settings));
   const [testResults, setTestResults] = useState<WebSource[] | null>(null);
+  const [confirmTest, setConfirmTest] = useState(false);
   const [testing, setTesting] = useState(false);
 
   const save = useMutation({
@@ -110,7 +107,7 @@ function SearchSettingsForm({ settings }: { settings: SearchSettings | null }) {
       });
     },
     onSuccess: (saved) => {
-      queryClient.setQueryData(searchQueryKey, saved);
+      queryClient.setQueryData(searchSettingsQuery.queryKey, saved);
       toast.success("Web search settings saved.");
     },
     onError: (error) => {
@@ -304,8 +301,8 @@ function SearchSettingsForm({ settings }: { settings: SearchSettings | null }) {
               type="button"
               variant="outline"
               size="compact"
-              disabled={testing || !settings?.hasApiKey}
-              onClick={() => void onTest()}
+              disabled={testing || save.isPending || !settings?.hasApiKey}
+              onClick={() => setConfirmTest(true)}
             >
               {testing ? "Testing…" : "Test search"}
             </Button>
@@ -313,6 +310,16 @@ function SearchSettingsForm({ settings }: { settings: SearchSettings | null }) {
               {save.isPending ? "Saving…" : "Save search"}
             </Button>
           </div>
+          {confirmTest && (
+            <RequestConfirmation
+              request="test"
+              title="Test web search?"
+              description="Arbor will send the sample query “transformer attention mechanisms” to your saved search provider."
+              action="Test search"
+              onCancel={() => setConfirmTest(false)}
+              onConfirm={() => { setConfirmTest(false); void onTest(); }}
+            />
+          )}
         </form>
       </CardContent>
     </Card>

@@ -38,9 +38,9 @@ export function CommandDialog({
   );
 }
 
-export function CommandInput({ className, ...props }: ComponentProps<typeof CommandPrimitive.Input>) {
+export function CommandInput({ wrapperClassName, className, ...props }: ComponentProps<typeof CommandPrimitive.Input> & { wrapperClassName?: string }) {
   return (
-    <div data-slot="command-input-wrapper" className="flex h-12 items-center gap-2.5 border-b border-border/80 px-4">
+    <div data-slot="command-input-wrapper" className={cn("flex h-12 shrink-0 items-center gap-2.5 border-b border-border/80 px-4", wrapperClassName)}>
       <Search className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
       <CommandPrimitive.Input
         data-slot="command-input"

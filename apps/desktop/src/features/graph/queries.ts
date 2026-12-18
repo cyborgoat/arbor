@@ -7,7 +7,8 @@ import type {
   ProjectGraph,
   UpdateNodePositionInput,
 } from "@/lib/graph.gen";
-import type { arrangeGraph } from "./graph-layout";
+import { invalidateMaterials } from "@/features/materials/material-queries";
+import type { Arrangement } from "./graph-layout";
 
 export const graphPositionKey = (projectId: string) => ["graph-position", projectId] as const;
 
@@ -61,12 +62,12 @@ export function useSaveGraphLayout(projectId: string) {
     scope: { id: `position:${projectId}` },
     mutationFn: async ({ graph, centerNodeId }: { graph: ProjectGraph; centerNodeId: string }) => {
       let worker: Worker | undefined;
-      let arrangement: ReturnType<typeof arrangeGraph>;
+      let arrangement: Arrangement;
       try {
         worker = new Worker(new URL("./graph-layout.worker.ts", import.meta.url), { type: "module" });
         const layoutWorker = worker;
         arrangement = await new Promise((resolve, reject) => {
-          layoutWorker.onmessage = ({ data }) => resolve(data);
+          layoutWorker.onmessage = ({ data }) => data ? resolve(data) : reject(new Error("Layout failed"));
           layoutWorker.onerror = reject;
           layoutWorker.onmessageerror = reject;
           layoutWorker.postMessage({ graph, centerNodeId });
@@ -94,6 +95,7 @@ export function useDeleteNode(projectId: string, onDeleted: (nodeId: string) => 
         cache.remove(mutation);
       }
       await Promise.all([
+        invalidateMaterials(queryClient, nodeId),
         queryClient.invalidateQueries({ queryKey: nodeLearningQuery(nodeId).queryKey }),
         queryClient.invalidateQueries({ queryKey: ["graph", projectId] }),
       ]);

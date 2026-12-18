@@ -113,7 +113,7 @@ export function SetupSummary({
                 <Tip
                   icon={<MessageSquareText className="size-4" aria-hidden="true" />}
                   title="Open a node"
-                  body="Review your answer and assessment history, or choose Manage files for study guides."
+                  body="Review your answer and assessment history, or choose Study guide to generate a guide for a question."
                 />
                 <Tip
                   icon={<Sprout className="size-4" aria-hidden="true" />}

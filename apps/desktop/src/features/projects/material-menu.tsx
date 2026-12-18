@@ -12,7 +12,7 @@ function showMenu(target: HTMLElement) {
   openContextMenu(target, bounds.right - 4, bounds.top + bounds.height / 2);
 }
 
-export function ExplorerMenu({ label, trigger, children }: {
+export function MaterialMenu({ label, trigger, children }: {
   label: string;
   trigger: ReactElement;
   children: ReactNode;
@@ -57,15 +57,15 @@ export function ExplorerMenu({ label, trigger, children }: {
   );
 }
 
-export function FolderMenuButton({ label }: { label: string }) {
+export function MaterialMenuButton({ label }: { label: string }) {
   return (
     <Button
       size="icon-sm"
       variant="ghost"
       aria-haspopup="menu"
       aria-label={`Actions for ${label}`}
-      title="Folder actions (Shift+F10)"
-      className="md:opacity-0 md:group-hover/folder:opacity-100 md:group-focus-within/folder:opacity-100 md:group-data-[state=open]/folder:opacity-100"
+      title="File actions (Shift+F10)"
+      className="md:opacity-0 md:group-hover/material:opacity-100 md:group-focus-within/material:opacity-100 md:group-data-[state=open]/material:opacity-100"
       onClick={(event) => showMenu(event.currentTarget)}
     >
       <MoreHorizontal className="size-4" aria-hidden="true" />

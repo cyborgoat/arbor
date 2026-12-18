@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { buttonVariants } from "@/components/ui/button";
 import { flushMaterial } from "@/features/graph/unsaved-edits";
+import { invalidateMaterials } from "./material-queries";
 import { attachments } from "@/lib/attachments-ipc";
 import type { Attachment, AttachmentNode } from "@/lib/attachments.gen";
 
@@ -33,7 +34,7 @@ export function useFileAction(node: AttachmentNode, onRemoved: (file: Attachment
       }
       onRemoved(file);
       toast.success(`Removed “${file.filename}”.`);
-      await client.invalidateQueries({ queryKey: ["node-attachments", node.nodeId] });
+      await invalidateMaterials(client, node.nodeId);
     },
   });
 }

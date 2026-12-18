@@ -4,14 +4,15 @@ import type {
   AttachmentError,
   AttachmentNode,
   AttachmentRef,
+  ProjectMaterial,
   UpdateAttachmentInput,
 } from "./attachments.gen";
 
 const messages: Record<AttachmentError, string> = {
   nodeNotFound: "This node is no longer in the project.",
   notFound: "This attachment is no longer on the node.",
-  alreadyAttached: "That folder already contains this file. The original hasn’t moved.",
-  guideExists: "That folder already has a study guide. Choose another folder.",
+  alreadyAttached: "That question already has this file. The original hasn’t moved.",
+  guideExists: "That question already has a study guide. Choose another question.",
   unsupported: "Use nonempty UTF-8 text or Markdown, or choose a PNG, JPEG, WebP, GIF, or PDF.",
   tooLarge: "Choose a file up to 10 MiB.",
   read: "Arbor couldn’t read the selected file.",
@@ -32,6 +33,7 @@ async function call<T>(command: string, args: InvokeArgs): Promise<T> {
 }
 
 export const attachments = {
+  listProject: (projectId: string) => call<ProjectMaterial[]>("list_project_materials", { projectId }),
   list: (node: AttachmentNode) => call<Attachment[]>("list_node_attachments", { node }),
   add: (node: AttachmentNode) => call<Attachment | null>("attach_node_file", { node }),
   createNote: (node: AttachmentNode) => call<Attachment>("create_node_markdown_note", { node }),

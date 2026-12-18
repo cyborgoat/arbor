@@ -32,6 +32,7 @@ function emit() {
 }
 
 export function beginStudyGuidePending(entry: Omit<PendingStudyGuide, "status"> & { status?: string }) {
+  if (pendingByNode.has(entry.nodeId)) return false;
   pendingByNode.set(entry.nodeId, {
     projectId: entry.projectId,
     nodeId: entry.nodeId,
@@ -39,6 +40,7 @@ export function beginStudyGuidePending(entry: Omit<PendingStudyGuide, "status"> 
     status: entry.status ?? "Preparing…",
   });
   emit();
+  return true;
 }
 
 export function updateStudyGuidePendingStatus(nodeId: string, runId: string, status: string) {
@@ -48,7 +50,7 @@ export function updateStudyGuidePendingStatus(nodeId: string, runId: string, sta
   emit();
 }
 
-export function endStudyGuidePending(nodeId: string, runId?: string) {
+export function endStudyGuidePending(nodeId: string, runId: string) {
   const current = pendingByNode.get(nodeId);
   if (!current) return;
   if (runId && current.runId !== runId) return;

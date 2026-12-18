@@ -7,8 +7,7 @@ import { Progress } from "@/components/ui/progress";
 import { ScrollPanel } from "@/components/ui/scroll-panel";
 import { graphQuery } from "@/features/graph/queries";
 import {
-  awaitPendingAnswerSaves,
-  collectSetupAssessments,
+  type PendingSetupAssessment,
   freshAssessmentTarget,
   syncLearningCache,
 } from "@/features/learning/setup-assessment-queue";
@@ -33,11 +32,13 @@ type ProgressItem = {
 export function InitializeProject({
   project,
   questions,
+  pending,
   onReady,
   onCancel,
 }: {
   project: Project;
   questions: SetupQuestion[];
+  pending: PendingSetupAssessment[];
   onReady: () => void;
   onCancel: () => void;
 }) {
@@ -62,9 +63,6 @@ export function InitializeProject({
     void (async () => {
       try {
         setPhase("building");
-        await awaitPendingAnswerSaves(client);
-
-        const pending = await collectSetupAssessments(client, questions);
         const pendingIds = new Set(pending.map((item) => item.nodeId));
         const skippedLevels = new Map<string, number>();
         for (const question of questions) {
@@ -127,6 +125,9 @@ export function InitializeProject({
               );
               continue;
             }
+            if (target.answerRevision !== item.answerRevision) {
+              throw new Error("Answer changed after confirmation. Assess it again from the node.");
+            }
             await learning.assess({
               nodeId: target.nodeId,
               answerRevision: target.answerRevision,
@@ -177,7 +178,7 @@ export function InitializeProject({
         void client.invalidateQueries({ queryKey: projectSetup(project.id).queryKey });
       }
     })();
-  }, [client, project.id, questions]);
+  }, [client, project.id, questions, pending]);
 
   const doneCount = items.filter((item) =>
     item.status === "done" || item.status === "skipped",

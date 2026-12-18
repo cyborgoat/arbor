@@ -7,13 +7,12 @@ export type PendingSetupAssessment = {
   answerRevision: number;
 };
 
-export { awaitPendingAnswerSaves };
-
 /** Always read live learning records from Rust; never prefer the TanStack cache. */
 export async function collectSetupAssessments(
-  _client: QueryClient,
+  client: QueryClient,
   questions: Array<{ nodeId: string }>,
 ): Promise<PendingSetupAssessment[]> {
+  await awaitPendingAnswerSaves(client);
   const pending: PendingSetupAssessment[] = [];
   for (const question of questions) {
     const record = await learning.get(question.nodeId);

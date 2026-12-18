@@ -15,7 +15,8 @@ use crate::{
 
 use super::setup::check_setup_phase;
 use super::{
-    ProjectStore, insert_project_edge, insert_project_node, next_node_position, would_create_cycle,
+    ProjectStore, insert_project_edge, insert_project_node, prerequisite_position,
+    would_create_cycle,
 };
 
 impl ProjectStore {
@@ -175,7 +176,8 @@ impl ProjectStore {
                     if !known_questions.insert(normalize_question(question)) {
                         return Err(ProposalError::DuplicateQuestion);
                     }
-                    let position = next_node_position(&transaction, project_id)?;
+                    let position =
+                        prerequisite_position(&transaction, &staged.project_id, &staged.target_id)?;
                     let id = insert_project_node(
                         &transaction,
                         project_id,
@@ -559,6 +561,18 @@ mod tests {
         let graph = store.get_graph(&project.id).unwrap();
         assert_eq!(graph.nodes.len(), 3);
         assert_eq!(graph.edges.len(), 2);
+        let position = |id: &str| {
+            graph
+                .positions
+                .iter()
+                .find(|pos| pos.node_id == id)
+                .unwrap()
+        };
+        assert!(
+            position(&first.created_node_ids[0]).canvas_y < position(&project.root.id).canvas_y
+        );
+        assert_eq!(position(&existing).canvas_x, 40.0);
+        assert_eq!(position(&existing).canvas_y, 50.0);
         assert!(
             graph
                 .edges

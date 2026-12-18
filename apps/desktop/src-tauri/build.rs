@@ -51,6 +51,7 @@ fn main() {
         "generate_node_study_guide",
         "cancel_study_guide_generation",
         "list_node_attachments",
+        "list_project_materials",
         "attach_node_file",
         "create_node_markdown_note",
         "update_node_attachment",

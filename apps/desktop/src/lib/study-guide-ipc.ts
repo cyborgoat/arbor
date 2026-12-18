@@ -17,7 +17,7 @@ interface StudyGuideCommands {
 
 const messages: Record<Exclude<StudyGuideError["code"], "provider">, string> = {
   nodeNotFound: "This question could not be found.",
-  inProgress: "A study guide is already generating.",
+  inProgress: "A study guide is already in progress for this question.",
   invalidReview: "This study guide request could not be started.",
   unsupported: "The study guide content was not valid Markdown.",
   tooLarge: "The study guide is too large to save.",

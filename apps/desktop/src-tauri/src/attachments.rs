@@ -41,6 +41,14 @@ pub(crate) struct UpdateAttachmentInput {
 #[derive(Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(test, derive(TS))]
 #[serde(rename_all = "camelCase")]
+pub(crate) struct ProjectMaterial {
+    pub node_id: String,
+    pub file: Attachment,
+}
+
+#[derive(Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(TS))]
+#[serde(rename_all = "camelCase")]
 pub(crate) struct Attachment {
     pub id: String,
     pub filename: String,
@@ -186,6 +194,7 @@ fn ipc_contracts_match() {
             AttachmentRef::decl(&config),
             UpdateAttachmentInput::decl(&config),
             Attachment::decl(&config),
+            ProjectMaterial::decl(&config),
             AttachmentError::decl(&config),
         ],
     );

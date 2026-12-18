@@ -4,10 +4,26 @@ use tauri_plugin_dialog::DialogExt;
 use crate::{
     attachments::{
         Attachment, AttachmentError, AttachmentNode, AttachmentRef, EXTENSIONS, ImportFile,
-        UpdateAttachmentInput, save_copy,
+        ProjectMaterial, UpdateAttachmentInput, save_copy,
     },
     commands::AppState,
 };
+
+#[tauri::command]
+pub(crate) async fn list_project_materials(
+    window: WebviewWindow,
+    project_id: String,
+) -> Result<Vec<ProjectMaterial>, AttachmentError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        window
+            .state::<AppState>()
+            .lock()
+            .map_err(|_| AttachmentError::Storage)?
+            .list_project_materials(&project_id)
+    })
+    .await
+    .map_err(|_| AttachmentError::Storage)?
+}
 
 #[tauri::command]
 pub(crate) fn list_node_attachments(

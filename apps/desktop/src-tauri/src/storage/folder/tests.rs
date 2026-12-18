@@ -234,3 +234,88 @@ fn rejects_symlinks_and_does_not_replace_existing_files() {
     std::os::unix::fs::symlink(w.root.join("previous"), &folder).unwrap();
     assert!(!sync(&w.state, None).unwrap().issues.is_empty());
 }
+
+// Prepare a tracked pre-UUID layout with a baseline independent of disk edits.
+fn legacy_file(w: &Workspace) -> (AttachmentRef, PathBuf, PathBuf) {
+    let item = w.add("Guide.md", b"Initial");
+    let (nodes, _) = snapshot(&w.state, w.root.to_str().unwrap()).unwrap();
+    let node = &nodes[0];
+    let project = labeled_folder(&w.root, &node.title, &node.project_id).unwrap();
+    let old = labeled_folder(&project, &node.question, &node.node_id).unwrap();
+    fs::create_dir_all(&old).unwrap();
+    let previous = old.join("Guide.md");
+    fs::write(&previous, "Initial").unwrap();
+    let store = lock(&w.state).unwrap();
+    let tracked = &node.items(&store).unwrap()[0];
+    store.0.execute(
+        "INSERT INTO folder_files(directory, relative_path, source, sha256) VALUES(?1, ?2, ?3, ?4)",
+        params![w.root.to_str(), previous.strip_prefix(&w.root).unwrap().to_str(), tracked.source, tracked.hash],
+    ).unwrap();
+    (item, previous, project.join(&node.node_id).join("Guide.md"))
+}
+
+#[test]
+fn migrates_tracked_markdown_and_preserves_unrelated_files_and_outside_edits() {
+    let w = Workspace::new();
+    let (item, old, new) = legacy_file(&w);
+    let unrelated = old.with_file_name("Personal.txt");
+    fs::write(&unrelated, "Leave alone").unwrap();
+    fs::write(&old, "External edit").unwrap();
+    lock(&w.state)
+        .unwrap()
+        .update_node(UpdateNodeInput {
+            node_id: w.node.node_id.clone(),
+            question: Some("Changed question".into()),
+            notes: None,
+        })
+        .unwrap();
+    assert_eq!(w.sync().imported.len(), 1);
+    assert_eq!(
+        lock(&w.state).unwrap().attachment_bytes(&item).unwrap(),
+        b"External edit"
+    );
+    assert_eq!(fs::read(&new).unwrap(), b"External edit");
+    assert!(!old.exists());
+    assert_eq!(fs::read(&unrelated).unwrap(), b"Leave alone");
+    assert!(w.sync().imported.is_empty());
+}
+
+#[test]
+fn migration_never_overwrites_an_untracked_destination() {
+    let w = Workspace::new();
+    let (_, old, new) = legacy_file(&w);
+    fs::create_dir(new.parent().unwrap()).unwrap();
+    fs::write(&new, "Unrelated").unwrap();
+    for _ in 0..2 {
+        assert_eq!(sync(&w.state, None).unwrap().issues.len(), 1);
+        assert_eq!(fs::read(&old).unwrap(), b"Initial");
+        assert_eq!(fs::read(&new).unwrap(), b"Unrelated");
+    }
+}
+
+#[test]
+fn resumes_interrupted_uuid_migration_before_or_after_source_removal() {
+    for removed in [false, true] {
+        let mut w = Workspace::new();
+        let (_, old, new) = legacy_file(&w);
+        fs::write(&old, "Edited").unwrap();
+        fs::create_dir(new.parent().unwrap()).unwrap();
+        lock(&w.state)
+            .unwrap()
+            .0
+            .execute(
+                "UPDATE folder_files SET moving_sha256=?1",
+                [digest(b"Edited")],
+            )
+            .unwrap();
+        fs::copy(&old, &new).unwrap();
+        if removed {
+            fs::remove_file(&old).unwrap();
+        }
+        w.state = Mutex::new(ProjectStore::open(&w.db).unwrap());
+        assert_eq!(w.sync().imported.len(), 1);
+        assert_eq!(fs::read(&new).unwrap(), b"Edited");
+        assert!(!old.exists());
+        assert!(w.sync().imported.is_empty());
+    }
+}

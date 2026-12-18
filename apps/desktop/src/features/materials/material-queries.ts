@@ -1,8 +1,26 @@
 import { useNavigate } from "@tanstack/react-router";
-import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 import type { MaterialDraft } from "./material-buffer";
 import { attachments } from "@/lib/attachments-ipc";
-import type { Attachment, AttachmentNode } from "@/lib/attachments.gen";
+import type { Attachment, AttachmentNode, ProjectMaterial } from "@/lib/attachments.gen";
+
+export const projectMaterialsKey = ["project-materials"] as const;
+
+export function projectMaterials(projectId: string) {
+  return queryOptions({
+    queryKey: [...projectMaterialsKey, projectId],
+    queryFn: () => attachments.listProject(projectId),
+    staleTime: Infinity,
+  });
+}
+
+// A canonical node can be visible in multiple project libraries.
+export async function invalidateMaterials(client: QueryClient, ...nodeIds: string[]) {
+  await Promise.all([
+    client.invalidateQueries({ queryKey: projectMaterialsKey }),
+    ...nodeIds.map((id) => client.invalidateQueries({ queryKey: ["node-attachments", id] })),
+  ]);
+}
 
 export function nodeAttachments(node: AttachmentNode) {
   return queryOptions({
@@ -14,15 +32,15 @@ export function nodeAttachments(node: AttachmentNode) {
 export function useAddMaterials() {
   const client = useQueryClient();
   const navigate = useNavigate();
-  const invalidate = (node: AttachmentNode) => client.invalidateQueries({ queryKey: ["node-attachments", node.nodeId] });
+  const invalidate = (...nodeIds: string[]) => invalidateMaterials(client, ...nodeIds);
   const add = useMutation({
     mutationFn: attachments.add,
-    onSuccess: (file, node) => file ? invalidate(node) : undefined,
+    onSuccess: (file, node) => file ? invalidate(node.nodeId) : undefined,
   });
   const createNote = useMutation({
     mutationFn: attachments.createNote,
     onSuccess: async (file, node) => {
-      await invalidate(node);
+      await invalidate(node.nodeId);
       await navigate({
         to: "/projects/$projectId/nodes/$nodeId/materials/$materialId",
         params: { ...node, materialId: file.id },
@@ -50,6 +68,10 @@ export function useSaveMaterialContent(node: AttachmentNode, materialId: string)
       }),
     onSuccess: (saved, variables) => {
       const { materialId } = variables;
+      queryClient.setQueriesData<ProjectMaterial[]>({ queryKey: projectMaterialsKey }, (list) =>
+        list?.map((entry) => entry.nodeId === node.nodeId && entry.file.id === materialId
+          ? { ...entry, file: saved } : entry),
+      );
       queryClient.setQueriesData<Attachment[]>(
         { queryKey: ["node-attachments", node.nodeId] },
         (list) => {

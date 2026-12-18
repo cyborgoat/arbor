@@ -9,6 +9,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { RequestConfirmation, RequestDestinations } from "@/features/settings/request-confirmation";
 import type { Node } from "@/lib/graph.gen";
 import type { GraphProposal, ProposalDecision } from "@/lib/proposals.gen";
 import { ProposalRequestError, proposals } from "@/lib/proposals-ipc";
@@ -22,7 +23,7 @@ interface Props {
   isRoot: boolean;
   nodes: Node[];
   onClose: () => void;
-  onAccepted: (count: number, createdNodeIds: string[]) => void;
+  onAccepted: (count: number) => void;
 }
 
 type ActiveRun = { id?: string; cancelRequested?: boolean };
@@ -34,6 +35,7 @@ export function ProposalDialog({ projectId, target, hasGoal, isRoot, nodes, onCl
   const active = useRef<ActiveRun | null>(null);
   const [proposal, setProposal] = useState<GraphProposal | null>(null);
   const [drafts, setDrafts] = useState<Draft[]>([]);
+  const [confirmAgain, setConfirmAgain] = useState(false);
   const [running, setRunning] = useState(false);
   const [canCancel, setCanCancel] = useState(false);
   const [cancelling, setCancelling] = useState(false);
@@ -158,6 +160,7 @@ export function ProposalDialog({ projectId, target, hasGoal, isRoot, nodes, onCl
     }
   }
 
+  const disclosure = `Arbor will send this question${hasGoal ? " and the project’s learning goal" : ""} to your AI provider. You can review the suggestions before adding them.`;
   const shownError = accept.error ?? error;
   const reason = shownError instanceof ProposalRequestError ? shownError.reason : null;
   const needsSettings = reason?.code === "provider" && reason.detail === "notConfigured";
@@ -168,7 +171,7 @@ export function ProposalDialog({ projectId, target, hasGoal, isRoot, nodes, onCl
     accept.mutate({ proposalId: proposal.id, decisions }, {
       onSuccess: (result) => {
         stagedId.current = null;
-        onAccepted(result.acceptedCount, result.createdNodeIds);
+        onAccepted(result.acceptedCount);
       },
     });
   }
@@ -182,7 +185,7 @@ export function ProposalDialog({ projectId, target, hasGoal, isRoot, nodes, onCl
               <ListTree className="size-4" aria-hidden="true" />
             </span>
             <DialogTitle>
-              {isRoot ? "Generate questions" : "Expand question"}
+              {isRoot ? "Generate questions" : "Expand question"}{!proposal && !running && "?"}
             </DialogTitle>
           </div>
           <Button variant="ghost" size="icon-sm" onClick={close} disabled={accept.isPending} aria-label="Close proposal">
@@ -196,10 +199,10 @@ export function ProposalDialog({ projectId, target, hasGoal, isRoot, nodes, onCl
           </p>
 
           {!proposal && !running && (
-            <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
-              Arbor sends this question{hasGoal ? " and the project’s learning goal" : ""} to your configured AI provider.
-              You can review the suggested prerequisites before adding them.
-            </p>
+            <div className="mt-3 space-y-3">
+              <p className="text-sm leading-relaxed text-muted-foreground">{disclosure}</p>
+              <RequestDestinations />
+            </div>
           )}
 
           {running && (
@@ -304,7 +307,7 @@ export function ProposalDialog({ projectId, target, hasGoal, isRoot, nodes, onCl
             <>
               <Button variant="outline" onClick={close} disabled={accept.isPending}>Discard</Button>
               {needsPreview ? (
-                <Button onClick={() => void generate()}>Generate again</Button>
+                <Button onClick={() => setConfirmAgain(true)}>Generate again</Button>
               ) : (
                 <Button onClick={approve} disabled={accept.isPending || invalid || !decisions.length}>
                   {accept.isPending ? "Adding…" : `Add ${decisions.length} ${decisions.length === 1 ? "prerequisite" : "prerequisites"}`}
@@ -318,10 +321,24 @@ export function ProposalDialog({ projectId, target, hasGoal, isRoot, nodes, onCl
                   <Link to="/settings">Provider settings</Link>
                 </Button>
               )}
-              <Button onClick={() => void generate()}>{error || cancelled ? "Try again" : "Generate"}</Button>
+              <Button variant="outline" className="rounded-full" onClick={close}>Cancel</Button>
+              <Button className="rounded-full" onClick={() => void generate()}>
+                {error || cancelled ? "Try again" : "Generate questions"}
+              </Button>
             </>
           )}
         </DialogFooter>
+        {confirmAgain && (
+          <RequestConfirmation
+            request="generation"
+            title="Generate questions again?"
+            subject={target.question}
+            description={disclosure}
+            action="Generate again"
+            onCancel={() => setConfirmAgain(false)}
+            onConfirm={() => { setConfirmAgain(false); void generate(); }}
+          />
+        )}
       </DialogContent>
     </Dialog>
   );

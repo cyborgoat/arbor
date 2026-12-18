@@ -1,0 +1,143 @@
+import { useState, useSyncExternalStore } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
+import { BookOpen, BookPlus, LoaderCircle, Plus } from "lucide-react";
+import { toast } from "sonner";
+import { CommandItem } from "@/components/ui/command";
+import { invalidateMaterials, projectMaterials } from "@/features/materials/material-queries";
+import { RequestConfirmation } from "@/features/settings/request-confirmation";
+import type { AttachmentNode } from "@/lib/attachments.gen";
+import { studyGuides } from "@/lib/study-guide-ipc";
+import { cn } from "@/lib/utils";
+import { LearningAction, LearningProgress } from "./learning-action";
+import {
+  beginStudyGuidePending, endStudyGuidePending, getStudyGuidePendingSnapshot,
+  studyGuideEventLabel, subscribeStudyGuidePending, updateStudyGuidePendingStatus,
+} from "./study-guide-pending";
+
+type GuideTarget = AttachmentNode & { question: string };
+
+function useStudyGuide({ projectId, nodeId, question }: GuideTarget) {
+  const [confirming, setConfirming] = useState(false);
+  const navigate = useNavigate();
+  const client = useQueryClient();
+  const list = useQuery(projectMaterials(projectId));
+  const guide = list.data?.find((row) => row.nodeId === nodeId && row.file.studyGuide)?.file;
+  const pending = useSyncExternalStore(subscribeStudyGuidePending, getStudyGuidePendingSnapshot).get(nodeId);
+
+  async function activate() {
+    if (pending || list.isPending) return;
+    if (list.isError) {
+      await list.refetch();
+      return;
+    }
+    if (guide) {
+      await navigate({
+        to: "/projects/$projectId/nodes/$nodeId/materials/$materialId",
+        params: { projectId, nodeId, materialId: guide.id },
+      });
+      return;
+    }
+    setConfirming(true);
+  }
+
+  async function generate() {
+    setConfirming(false);
+    if (guide || pending || !list.isSuccess) return;
+    const input = { projectId, nodeId, runId: crypto.randomUUID() };
+    if (!beginStudyGuidePending(input)) return;
+    try {
+      const file = await studyGuides.generate(input, (event) => {
+        updateStudyGuidePendingStatus(nodeId, input.runId, studyGuideEventLabel(event));
+      });
+      await invalidateMaterials(client, nodeId);
+      toast.success(`Study guide ready · ${file.filename}`);
+    } catch (error) {
+      if (error instanceof Error && error.message !== "Study guide cancelled.") toast.error(error.message);
+    } finally {
+      endStudyGuidePending(nodeId, input.runId);
+    }
+  }
+
+  async function cancel() {
+    if (!pending) return;
+    updateStudyGuidePendingStatus(nodeId, pending.runId, "Cancelling…");
+    try {
+      await studyGuides.cancel(pending.runId);
+    } catch (error) {
+      updateStudyGuidePendingStatus(nodeId, pending.runId, pending.status);
+      if (error instanceof Error) toast.error(error.message);
+    }
+  }
+
+  const label = pending?.status ?? (list.isPending ? "Checking…" : list.isError ? "Retry" : guide ? "Open" : "Generate");
+  const confirmation = confirming && (
+    <RequestConfirmation
+      request="generation"
+      title="Generate a study guide?"
+      subject={question}
+      description="Arbor will send this question and any learning goal to your AI provider and save the guide in Materials."
+      action="Generate guide"
+      onCancel={() => setConfirming(false)}
+      onConfirm={generate}
+    />
+  );
+  return { label, pending, loading: list.isPending, error: list.error, guide, activate, cancel, confirmation };
+}
+
+export function StudyGuideAction({ disabled, ...node }: GuideTarget & { disabled?: boolean }) {
+  const { label, pending, loading, error, guide, activate, cancel, confirmation } = useStudyGuide(node);
+  if (pending) {
+    return (
+      <LearningProgress
+        status={label}
+        cancelLabel="Cancel study guide generation"
+        cancelling={label === "Cancelling…"}
+        onCancel={cancel}
+      />
+    );
+  }
+  return (
+    <>
+      <LearningAction icon={guide ? BookOpen : BookPlus} disabled={disabled || loading} onClick={activate}>
+        {loading ? "Checking study guide…" : error ? "Retry loading guide" : `${label} study guide`}
+      </LearningAction>
+      {confirmation}
+    </>
+  );
+}
+
+export function StudyGuideItem({ onShowProgress, ...node }: GuideTarget & {
+  onShowProgress: () => void;
+}) {
+  const { question } = node;
+  const { label, pending, loading, error, guide, activate, confirmation } = useStudyGuide(node);
+  const ready = guide && !pending && !error;
+  const Icon = pending || loading ? LoaderCircle : ready ? BookOpen : Plus;
+  return (
+    <>
+      <CommandItem
+        value={node.nodeId}
+        keywords={[question]}
+        disabled={loading && !pending}
+        onSelect={() => pending ? onShowProgress() : void activate()}
+        className="group cursor-pointer gap-5 rounded-lg py-1.5 data-[selected=true]:bg-muted"
+      >
+        <span className="min-w-0 flex-1 space-y-1">
+          <span className="line-clamp-3 leading-5 wrap-anywhere" title={question}>{question}</span>
+          {pending && <span role="status" className="block text-xs text-muted-foreground">{label}</span>}
+        </span>
+        <span className={cn(
+          "inline-flex h-8 w-26 shrink-0 items-center justify-center gap-1.5 rounded-full border text-xs font-medium",
+          ready
+            ? "border-primary bg-primary text-primary-foreground group-data-[selected=true]:bg-primary-hover"
+            : "border-border bg-card group-data-[selected=true]:border-input",
+        )}>
+          {!error && <Icon className={cn("size-3.5", (pending || loading) && "motion-safe:animate-spin")} aria-hidden="true" />}
+          {pending ? "Progress" : label}
+        </span>
+      </CommandItem>
+      {confirmation}
+    </>
+  );
+}

@@ -41,6 +41,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0014_study_guide_reveal.sql"),
     include_str!("../migrations/0015_web_search_settings.sql"),
     include_str!("../migrations/0016_project_folder.sql"),
+    include_str!("../migrations/0017_node_folder_migration.sql"),
 ];
 
 #[derive(Debug, thiserror::Error)]
@@ -407,6 +408,9 @@ impl ProjectStore {
             return Err(GraphError::ProjectNotFound);
         }
         let position = match (canvas_x, canvas_y) {
+            (None, None) if edge_type == EdgeType::Prerequisite => {
+                prerequisite_position(&transaction, &project_id, &linked_id.to_string())?
+            }
             (None, None) => next_node_position(&transaction, project_uuid)?,
             (x, y) => (x.unwrap_or_default(), y.unwrap_or_default()),
         };
@@ -811,6 +815,33 @@ fn insert_project_edge(
         edge_type,
         created_at,
     })
+}
+
+// Keep existing cards fixed until Arrange. Try the row above the target,
+// moving outwards in both directions to find the nearest free slot.
+fn prerequisite_position(
+    transaction: &rusqlite::Transaction,
+    project_id: &str,
+    target_id: &str,
+) -> Result<(f64, f64), GraphError> {
+    let positions = read_node_positions(transaction, project_id)?;
+    let target = positions
+        .iter()
+        .find(|pos| pos.node_id == target_id)
+        .ok_or(GraphError::NodeNotFound)?;
+    let y = target.canvas_y - 160.0;
+    for offset in 0..=positions.len() + 1 {
+        for direction in [1.0, -1.0] {
+            let x = target.canvas_x + direction * offset as f64 * 248.0;
+            if positions
+                .iter()
+                .all(|pos| (pos.canvas_x - x).abs() >= 232.0 || (pos.canvas_y - y).abs() >= 108.0)
+            {
+                return Ok((x, y));
+            }
+        }
+    }
+    Err(GraphError::InvalidLayout)
 }
 
 fn next_node_position(
