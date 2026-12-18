@@ -8,4 +8,4 @@ export type UpdateAttachmentInput = { item: AttachmentRef, content: string, file
 
 export type Attachment = { id: string, filename: string, mime: string, size: number, createdAt: string, studyGuide: boolean, };
 
-export type AttachmentError = "nodeNotFound" | "notFound" | "unsupported" | "tooLarge" | "read" | "write" | "storage";
+export type AttachmentError = "nodeNotFound" | "notFound" | "alreadyAttached" | "guideExists" | "unsupported" | "tooLarge" | "read" | "write" | "storage";

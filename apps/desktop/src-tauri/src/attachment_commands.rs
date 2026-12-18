@@ -133,6 +133,18 @@ pub(crate) async fn save_node_attachment(
 }
 
 #[tauri::command]
+pub(crate) fn move_node_attachment(
+    state: State<'_, AppState>,
+    item: AttachmentRef,
+    destination_node_id: String,
+) -> Result<Attachment, AttachmentError> {
+    state
+        .lock()
+        .map_err(|_| AttachmentError::Storage)?
+        .move_attachment(&item, &destination_node_id)
+}
+
+#[tauri::command]
 pub(crate) fn remove_node_attachment(
     state: State<'_, AppState>,
     item: AttachmentRef,

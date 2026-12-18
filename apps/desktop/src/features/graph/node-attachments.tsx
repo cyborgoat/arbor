@@ -6,17 +6,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { ActionMenu, ActionMenuItem, ActionMenuSeparator } from "@/components/ui/action-menu";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import {
@@ -37,7 +27,7 @@ import {
 } from "@/features/materials/attachment-kind";
 import { AttachmentPreview } from "@/features/materials/attachment-preview";
 import { nodeAttachments, useAddMaterials } from "@/features/materials/material-queries";
-import { attachments } from "@/lib/attachments-ipc";
+import { RemoveFileDialog, useFileAction } from "@/features/materials/file-actions";
 import type { Attachment, AttachmentNode } from "@/lib/attachments.gen";
 import { studyGuides } from "@/lib/study-guide-ipc";
 
@@ -53,7 +43,7 @@ export function NodeAttachments({ projectId, nodeId }: AttachmentNode) {
     getStudyGuidePendingSnapshot,
   );
   const pendingGuide = pendingSnapshot.get(nodeId);
-  const { add, createNote, invalidate } = useAddMaterials(node);
+  const { add, createNote, invalidate } = useAddMaterials();
   const generateGuide = useMutation({
     mutationFn: async () => {
       const runId = crypto.randomUUID();
@@ -68,7 +58,7 @@ export function NodeAttachments({ projectId, nodeId }: AttachmentNode) {
     },
     onSuccess: async () => {
       toast.success("Study guide ready.");
-      await invalidate();
+      await invalidate(node);
     },
     onError: (error: Error) => {
       if (error.message === "Study guide cancelled.") return;
@@ -78,23 +68,8 @@ export function NodeAttachments({ projectId, nodeId }: AttachmentNode) {
   const cancelGuide = useMutation({
     mutationFn: (runId: string) => studyGuides.cancel(runId),
   });
-  const action = useMutation({
-    mutationFn: async ({ file, type }: { file: Attachment; type: "remove" | "save" }) => {
-      const item = { node, materialId: file.id };
-      if (type === "save") return await attachments.save(item) ? "Copy saved." : "";
-      await attachments.remove(item);
-      return "";
-    },
-    onSuccess: async (message, { file, type }) => {
-      if (type === "save" && message) {
-        toast.success(message);
-      }
-      if (type === "remove") {
-        setPreviewId((current) => current === file.id ? undefined : current);
-        toast.success(`Removed “${file.filename}”.`);
-        await invalidate();
-      }
-    },
+  const action = useFileAction(node, (file) => {
+    setPreviewId((current) => current === file.id ? undefined : current);
   });
   const preview = list.data?.find((file) => file.id === previewId);
   const generating = Boolean(pendingGuide);
@@ -171,7 +146,7 @@ export function NodeAttachments({ projectId, nodeId }: AttachmentNode) {
             onClick={() => {
               action.reset();
               add.reset();
-              createNote.mutate();
+              createNote.mutate(node);
             }}
           >
             <FilePlus2 className="size-3.5" aria-hidden="true" />
@@ -184,7 +159,7 @@ export function NodeAttachments({ projectId, nodeId }: AttachmentNode) {
             onClick={() => {
               action.reset();
               createNote.reset();
-              add.mutate();
+              add.mutate(node);
             }}
           >
             <Paperclip className="size-3.5" aria-hidden="true" />
@@ -316,34 +291,17 @@ export function NodeAttachments({ projectId, nodeId }: AttachmentNode) {
         <AttachmentPreview key={preview.id} file={preview} node={node} onClose={() => setPreviewId(undefined)} />
       )}
 
-      <AlertDialog open={Boolean(pendingRemove)} onOpenChange={(open) => { if (!open) setPendingRemove(null); }}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Remove material?</AlertDialogTitle>
-            <AlertDialogDescription>
-              {pendingRemove
-                ? `Remove “${pendingRemove.filename}” from this node?`
-                : "Remove this material from this node?"}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              className={buttonVariants({ variant: "destructive" })}
-              onClick={() => {
-                if (!pendingRemove) return;
-                const file = pendingRemove;
-                setPendingRemove(null);
-                add.reset();
-                createNote.reset();
-                action.mutate({ file, type: "remove" });
-              }}
-            >
-              Remove
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      {pendingRemove && (
+        <RemoveFileDialog
+          file={pendingRemove}
+          onCancel={() => setPendingRemove(null)}
+          onRemove={() => {
+            add.reset();
+            createNote.reset();
+            action.mutate({ file: pendingRemove, type: "remove" });
+          }}
+        />
+      )}
     </section>
   );
 }

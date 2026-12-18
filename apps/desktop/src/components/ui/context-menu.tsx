@@ -2,6 +2,16 @@ import * as ContextMenuPrimitive from "@radix-ui/react-context-menu";
 import type { ComponentProps } from "react";
 import { cn } from "@/lib/utils";
 
+export function openContextMenu(trigger: HTMLElement, clientX: number, clientY: number) {
+  trigger.dispatchEvent(new MouseEvent("contextmenu", {
+    bubbles: true,
+    cancelable: true,
+    button: 2,
+    clientX,
+    clientY,
+  }));
+}
+
 export const ContextMenu = ContextMenuPrimitive.Root;
 export const ContextMenuTrigger = ContextMenuPrimitive.Trigger;
 
@@ -17,6 +27,15 @@ export function ContextMenuContent({ className, ...props }: ComponentProps<typeo
         {...props}
       />
     </ContextMenuPrimitive.Portal>
+  );
+}
+
+export function ContextMenuLabel({ className, ...props }: ComponentProps<typeof ContextMenuPrimitive.Label>) {
+  return (
+    <ContextMenuPrimitive.Label
+      className={cn("px-2.5 py-1.5 text-xs font-medium text-muted-foreground", className)}
+      {...props}
+    />
   );
 }
 

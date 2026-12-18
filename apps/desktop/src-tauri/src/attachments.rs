@@ -56,6 +56,8 @@ pub(crate) struct Attachment {
 pub(crate) enum AttachmentError {
     NodeNotFound,
     NotFound,
+    AlreadyAttached,
+    GuideExists,
     Unsupported,
     TooLarge,
     Read,

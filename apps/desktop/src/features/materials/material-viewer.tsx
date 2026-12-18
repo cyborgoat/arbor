@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { attachments } from "@/lib/attachments-ipc";
-import { registerEditorFlush } from "@/features/graph/unsaved-edits";
+import { registerEditor } from "@/features/graph/unsaved-edits";
 import { graphQuery } from "@/features/graph/queries";
 import { projectCrumb, projectsCrumb } from "@/features/navigation/crumbs";
 import { projectDetails } from "@/features/projects/queries";
@@ -32,6 +32,10 @@ function normalizeContent(value: string) {
   return value.length > 0 ? value : "\n";
 }
 
+function selectTitle(input: HTMLInputElement | null) {
+  input?.select();
+}
+
 /** Drop seed markers that break MDXEditor rich-text parsing. */
 function sanitizeEditorMarkdown(value: string) {
   return value
@@ -41,15 +45,13 @@ function sanitizeEditorMarkdown(value: string) {
 
 export function MaterialViewerPage() {
   const params = route.useParams();
-  const { edit } = route.useSearch();
-  return <MaterialViewer key={params.nodeId + "/" + params.materialId} {...params} startEditing={Boolean(edit)} />;
+  return <MaterialViewer key={params.nodeId + "/" + params.materialId} {...params} />;
 }
 
-function MaterialViewer({ projectId, nodeId, materialId, startEditing }: {
+function MaterialViewer({ projectId, nodeId, materialId }: {
   projectId: string;
   nodeId: string;
   materialId: string;
-  startEditing: boolean;
 }) {
   const navigate = useNavigate();
   const nodeRef = { projectId, nodeId };
@@ -71,7 +73,11 @@ function MaterialViewer({ projectId, nodeId, materialId, startEditing }: {
     },
   });
 
-  const [editing, setEditing] = useState(startEditing);
+  const editing = Boolean(route.useSearch().edit);
+  const changeMode = route.useNavigate();
+  function setEditing(edit: boolean) {
+    void changeMode({ search: edit ? { edit: true } : {}, replace: true });
+  }
   const [draft, setDraft] = useState<MaterialDraft>();
   const draftContent = draft?.content ?? content.data;
   const draftFilename = draft?.filename ?? file?.filename ?? "";
@@ -79,15 +85,15 @@ function MaterialViewer({ projectId, nodeId, materialId, startEditing }: {
   const [buffer] = useState(() => materialBuffer(materialId, save.mutateAsync));
   const leaving = useRef(false);
   const [title, setTitle] = useState<string>();
-  const selectTitle = useRef(startEditing);
 
-  useEffect(() => registerEditorFlush(buffer.flush, editing ? nodeId : null), [buffer, editing, nodeId]);
+  useEffect(() => {
+    if (editing) return registerEditor({ buffer, nodeId, materialId });
+  }, [buffer, editing, nodeId, materialId]);
 
   useBlocker({
     enableBeforeUnload: false,
     shouldBlockFn: async ({ current, next }) => {
-      if (current.pathname === next.pathname) return false;
-      leaving.current = true;
+      leaving.current = current.pathname !== next.pathname;
       const saved = await buffer.flush();
       if (!saved) leaving.current = false;
       return !saved;
@@ -256,12 +262,9 @@ function MaterialViewer({ projectId, nodeId, materialId, startEditing }: {
           </div>
           {editing && file && draftContent !== undefined ? (
             <Input
-              autoFocus={startEditing}
-              onFocus={(event) => {
-                if (!selectTitle.current) return;
-                event.currentTarget.select();
-                selectTitle.current = false;
-              }}
+              id="material-title"
+              autoFocus
+              ref={selectTitle}
               aria-label="Title"
               value={title ?? attachmentTitle(draftFilename)}
               onBlur={() => setTitle(undefined)}

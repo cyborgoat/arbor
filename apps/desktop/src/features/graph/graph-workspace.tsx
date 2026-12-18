@@ -37,9 +37,9 @@ export function GraphWorkspace({ projectId }: { projectId: string }) {
   const graph = useQuery(graphQuery(projectId));
   const project = useQuery(projectDetails(projectId));
   const client = useQueryClient();
-  const [selection, setSelection] = useState<{ nodeId: string; section?: NodeDetailsSection } | null>(
-    () => search.node ? { nodeId: search.node, section: search.section } : null,
-  );
+  const [localSelection, setSelection] = useState<{ nodeId: string; section?: NodeDetailsSection } | null>(null);
+  // Explorer actions can target a question while the graph is already mounted.
+  const selection = search.node ? { nodeId: search.node, section: search.section } : localSelection;
   const [showNodeList, setShowNodeList] = useState(false);
   const [editor, setEditor] = useState<"add" | "link" | null>(null);
   const [edgeType, setEdgeType] = useState<EdgeType>("prerequisite");
@@ -133,6 +133,7 @@ export function GraphWorkspace({ projectId }: { projectId: string }) {
     arrangement.mutate({ graph: source, centerNodeId }, {
       onSuccess: (layout) => {
         setFitRequest(layout);
+        if (search.node === centerNodeId) clearProjectSearch();
         setSelection((current) => current?.nodeId === centerNodeId ? null : current);
       },
     });
@@ -164,6 +165,7 @@ export function GraphWorkspace({ projectId }: { projectId: string }) {
   }
 
   function nodeDeleted(nodeId: string) {
+    if (search.node === nodeId) clearProjectSearch();
     setSelection((current) => current?.nodeId === nodeId ? null : current);
     toast.success("Node deleted.");
     if (nodeId !== centerId) return;

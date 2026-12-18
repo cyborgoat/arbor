@@ -10,6 +10,8 @@ import type {
 const messages: Record<AttachmentError, string> = {
   nodeNotFound: "This node is no longer in the project.",
   notFound: "This attachment is no longer on the node.",
+  alreadyAttached: "That folder already contains this file. The original hasn’t moved.",
+  guideExists: "That folder already has a study guide. Choose another folder.",
   unsupported: "Use nonempty UTF-8 text or Markdown, or choose a PNG, JPEG, WebP, GIF, or PDF.",
   tooLarge: "Choose a file up to 10 MiB.",
   read: "Arbor couldn’t read the selected file.",
@@ -36,5 +38,7 @@ export const attachments = {
   update: (input: UpdateAttachmentInput) => call<Attachment>("update_node_attachment", { input }),
   read: (item: AttachmentRef) => call<ArrayBuffer | number[]>("read_node_attachment", { item }),
   save: (item: AttachmentRef) => call<boolean>("save_node_attachment", { item }),
+  move: (item: AttachmentRef, destinationNodeId: string) =>
+    call<Attachment>("move_node_attachment", { item, destinationNodeId }),
   remove: (item: AttachmentRef) => call<void>("remove_node_attachment", { item }),
 };

@@ -11,18 +11,18 @@ export function nodeAttachments(node: AttachmentNode) {
   });
 }
 
-export function useAddMaterials(node: AttachmentNode) {
+export function useAddMaterials() {
   const client = useQueryClient();
   const navigate = useNavigate();
-  const invalidate = () => client.invalidateQueries({ queryKey: ["node-attachments", node.nodeId] });
+  const invalidate = (node: AttachmentNode) => client.invalidateQueries({ queryKey: ["node-attachments", node.nodeId] });
   const add = useMutation({
-    mutationFn: () => attachments.add(node),
-    onSuccess: (file) => file ? invalidate() : undefined,
+    mutationFn: attachments.add,
+    onSuccess: (file, node) => file ? invalidate(node) : undefined,
   });
   const createNote = useMutation({
-    mutationFn: () => attachments.createNote(node),
-    onSuccess: async (file) => {
-      await invalidate();
+    mutationFn: attachments.createNote,
+    onSuccess: async (file, node) => {
+      await invalidate(node);
       await navigate({
         to: "/projects/$projectId/nodes/$nodeId/materials/$materialId",
         params: { ...node, materialId: file.id },

@@ -59,6 +59,7 @@
     "allow-update-node-attachment",
     "allow-read-node-attachment",
     "allow-save-node-attachment",
+    "allow-move-node-attachment",
     "allow-remove-node-attachment",
     "allow-generate-node-study-guide",
     "allow-cancel-study-guide-generation"

@@ -122,6 +122,7 @@ fn main() {
             attachment_commands::update_node_attachment,
             attachment_commands::read_node_attachment,
             attachment_commands::save_node_attachment,
+            attachment_commands::move_node_attachment,
             attachment_commands::remove_node_attachment,
             study_guide_commands::generate_node_study_guide,
             study_guide_commands::cancel_study_guide_generation,

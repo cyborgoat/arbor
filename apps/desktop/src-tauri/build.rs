@@ -56,6 +56,7 @@ fn main() {
         "update_node_attachment",
         "read_node_attachment",
         "save_node_attachment",
+        "move_node_attachment",
         "remove_node_attachment",
     ]);
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(manifest))

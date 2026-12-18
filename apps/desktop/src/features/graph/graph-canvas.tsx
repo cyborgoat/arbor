@@ -14,6 +14,7 @@ import {
 import "@xyflow/react/dist/style.css";
 import { Orbit, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { openContextMenu } from "@/components/ui/context-menu";
 import { Button } from "@/components/ui/button";
 import { useAppPreferences } from "@/features/settings/preferences";
 import type { NodePosition, ProjectGraph } from "@/lib/graph.gen";
@@ -36,16 +37,6 @@ interface GraphCanvasProps {
   onArrange: () => void;
   onNodeSelect: (nodeId: string | null) => void;
   onCreateEdge: (from: string, to: string) => void;
-}
-
-function openNodeContextMenu(trigger: HTMLElement, clientX: number, clientY: number) {
-  trigger.dispatchEvent(new MouseEvent("contextmenu", {
-    bubbles: true,
-    cancelable: true,
-    button: 2,
-    clientX,
-    clientY,
-  }));
 }
 
 export function GraphCanvas({
@@ -168,7 +159,7 @@ export function GraphCanvas({
           const bounds = trigger.getBoundingClientRect();
           event.preventDefault();
           event.stopPropagation();
-          openNodeContextMenu(trigger, bounds.left + bounds.width / 2, bounds.top + bounds.height / 2);
+          openContextMenu(trigger, bounds.left + bounds.width / 2, bounds.top + bounds.height / 2);
           return;
         }
         if (event.key !== "Enter" && event.key !== " ") return;
@@ -199,7 +190,7 @@ export function GraphCanvas({
           const trigger = event.currentTarget.querySelector<HTMLElement>("[data-node-context-trigger]");
           if (!trigger) return;
           event.preventDefault();
-          openNodeContextMenu(trigger, event.clientX, event.clientY);
+          openContextMenu(trigger, event.clientX, event.clientY);
         }}
         onPaneClick={() => onNodeSelect(null)}
         nodesDraggable={!arranging}

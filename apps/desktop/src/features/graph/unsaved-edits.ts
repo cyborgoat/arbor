@@ -2,19 +2,27 @@ import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import type { MutationFilters, QueryClient } from "@tanstack/react-query";
 import { answerSaveKey } from "@/features/learning/queries";
+import type { materialBuffer } from "@/features/materials/material-buffer";
 import { materialSaveKey } from "@/features/materials/material-queries";
 import { folderQuery } from "@/features/settings/project-folder-queries";
 import { projectFolder } from "@/lib/project-folder-ipc";
 
 // A debounced editor draft may not have reached the mutation cache yet.
-let editor: { flush: () => Promise<boolean>; nodeId: string | null } | undefined;
+type Editor = { nodeId: string; materialId: string; buffer: ReturnType<typeof materialBuffer> };
+let editor: Editor | undefined;
 
 export function editingNode() {
   return editor?.nodeId ?? null;
 }
 
-export function registerEditorFlush(flush: () => Promise<boolean>, nodeId: string | null) {
-  const registration = { flush, nodeId };
+export async function flushMaterial(nodeId: string, materialId: string) {
+  if (!editor || editor.nodeId !== nodeId || editor.materialId !== materialId) return;
+  const { buffer } = editor;
+  if (!await buffer.flush()) throw new Error("Save your edits before continuing.");
+  if (buffer.id !== materialId) throw new Error("The file changed while saving. Please try again.");
+}
+
+export function registerEditor(registration: Editor) {
   editor = registration;
   return () => {
     if (editor === registration) editor = undefined;
@@ -40,7 +48,7 @@ export async function protectUnsavedEdits(queryClient: QueryClient) {
     }
 
     closing = true;
-    const editorSaved = await editor?.flush();
+    const editorSaved = await editor?.buffer.flush();
     if (queryClient.isMutating(filters)) {
       await new Promise<void>((resolve) => {
         const unsubscribe = cache.subscribe(() => {

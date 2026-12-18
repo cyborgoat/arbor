@@ -20,7 +20,7 @@ pnpm dev
 ## Start a project
 
 1. On **Recent projects**, choose **New project**. Enter a question such as *How do forests recover after a fire?* and choose **Create manually** to work offline.
-2. In **Explorer**, hover over the topic folder or focus it with the keyboard. Choose **New Markdown**, name the note, and start writing. Arbor saves edits automatically.
+2. In **Explorer**, right-click the topic folder or select its **…** menu. Choose **New Markdown**, name the note, and start writing. Arbor saves edits automatically.
 3. Select the project name at the top of Explorer to return to the graph. Open the topic node to review the question and choose **Manage files** to see the note.
 4. Relaunch Arbor and reopen the project from the grid. Search by title or learning goal, or filter by **Pinned** or **In setup**.
 
@@ -28,7 +28,10 @@ pnpm dev
 
 Each project opens on its graph. Explorer groups files by question, with the project topic first. Opening a file replaces the graph in the main workspace. Returning to the graph restores the view you were using.
 
-- Expand a folder to open a note, a study guide, or an attachment. **Add File** accepts text, Markdown, images, and PDFs up to 10 MiB each. Preview text and images in Arbor or save a copy of any attachment.
+- Right-click the project name or empty Explorer space to create a note, add a file, open the graph, expand or collapse all folders, or open the configured sync folder. Choose a question folder when prompted. On a keyboard, focus any row and press **Shift+F10** to open its menu.
+- Right-click a question folder to create Markdown, add a file, open the question, or manage its files. **Add File** accepts text, Markdown, images, and PDFs up to 10 MiB each. Preview text and images in Arbor or save a copy of any attachment.
+- Right-click a file to open it, jump to its question, save a copy, copy its name, or remove it from the node. For Markdown and text files, **Edit or rename** (**F2**) opens the editor with the title selected.
+- Drag a file onto another question folder, or choose **Move to…** from the file menu and search for a destination. The new folder opens automatically. Arbor numbers duplicate names and leaves the original in place if the destination already has identical content or a study guide would replace another guide.
 - Hover over a two-line folder label to read the full question. Drag the right edge of Explorer to resize it or double-click to reset its width. Press **⌘B** or **Ctrl+B** outside the editor to toggle Explorer.
 - Use **↑** and **↓** to move between rows and **←** and **→** to collapse and expand folders. The chevron beside the project name toggles the whole tree.
 - Open a graph node to see the question, learning goal, mastery, and assessment history in a dialog. **Manage files** also lets you generate a Markdown study guide. Reading it leaves mastery unchanged.
@@ -48,7 +51,7 @@ Each project has a directory with one subfolder per question. Short IDs distingu
 
 - Edit an existing `.md` or `.markdown` file in any editor. Save it as nonempty UTF-8 text up to 10 MiB. Arbor checks for changes about every ten seconds while running, on launch, and when you choose **Sync now**. Click **Done** in Arbor to finish an active edit before importing changes for that node.
 - If both versions changed, Arbor writes its version to the original path and saves the outside version beside it as **External edit**. Compare the two files to merge changes. Plain text, images, and PDFs are exported only.
-- Create, rename, and remove files in Arbor. New files dropped into the folder are ignored, and missing copies are recreated. Old copies can remain after a rename, deletion, folder change, or disconnect.
+- Create, rename, and remove files in Arbor. New files dropped into the folder are ignored, and missing copies are recreated. Old copies can remain after a move, rename, deletion, folder change, or disconnect.
 - Use **Export bundle** to back up the graph, answers, and history along with the files. [Project folder design](specs/adr/0011-project-folder.md)
 
 ## Configuration

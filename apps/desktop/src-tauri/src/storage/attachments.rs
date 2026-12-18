@@ -151,6 +151,75 @@ impl ProjectStore {
             .ok_or(AttachmentError::NotFound)
     }
 
+    pub(crate) fn move_attachment(
+        &mut self,
+        item: &AttachmentRef,
+        destination_node_id: &str,
+    ) -> Result<Attachment, AttachmentError> {
+        let tx = self
+            .0
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        require_membership(&tx, &item.node)?;
+        require_membership(
+            &tx,
+            &AttachmentNode {
+                project_id: item.node.project_id.clone(),
+                node_id: destination_node_id.to_owned(),
+            },
+        )?;
+        let mut file = tx
+            .query_row(
+                &format!(
+                    "{ATTACHMENT_SELECT}
+                FROM node_materials nm JOIN materials m ON m.id = nm.material_id
+                WHERE nm.node_id = ?2 AND m.id = ?3"
+                ),
+                params![STUDY_GUIDE_MARKER, item.node.node_id, item.material_id],
+                read_attachment,
+            )
+            .optional()?
+            .ok_or(AttachmentError::NotFound)?;
+        if item.node.node_id == destination_node_id {
+            return Ok(file);
+        }
+
+        let mut names = std::collections::HashSet::new();
+        {
+            let mut statement =
+                tx.prepare("SELECT material_id, filename FROM node_materials WHERE node_id = ?1")?;
+            let mut rows = statement.query([destination_node_id])?;
+            while let Some(row) = rows.next()? {
+                if row.get::<_, String>(0)? == item.material_id {
+                    return Err(AttachmentError::AlreadyAttached);
+                }
+                names.insert(row.get::<_, String>(1)?.to_lowercase());
+            }
+        }
+        if file.study_guide && tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM node_materials nm JOIN materials m ON m.id = nm.material_id
+              WHERE nm.node_id = ?1 AND instr(CAST(m.bytes AS TEXT), ?2) > 0)",
+            params![destination_node_id, STUDY_GUIDE_MARKER],
+            |row| row.get::<_, bool>(0),
+        )? {
+            return Err(AttachmentError::GuideExists);
+        }
+
+        // Update the link in place. Deleting the last link also deletes the stored bytes.
+        file.filename = available_filename(&file.filename, &names);
+        tx.execute(
+            "UPDATE node_materials SET node_id = ?1, filename = ?2
+             WHERE node_id = ?3 AND material_id = ?4",
+            params![
+                destination_node_id,
+                file.filename,
+                item.node.node_id,
+                item.material_id
+            ],
+        )?;
+        tx.commit()?;
+        Ok(file)
+    }
+
     pub(crate) fn remove_attachment(
         &mut self,
         item: &AttachmentRef,
@@ -176,11 +245,11 @@ impl ProjectStore {
         // rich-text parser (unlike markdown reference definitions).
         let content = format!("# Note\n\n<!-- arbor-note:{note_id} -->\n");
         let filenames = self.list_attachments(node)?;
-        let filename = next_note_filename(
-            filenames
-                .iter()
-                .map(|attachment| attachment.filename.as_str()),
-        );
+        let taken = filenames
+            .iter()
+            .map(|file| file.filename.to_lowercase())
+            .collect();
+        let filename = available_filename("Note.md", &taken);
         self.add_attachment(node, ImportFile::markdown_note(filename, &content)?)
     }
 
@@ -413,15 +482,20 @@ impl ProjectStore {
     }
 }
 
-fn next_note_filename<'a>(existing: impl IntoIterator<Item = &'a str>) -> String {
-    let taken: std::collections::HashSet<_> = existing.into_iter().collect();
-    if !taken.contains("Note.md") {
-        return "Note.md".to_owned();
+fn available_filename(name: &str, taken: &std::collections::HashSet<String>) -> String {
+    if !taken.contains(&name.to_lowercase()) {
+        return name.to_owned();
     }
-    let mut index = 2_u32;
+    let (stem, extension) = name.rfind('.').map_or((name, ""), |at| name.split_at(at));
+    let mut index = 2;
     loop {
-        let candidate = format!("Note {index}.md");
-        if !taken.contains(candidate.as_str()) {
+        let suffix = format!(" {index}{extension}");
+        let prefix: String = stem
+            .chars()
+            .take(120_usize.saturating_sub(suffix.chars().count()))
+            .collect();
+        let candidate = format!("{prefix}{suffix}");
+        if !taken.contains(&candidate.to_lowercase()) {
             return candidate;
         }
         index += 1;
@@ -643,4 +717,106 @@ fn markdown_notes_create_and_copy_on_write() {
         ),
         Err(AttachmentError::Unsupported)
     );
+}
+
+#[cfg(test)]
+#[test]
+fn moves_keep_file_identity_and_reject_conflicts_without_removing_the_source() {
+    use crate::{
+        graph::{CreateLinkedNodeInput, EdgeType},
+        projects::CreateProjectInput,
+    };
+
+    let directory = tempfile::tempdir().unwrap();
+    let database = directory.path().join("arbor.sqlite3");
+    let mut store = ProjectStore::open(&database).unwrap();
+    let mut project = |name: &str| {
+        let project = store
+            .create(
+                CreateProjectInput {
+                    title: name.into(),
+                    goal: None,
+                },
+                false,
+            )
+            .unwrap();
+        AttachmentNode {
+            project_id: project.id,
+            node_id: project.root.id,
+        }
+    };
+    let from = project("Forests");
+    let other = project("Unrelated");
+    let child = store
+        .create_linked_node(CreateLinkedNodeInput {
+            project_id: from.project_id.clone(),
+            question: "What is succession?".into(),
+            linked_node_id: from.node_id.clone(),
+            edge_type: EdgeType::Related,
+            canvas_x: None,
+            canvas_y: None,
+        })
+        .unwrap();
+    let to = AttachmentNode {
+        project_id: from.project_id.clone(),
+        node_id: child.id,
+    };
+    let original = store.create_markdown_note(&from).unwrap();
+    let start = AttachmentRef {
+        node: from.clone(),
+        material_id: original.id.clone(),
+    };
+    let bytes = store.attachment_bytes(&start).unwrap();
+    assert_eq!(
+        store.move_attachment(&start, &other.node_id),
+        Err(AttachmentError::NodeNotFound)
+    );
+    assert_eq!(
+        store.move_attachment(&start, &from.node_id).unwrap(),
+        original
+    );
+    store.create_markdown_note(&to).unwrap();
+    let moved = store.move_attachment(&start, &to.node_id).unwrap();
+    assert_eq!(moved.filename, "Note 2.md");
+    assert_eq!(moved.id, original.id);
+    assert_eq!(moved.created_at, original.created_at);
+    assert_eq!(
+        store.move_attachment(&start, &to.node_id),
+        Err(AttachmentError::NotFound)
+    );
+    drop(store);
+    let mut store = ProjectStore::open(&database).unwrap();
+    assert!(store.list_attachments(&from).unwrap().is_empty());
+    let end = AttachmentRef {
+        node: to.clone(),
+        material_id: moved.id,
+    };
+    assert_eq!(store.attachment_bytes(&end).unwrap(), bytes);
+    store
+        .add_attachment(
+            &from,
+            ImportFile::validate(Path::new("same.md"), bytes.clone()).unwrap(),
+        )
+        .unwrap();
+    assert_eq!(
+        store.move_attachment(&end, &from.node_id),
+        Err(AttachmentError::AlreadyAttached)
+    );
+    assert_eq!(store.attachment_bytes(&end).unwrap(), bytes);
+
+    let guide = store
+        .upsert_study_guide(&from, "Trees", &format!("{STUDY_GUIDE_MARKER}\nTrees"))
+        .unwrap();
+    store
+        .upsert_study_guide(&to, "Seeds", &format!("{STUDY_GUIDE_MARKER}\nSeeds"))
+        .unwrap();
+    let guide = AttachmentRef {
+        node: from,
+        material_id: guide.id,
+    };
+    assert_eq!(
+        store.move_attachment(&guide, &to.node_id),
+        Err(AttachmentError::GuideExists)
+    );
+    assert!(store.attachment_bytes(&guide).is_ok());
 }
