@@ -19,6 +19,7 @@ import { cn } from "@/lib/utils";
 import type { LayoutPoint, ProjectGraph } from "@/lib/graph.gen";
 import { getCardAnchor, graphCardSize, graphInputHandle, graphOutputHandle } from "./graph-geometry";
 import { nodeContextActions } from "./node-context-actions";
+import type { PendingNode } from "./pending-questions";
 import { NodeMarkdownFiles } from "./node-markdown-files";
 
 export type QuestionNode = Node<{
@@ -80,6 +81,7 @@ function QuestionCard({ id, data, selected }: NodeProps<QuestionNode>) {
     </div>
   );
   if (!actions) return card;
+  const expansion = actions.expansion(id);
 
   return (
     <ContextMenu>
@@ -113,8 +115,8 @@ function QuestionCard({ id, data, selected }: NodeProps<QuestionNode>) {
             <CircleDot size={15} aria-hidden="true" /> Set as graph center
           </ContextMenuItem>
         )}
-        <ContextMenuItem onSelect={() => actions.expand(id)}>
-          <GitFork size={15} aria-hidden="true" /> {data.isRoot ? "Generate questions" : "Expand question"}
+        <ContextMenuItem disabled={expansion.disabled} onSelect={() => actions.expand(id)}>
+          <GitFork size={15} aria-hidden="true" /> {expansion.label}
         </ContextMenuItem>
         {!data.isRoot && (
           <>
@@ -159,7 +161,18 @@ function FloatingLink({ id, source, target, sourceX, sourceY, targetX, targetY, 
   return <BaseEdge id={id} path={`M${start.x},${start.y} L${end.x},${end.y}`} markerEnd={markerEnd} interactionWidth={interactionWidth} />;
 }
 
-export const graphNodeTypes = { question: QuestionCard };
+function PendingCard({ data }: NodeProps<PendingNode>) {
+  return (
+    <div className="arbor-question-card arbor-pending-card">
+      <span className="line-clamp-2 wrap-anywhere" title={data.question}>{data.question}</span>
+      <span className="arbor-node-meta">
+        <Clock3 size={12} aria-hidden="true" /> Pending review
+      </span>
+    </div>
+  );
+}
+
+export const graphNodeTypes = { question: QuestionCard, pending: PendingCard };
 export const graphEdgeTypes = { prerequisiteRoute: PrerequisiteRoute, floatingLink: FloatingLink };
 
 export function toFlowNodes(graph: ProjectGraph, rootId: string, materials: ProjectMaterial[] = []): QuestionNode[] {
@@ -208,7 +221,7 @@ export function toFlowEdges(graph: ProjectGraph, selectedNodeId: string | null, 
       target: edge.toNodeId,
       sourceHandle: graphOutputHandle,
       targetHandle: graphInputHandle,
-      type: points ? "prerequisiteRoute" : "floatingLink",
+      type: points ? "prerequisiteRoute" : prerequisite ? "smoothstep" : "floatingLink",
       data: points ? { points } : undefined,
       ariaLabel: prerequisite ? `${from} is a prerequisite for ${to}` : `${from} is related to ${to}`,
       markerEnd: prerequisite ? { type: MarkerType.ArrowClosed, width: 14, height: 14 } : undefined,

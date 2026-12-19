@@ -24,6 +24,7 @@ const messages: Record<Exclude<ProposalError["code"], "provider">, string> = {
 
 const generationMessages = {
   ...providerErrorMessages,
+  notConfigured: "Configure a provider in Settings to generate questions.",
   timeout: "Question generation timed out. Try again.",
   cancelled: "Question generation cancelled.",
   responseTooLarge: "The provider returned too much text for question generation.",
@@ -70,6 +71,8 @@ export const proposals = {
     call<void>("start_setup_questions", { projectId, runId }),
   cancel: (runId: string) => call<void>("cancel_graph_proposal", { runId }),
   discard: (proposalId: string) => call<void>("discard_graph_proposal", { proposalId }),
+  acceptOne: (input: AcceptProposalInput) =>
+    call<AcceptProposalResult>("accept_graph_proposal", { input, keepRemaining: true }),
   accept: (input: AcceptProposalInput) =>
     call<AcceptProposalResult>("accept_graph_proposal", { input }),
 };

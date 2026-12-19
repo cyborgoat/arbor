@@ -285,6 +285,25 @@
   opacity: 1;
 }
 
+.arbor-question-card.arbor-pending-card {
+  border: 1.5px dashed var(--muted-foreground);
+  background: var(--muted);
+  box-shadow: none;
+  opacity: 0.72;
+  cursor: pointer;
+  transition: opacity 150ms ease, border-color 150ms ease;
+}
+
+.arbor-pending-card::before { display: none; }
+.react-flow__node:is(:hover, :focus-visible) .arbor-pending-card { opacity: 1; }
+
+.arbor-pending-edge { pointer-events: none; }
+.arbor-pending-edge .react-flow__edge-path {
+  stroke: var(--muted-foreground);
+  opacity: 0.65;
+  stroke-dasharray: 5 5;
+}
+
 .arbor-canvas .react-flow__controls {
   overflow: hidden;
   border: 0;

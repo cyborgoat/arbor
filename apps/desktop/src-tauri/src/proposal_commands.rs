@@ -1,4 +1,4 @@
-use std::sync::Mutex;
+use std::{collections::HashMap, sync::Mutex};
 
 use tauri::{AppHandle, Manager, State, async_runtime, ipc::Channel};
 use tokio_util::sync::CancellationToken;
@@ -15,23 +15,59 @@ use crate::{
     search_commands,
 };
 
+struct ActiveProposal {
+    project: Uuid,
+    node: Option<Uuid>,
+    cancel: CancellationToken,
+}
+
 #[derive(Default)]
-pub(crate) struct ProposalRuns(Mutex<Option<(Uuid, CancellationToken)>>);
+pub(crate) struct ProposalRuns(Mutex<HashMap<Uuid, ActiveProposal>>);
 
 impl ProposalRuns {
-    fn begin(&self, id: Uuid) -> Result<CancellationToken, ProposalError> {
+    fn begin(
+        &self,
+        id: Uuid,
+        project: &str,
+        node: Option<&str>,
+    ) -> Result<CancellationToken, ProposalError> {
+        let project = Uuid::parse_str(project).map_err(|_| ProposalError::ProjectNotFound)?;
+        let node = node
+            .map(Uuid::parse_str)
+            .transpose()
+            .map_err(|_| ProposalError::TargetNotFound)?;
         let mut active = self.0.lock().map_err(|_| ProposalError::Storage)?;
-        if active.is_some() {
+        // Setup owns the project while it generates its initial set of questions.
+        if active.contains_key(&id)
+            || active.values().any(|run| {
+                run.project == project && (run.node.is_none() || node.is_none() || run.node == node)
+            })
+        {
             return Err(ProposalError::InProgress);
         }
         let cancel = CancellationToken::new();
-        *active = Some((id, cancel.clone()));
+        active.insert(
+            id,
+            ActiveProposal {
+                project,
+                node,
+                cancel: cancel.clone(),
+            },
+        );
         Ok(cancel)
     }
 
-    fn finish(&self) {
+    fn cancel(&self, id: Uuid) -> Result<(), ProposalError> {
+        let active = self.0.lock().map_err(|_| ProposalError::Storage)?;
+        if let Some(run) = active.get(&id) {
+            run.cancel.cancel();
+        }
+        Ok(())
+    }
+
+    fn finish(&self, id: Uuid) {
         if let Ok(mut active) = self.0.lock() {
-            *active = None;
+            active.remove(&id);
         }
     }
 }
@@ -49,7 +85,7 @@ pub(crate) fn start_graph_proposal(
     on_event: Channel<ProposalEvent>,
 ) -> Result<String, ProposalError> {
     let id = Uuid::new_v4();
-    let cancel = runs.begin(id)?;
+    let cancel = runs.begin(id, &input.project_id, Some(&input.target_node_id))?;
 
     async_runtime::spawn(async move {
         let result = generate(&app, id, GenerationTarget::Graph(input), &cancel).await;
@@ -58,7 +94,7 @@ pub(crate) fn start_graph_proposal(
             Ok(proposal) => ProposalEvent::Ready { proposal },
             Err(error) => ProposalEvent::Failed { error },
         };
-        runs.finish();
+        runs.finish(id);
         if on_event.send(event).is_err() {
             let _ = discard_graph_proposal(app, id.to_string()).await;
         }
@@ -75,9 +111,9 @@ pub(crate) async fn start_setup_questions(
 ) -> Result<(), ProposalError> {
     let id = Uuid::parse_str(&run_id).map_err(|_| ProposalError::InvalidDecision)?;
     let runs = app.state::<ProposalRuns>();
-    let cancel = runs.begin(id)?;
+    let cancel = runs.begin(id, &project_id, None)?;
     let result = generate(&app, id, GenerationTarget::Setup(project_id), &cancel).await;
-    runs.finish();
+    runs.finish(id);
     result.map(|_| ())
 }
 
@@ -95,7 +131,11 @@ async fn generate(
             GenerationTarget::Graph(input) => store.proposal_context(input)?,
             GenerationTarget::Setup(project_id) => store.setup_proposal_context(&project_id)?,
         };
-        let (config, authorization) = store.provider_connection(&Keychain)?;
+        let profile = store
+            .provider_settings()?
+            .ok_or(ProviderError::NotConfigured)?;
+        drop(store);
+        let (config, authorization) = profile.connection(&Keychain)?;
         Ok::<_, ProposalError>((context, config, authorization))
     });
     let (context, config, authorization) = cancel
@@ -144,11 +184,8 @@ pub(crate) fn cancel_graph_proposal(
     runs: State<'_, ProposalRuns>,
     run_id: String,
 ) -> Result<(), ProposalError> {
-    let active = runs.0.lock().map_err(|_| ProposalError::Storage)?;
-    if let Some((id, token)) = active.as_ref()
-        && Uuid::parse_str(&run_id).is_ok_and(|run_id| run_id == *id)
-    {
-        token.cancel();
+    if let Ok(id) = Uuid::parse_str(&run_id) {
+        runs.cancel(id)?;
     }
     Ok(())
 }
@@ -157,12 +194,16 @@ pub(crate) fn cancel_graph_proposal(
 pub(crate) async fn accept_graph_proposal(
     app: AppHandle,
     input: AcceptProposalInput,
+    keep_remaining: Option<bool>,
 ) -> Result<AcceptProposalResult, ProposalError> {
     async_runtime::spawn_blocking(move || {
-        app.state::<AppState>()
-            .lock()
-            .map_err(|_| ProposalError::Storage)?
-            .accept_graph_proposal(input)
+        let state = app.state::<AppState>();
+        let mut store = state.lock().map_err(|_| ProposalError::Storage)?;
+        if keep_remaining.unwrap_or(false) {
+            store.accept_one_suggestion(input)
+        } else {
+            store.accept_graph_proposal(input)
+        }
     })
     .await
     .map_err(|_| ProposalError::Storage)?
@@ -182,4 +223,64 @@ pub(crate) async fn discard_graph_proposal(
     })
     .await
     .map_err(|_| ProposalError::Storage)?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn independent_targets_can_overlap_and_cancel_by_run_id() {
+        let runs = ProposalRuns::default();
+        let project = Uuid::new_v4().to_string();
+        let other = Uuid::new_v4().to_string();
+        let node = Uuid::new_v4().to_string();
+        let sibling = Uuid::new_v4().to_string();
+        let id = Uuid::new_v4();
+        let first = runs.begin(id, &project, Some(&node)).unwrap();
+        let second = runs
+            .begin(Uuid::new_v4(), &project, Some(&sibling))
+            .unwrap();
+        let shared = runs.begin(Uuid::new_v4(), &other, Some(&node)).unwrap();
+        assert!(matches!(
+            runs.begin(Uuid::new_v4(), &project, Some(&node)),
+            Err(ProposalError::InProgress)
+        ));
+        assert!(matches!(
+            runs.begin(id, &other, Some(&sibling)),
+            Err(ProposalError::InProgress)
+        ));
+        runs.cancel(id).unwrap();
+        assert!(first.is_cancelled());
+        assert!(!second.is_cancelled() && !shared.is_cancelled());
+        runs.finish(id);
+        let retry = runs.begin(Uuid::new_v4(), &project, Some(&node)).unwrap();
+        runs.cancel(id).unwrap();
+        assert!(!retry.is_cancelled());
+        assert!(matches!(
+            runs.begin(Uuid::new_v4(), &project, Some(&sibling)),
+            Err(ProposalError::InProgress)
+        ));
+    }
+
+    #[test]
+    fn setup_reserves_only_its_own_project() {
+        let runs = ProposalRuns::default();
+        let project = Uuid::new_v4().to_string();
+        let other = Uuid::new_v4().to_string();
+        let node = Uuid::new_v4().to_string();
+        let id = Uuid::new_v4();
+        let setup = runs.begin(id, &project, None).unwrap();
+        assert!(matches!(
+            runs.begin(Uuid::new_v4(), &project, None),
+            Err(ProposalError::InProgress)
+        ));
+        assert!(matches!(
+            runs.begin(Uuid::new_v4(), &project, Some(&node)),
+            Err(ProposalError::InProgress)
+        ));
+        let graph = runs.begin(Uuid::new_v4(), &other, Some(&node)).unwrap();
+        runs.cancel(id).unwrap();
+        assert!(setup.is_cancelled() && !graph.is_cancelled());
+    }
 }

@@ -10,7 +10,7 @@ import { createRoot } from "react-dom/client";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { router } from "./routes/router";
-import { protectUnsavedEdits } from "./features/graph/unsaved-edits";
+import { WindowCloseGuard } from "./features/graph/window-close-guard";
 import { applyPreferencesToDocument } from "./features/settings/preferences";
 
 applyPreferencesToDocument();
@@ -22,13 +22,12 @@ const queryClient = new QueryClient({
   },
 });
 
-void protectUnsavedEdits(queryClient).catch(console.error);
-
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
       <TooltipProvider delayDuration={300}>
         <RouterProvider router={router} />
+        <WindowCloseGuard />
         <Toaster position="bottom-right" />
       </TooltipProvider>
     </QueryClientProvider>

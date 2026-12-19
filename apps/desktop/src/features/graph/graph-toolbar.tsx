@@ -3,9 +3,10 @@ import { PageChrome } from "@/components/ui/breadcrumbs";
 import { ActionMenu, ActionMenuItem } from "@/components/ui/action-menu";
 import { IconButton } from "@/components/ui/button";
 import { SidebarTrigger } from "@/components/ui/sidebar";
-import { StudyGuideActivity } from "@/features/learning/study-guide-activity";
 import { projectsCrumb } from "@/features/navigation/crumbs";
 import type { Node } from "@/lib/graph.gen";
+import { GenerationActivity } from "./generation-activity";
+import type { QuestionAction } from "./question-generation";
 
 interface GraphToolbarProps {
   projectId: string;
@@ -20,7 +21,9 @@ interface GraphToolbarProps {
   onResetCenter: () => void;
   onAddNode: () => void;
   onAddLink: () => void;
-  onGenerateQuestions: () => void;
+  centerId: string;
+  expansion: QuestionAction;
+  onGenerateQuestions: (nodeId: string) => void;
 }
 
 export function GraphToolbar({
@@ -36,6 +39,8 @@ export function GraphToolbar({
   onResetCenter,
   onAddNode,
   onAddLink,
+  centerId,
+  expansion,
   onGenerateQuestions,
 }: GraphToolbarProps) {
   return (
@@ -66,7 +71,7 @@ export function GraphToolbar({
           <IconButton label="Find nodes" hint="Find nodes (⌘K)" onClick={onShowNodeList}>
             <Search aria-hidden="true" />
           </IconButton>
-          <StudyGuideActivity projectId={projectId} nodes={nodes} />
+          <GenerationActivity projectId={projectId} nodes={nodes} onQuestions={onGenerateQuestions} />
           <IconButton label="Study guide" onClick={onStudyGuide}>
             <BookOpen aria-hidden="true" />
           </IconButton>
@@ -77,9 +82,9 @@ export function GraphToolbar({
             <ActionMenuItem onSelect={onAddLink}>
               <Link2 className="text-muted-foreground" aria-hidden="true" /> {canLink ? "Link nodes" : "Link type"}
             </ActionMenuItem>
-            <ActionMenuItem onSelect={onGenerateQuestions}>
+            <ActionMenuItem disabled={expansion.disabled} onSelect={() => onGenerateQuestions(centerId)}>
               <GitFork className="text-muted-foreground" aria-hidden="true" />{" "}
-              {centeredOnTopic ? "Generate questions" : "Expand question"}
+              {expansion.label}
             </ActionMenuItem>
           </ActionMenu>
         </div>

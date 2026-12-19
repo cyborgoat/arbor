@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useReducer, useRef, useState } from "react";
 import { useIsMutating, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
 import { toast } from "sonner";
@@ -17,15 +17,17 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { nodeAnswerKey } from "@/features/learning/queries";
 import { ProjectNavigation } from "@/features/projects/project-sidebar";
 import { projectDetails } from "@/features/projects/queries";
-import type { EdgeType, Node as ProjectNode, ProjectGraph } from "@/lib/graph.gen";
+import type { EdgeType, ProjectGraph } from "@/lib/graph.gen";
 import { materialSaveKey } from "@/features/materials/material-queries";
 import { graphPositionKey, graphQuery, useCreateEdge, useDeleteNode, useSaveGraphLayout } from "./queries";
 import { GraphCanvas } from "./graph-canvas";
+import { graphStructureChanged } from "./graph-geometry";
 import { AddNodeDialog, LinkNodesDialog } from "./graph-edit-dialog";
 import { GraphToolbar } from "./graph-toolbar";
 import { NodeDetailsDialog, type NodeDetailsSection } from "./node-details-dialog";
 import { nodeContextActions } from "./node-context-actions";
 import { NodeListDialog } from "./node-list-dialog";
+import { questionAction, useQuestionTasks } from "./question-generation";
 import { ProposalDialog } from "./proposal-dialog";
 
 const projectRoute = getRouteApi("/projects/$projectId");
@@ -42,14 +44,29 @@ export function GraphWorkspace({ projectId }: { projectId: string }) {
   const [picker, setPicker] = useState<"find" | "guide" | null>(null);
   const [editor, setEditor] = useState<"add" | "link" | null>(null);
   const [edgeType, setEdgeType] = useState<EdgeType>("prerequisite");
-  const [proposalTarget, setProposalTarget] = useState<ProjectNode | null>(null);
-  const [proposalRunning, setProposalRunning] = useState(false);
+  const [proposal, setProposal] = useState<{ nodeId: string; suggestionId?: string } | null>(null);
+  const questions = useQuestionTasks();
   const [pendingDeleteNodeId, setPendingDeleteNodeId] = useState<string | null>(null);
   const createEdge = useCreateEdge(projectId);
   const deleteNode = useDeleteNode(projectId, nodeDeleted);
   const arrangement = useSaveGraphLayout(projectId);
-  const [fitRequest, setFitRequest] = useState<{ centerNodeId: string; positions: ProjectGraph["positions"] } | null>(null);
+  const [fitRequest, requestFit] = useReducer((count: number) => count + 1, 0);
   const savingPosition = useIsMutating({ mutationKey: graphPositionKey(projectId) }) > 0;
+  const canStartLayout = !savingPosition && !arrangement.isPending;
+  const previousGraph = useRef<ProjectGraph | undefined>(undefined);
+  const { mutate: saveLayout } = arrangement;
+
+  useEffect(() => {
+    const next = graph.data;
+    if (!next) return;
+    // Keep the last submitted graph while busy so edits during a save are
+    // arranged together using the newest positions and center.
+    const previous = previousGraph.current;
+    if (previous && (!canStartLayout || graph.isFetching)) return;
+    previousGraph.current = next;
+    if (!previous || !graphStructureChanged(previous, next)) return;
+    saveLayout({ graph: next, centerNodeId: next.centerNodeId }, { onSuccess: requestFit });
+  }, [graph.data, graph.isFetching, canStartLayout, saveLayout]);
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
@@ -98,19 +115,22 @@ export function GraphWorkspace({ projectId }: { projectId: string }) {
   const selectedNodeId = selection?.nodeId ?? null;
   const selectedNode = currentGraph.nodes.find((node) => node.id === selectedNodeId);
   const pendingDeleteNode = currentGraph.nodes.find((node) => node.id === pendingDeleteNodeId) ?? null;
+  const proposalTarget = currentGraph.nodes.find((node) => node.id === proposal?.nodeId);
   const rootId = project.data.root.id;
   const centerId = currentGraph.centerNodeId;
   const center = currentGraph.nodes.find((node) => node.id === centerId);
-  const canStartLayout = !savingPosition && !arrangement.isPending;
   const canArrange = canStartLayout && !deleteNode.isPending;
   const error = graph.error
     ?? (editor !== "link" ? createEdge.error : null)
     ?? (!selectedNode ? arrangement.error : null)
     ?? (deleteNode.variables?.nodeId !== selectedNodeId ? deleteNode.error : null);
 
-  function openProposal(node: ProjectNode) {
-    setProposalRunning(false);
-    setProposalTarget(node);
+  function openProposal(nodeId: string, suggestionId?: string) {
+    setProposal({ nodeId, suggestionId });
+  }
+
+  function expansion(nodeId: string) {
+    return questionAction(questions, projectId, nodeId, nodeId === rootId);
   }
 
   function clearProjectSearch() {
@@ -129,11 +149,11 @@ export function GraphWorkspace({ projectId }: { projectId: string }) {
     if (!createEdge.isPending) createEdge.mutate({ projectId, fromNodeId, toNodeId, edgeType }, { onSuccess });
   }
 
-  function arrange(centerNodeId: string, source = currentGraph) {
+  function arrange(centerNodeId: string) {
     if (!canStartLayout) return;
-    arrangement.mutate({ graph: source, centerNodeId }, {
-      onSuccess: (layout) => {
-        setFitRequest(layout);
+    saveLayout({ graph: currentGraph, centerNodeId }, {
+      onSuccess: () => {
+        requestFit();
         if (search.node === centerNodeId) clearProjectSearch();
         setSelection((current) => current?.nodeId === centerNodeId ? null : current);
       },
@@ -169,9 +189,6 @@ export function GraphWorkspace({ projectId }: { projectId: string }) {
     if (search.node === nodeId) clearProjectSearch();
     setSelection((current) => current?.nodeId === nodeId ? null : current);
     toast.success("Node deleted.");
-    if (nodeId !== centerId) return;
-    const updatedGraph = client.getQueryData(graphQuery(projectId).queryKey);
-    if (updatedGraph?.centerNodeId === rootId) arrange(rootId, updatedGraph);
   }
 
   return (
@@ -192,7 +209,9 @@ export function GraphWorkspace({ projectId }: { projectId: string }) {
           createEdge.reset();
           setEditor("link");
         }}
-        onGenerateQuestions={() => { if (center) openProposal(center); }}
+        centerId={centerId}
+        expansion={expansion(centerId)}
+        onGenerateQuestions={openProposal}
       />
       {error && (
         <p role="alert" className="border-b border-destructive/20 bg-destructive/5 px-4 py-2 text-xs font-medium text-destructive">
@@ -205,10 +224,8 @@ export function GraphWorkspace({ projectId }: { projectId: string }) {
             openDetails,
             canArrange,
             setCenter: arrange,
-            expand: (id) => {
-              const node = currentGraph.nodes.find((entry) => entry.id === id);
-              if (node) openProposal(node);
-            },
+            expansion,
+            expand: openProposal,
             canDelete: canDeleteQuestion,
             delete: requestDeleteQuestion,
           }}>
@@ -216,7 +233,6 @@ export function GraphWorkspace({ projectId }: { projectId: string }) {
               projectId={projectId}
               rootId={rootId}
               graph={currentGraph}
-              expandingNodeId={proposalRunning ? proposalTarget?.id : undefined}
               selectedNodeId={selectedNodeId}
               dialogOpen={Boolean(selectedNode || picker || proposalTarget || editor || pendingDeleteNodeId)}
               canArrange={canArrange}
@@ -224,6 +240,7 @@ export function GraphWorkspace({ projectId }: { projectId: string }) {
               fitRequest={fitRequest}
               onArrange={() => arrange(centerId)}
               onNodeSelect={openDetails}
+              onReviewSuggestion={openProposal}
               onCreateEdge={addLink}
             />
           </nodeContextActions.Provider>
@@ -250,7 +267,8 @@ export function GraphWorkspace({ projectId }: { projectId: string }) {
             clearProjectSearch();
             setSelection(null);
           }}
-          onExpand={() => openProposal(selectedNode)}
+          expansion={expansion(selectedNode.id)}
+          onExpand={() => openProposal(selectedNode.id)}
         />
       )}
       {editor === "add" && <AddNodeDialog
@@ -290,16 +308,16 @@ export function GraphWorkspace({ projectId }: { projectId: string }) {
       {proposalTarget && (
         <ProposalDialog
           projectId={projectId}
-          target={currentGraph.nodes.find((node) => node.id === proposalTarget.id) ?? proposalTarget}
-          running={proposalRunning}
-          onRunningChange={setProposalRunning}
+          target={proposalTarget}
+          suggestionId={proposal?.suggestionId}
+          review={expansion(proposalTarget.id).review}
           hasGoal={Boolean(project.data.goal)}
           isRoot={proposalTarget.id === rootId}
           nodes={currentGraph.nodes}
-          onClose={() => setProposalTarget(null)}
+          onClose={() => setProposal(null)}
           onAccepted={(count) => {
             toast.success(`Added ${count} ${count === 1 ? "prerequisite" : "prerequisites"}.`);
-            setProposalTarget(null);
+            setProposal(null);
           }}
         />
       )}

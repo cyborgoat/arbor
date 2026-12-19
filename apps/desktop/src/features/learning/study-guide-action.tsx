@@ -56,10 +56,13 @@ export function useStudyGuide({ projectId, nodeId, question }: GuideTarget) {
       toast.success("Study guide ready", { description: question });
     } catch (error) {
       const message = error instanceof Error ? error.message : "Arbor couldn’t generate this study guide.";
-      if (message === "Study guide cancelled.") {
+      const cause = error instanceof Error ? error.cause : null;
+      const detail = cause && typeof cause === "object" && "code" in cause && cause.code === "provider"
+        && "detail" in cause ? cause.detail : null;
+      if (detail === "cancelled") {
         endStudyGuidePending(nodeId, input.runId, { outcome: "cancelled" });
       } else {
-        endStudyGuidePending(nodeId, input.runId, { outcome: "failed", message });
+        endStudyGuidePending(nodeId, input.runId, { outcome: "failed", message, needsSettings: detail === "notConfigured" });
         toast.error(message, { description: question });
       }
     }

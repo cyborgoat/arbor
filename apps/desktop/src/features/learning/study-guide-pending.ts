@@ -1,23 +1,10 @@
 import type { StudyGuideEvent } from "@/lib/study-guides.gen";
+import { recordGeneration, type GenerationRun, type GuideOutcome } from "./generation-history";
 
-type StudyGuideRun = {
-  projectId: string;
-  nodeId: string;
-  runId: string;
-  question: string;
-};
-
-export type PendingStudyGuide = StudyGuideRun & {
+export type PendingStudyGuide = GenerationRun & {
   status: string;
   summary?: string;
 };
-
-export type GuideOutcome =
-  | { outcome: "ready"; fileId: string }
-  | { outcome: "failed"; message: string }
-  | { outcome: "cancelled" };
-
-export type FinishedStudyGuide = StudyGuideRun & GuideOutcome;
 
 export function studyGuideEventLabel(event: StudyGuideEvent): string {
   switch (event.type) {
@@ -39,8 +26,6 @@ export function studyGuideEventLabel(event: StudyGuideEvent): string {
 }
 
 const pendingByNode = new Map<string, PendingStudyGuide>();
-const historyByProject = new Map<string, readonly FinishedStudyGuide[]>();
-const emptyHistory: readonly FinishedStudyGuide[] = [];
 const listeners = new Set<() => void>();
 let snapshot: ReadonlyMap<string, PendingStudyGuide> = new Map();
 
@@ -49,7 +34,7 @@ function emit() {
   for (const listener of listeners) listener();
 }
 
-export function beginStudyGuidePending(entry: StudyGuideRun) {
+export function beginStudyGuidePending(entry: GenerationRun) {
   if (pendingByNode.has(entry.nodeId)) return false;
   pendingByNode.set(entry.nodeId, { ...entry, status: "Preparing…" });
   emit();
@@ -74,18 +59,9 @@ export function endStudyGuidePending(nodeId: string, runId: string, result: Guid
   const current = pendingByNode.get(nodeId);
   if (!current || current.runId !== runId) return;
   const { projectId, question } = current;
-  const finished = { projectId, nodeId, runId, question, ...result };
-  historyByProject.set(projectId, [finished, ...getStudyGuideHistory(projectId)].slice(0, 20));
   pendingByNode.delete(nodeId);
   emit();
-}
-
-export function getStudyGuideHistory(projectId: string) {
-  return historyByProject.get(projectId) ?? emptyHistory;
-}
-
-export function clearStudyGuideHistory(projectId: string) {
-  if (historyByProject.delete(projectId)) emit();
+  recordGeneration({ kind: "guide", projectId, nodeId, runId, question, ...result });
 }
 
 export function getStudyGuidePending(nodeId: string): PendingStudyGuide | undefined {

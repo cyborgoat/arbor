@@ -1,8 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { clearGenerationHistory, getGenerationHistory } from "./generation-history";
 import {
   beginStudyGuidePending,
-  clearStudyGuideHistory,
-  getStudyGuideHistory,
   endStudyGuidePending,
   getStudyGuidePending,
   getStudyGuidePendingSnapshot,
@@ -14,7 +13,7 @@ afterEach(() => {
   for (const [nodeId, entry] of getStudyGuidePendingSnapshot()) {
     endStudyGuidePending(nodeId, entry.runId, { outcome: "cancelled" });
   }
-  for (const project of ["p", "p1", "p2"]) clearStudyGuideHistory(project);
+  for (const project of ["p", "p1", "p2"]) clearGenerationHistory(project);
 });
 
 describe("study-guide-pending", () => {
@@ -54,7 +53,7 @@ describe("study-guide-pending", () => {
   it("ignores end for a mismatched run id", () => {
     beginStudyGuidePending({ projectId: "p1", question: "Gravity?", nodeId: "n1", runId: "r1" });
     endStudyGuidePending("n1", "other", { outcome: "cancelled" });
-    expect(getStudyGuideHistory("p1")).toHaveLength(0);
+    expect(getGenerationHistory("p1")).toHaveLength(0);
     expect(getStudyGuidePending("n1")?.runId).toBe("r1");
   });
 
@@ -81,13 +80,13 @@ describe("study-guide-pending", () => {
     beginStudyGuidePending({ ...a, runId: "4" });
     endStudyGuidePending("a", "1", { outcome: "cancelled" });
     endStudyGuidePending("a", "4", { outcome: "ready", fileId: "file" });
-    expect(getStudyGuideHistory("p1")).toEqual([
-      { ...a, runId: "4", outcome: "ready", fileId: "file" },
-      { ...a, outcome: "failed", message: "Timeout" },
+    expect(getGenerationHistory("p1")).toEqual([
+      { ...a, kind: "guide", runId: "4", outcome: "ready", fileId: "file" },
+      { ...a, kind: "guide", outcome: "failed", message: "Timeout" },
     ]);
-    clearStudyGuideHistory("p1");
-    expect(getStudyGuideHistory("p1")).toHaveLength(0);
-    expect(getStudyGuideHistory("p2")[0].outcome).toBe("cancelled");
+    clearGenerationHistory("p1");
+    expect(getGenerationHistory("p1")).toHaveLength(0);
+    expect(getGenerationHistory("p2")[0].outcome).toBe("cancelled");
     expect(getStudyGuidePending("b")?.runId).toBe("2");
   });
 
@@ -98,7 +97,7 @@ describe("study-guide-pending", () => {
       updateStudyGuidePendingStatus("a", runId, { type: "preview", summary: "Draft" });
       endStudyGuidePending("a", runId, { outcome: "cancelled" });
     }
-    const history = getStudyGuideHistory("p");
+    const history = getGenerationHistory("p");
     expect(history).toHaveLength(20);
     expect(history[0].runId).toBe("20");
     expect(history[0]).not.toHaveProperty("summary");

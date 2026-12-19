@@ -2,6 +2,8 @@ import { projectMaterials } from "@/features/materials/material-queries";
 import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 import { projects } from "@/lib/project-ipc";
 import type { UpdateProjectInput } from "@/lib/projects.gen";
+import { clearGenerationHistory } from "@/features/learning/generation-history";
+import { removeQuestionTarget } from "@/features/graph/question-generation";
 import { graphQuery } from "@/features/graph/queries";
 
 export const projectList = queryOptions({
@@ -50,6 +52,8 @@ export function useDeleteProject() {
   return useMutation({
     mutationFn: (id: string) => projects.remove(id),
     onSuccess: (_, deletedId) => {
+      removeQuestionTarget(deletedId);
+      clearGenerationHistory(deletedId);
       client.removeQueries({ queryKey: projectDetails(deletedId).queryKey });
       client.removeQueries({ queryKey: projectSetup(deletedId).queryKey });
       client.removeQueries({ queryKey: graphQuery(deletedId).queryKey });

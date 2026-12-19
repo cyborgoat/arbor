@@ -65,13 +65,21 @@ impl ProjectStore {
         let transaction = self
             .0
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        check_revision(
+        // A sibling may have finished while the provider was working. Rebuild
+        // candidates against the current graph only if the prompt is unchanged.
+        let current = current_context(
             &transaction,
             context.project_id,
             context.target_node_id,
-            context.revision,
             context.for_setup,
         )?;
+        if current.question != context.question
+            || current.goal != context.goal
+            || current.is_root != context.is_root
+            || (context.for_setup && current.revision != context.revision)
+        {
+            return Err(ProposalError::Stale);
+        }
 
         let project = context.project_id.to_string();
         let target = context.target_node_id.to_string();
@@ -107,7 +115,7 @@ impl ProjectStore {
         transaction.execute(
             "INSERT INTO graph_proposals (id, project_id, target_node_id, base_revision, model, suggestions_json, created_at, for_setup)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
-            params![id, project, target, context.revision, model, json, utc_now()?, context.for_setup],
+            params![id, project, target, current.revision, model, json, utc_now()?, context.for_setup],
         )?;
         transaction.commit()?;
         Ok(GraphProposal { id, suggestions })
@@ -125,6 +133,24 @@ impl ProjectStore {
         &mut self,
         input: AcceptProposalInput,
     ) -> Result<AcceptProposalResult, ProposalError> {
+        self.apply_proposal(input, false)
+    }
+
+    pub(crate) fn accept_one_suggestion(
+        &mut self,
+        input: AcceptProposalInput,
+    ) -> Result<AcceptProposalResult, ProposalError> {
+        if input.decisions.len() != 1 {
+            return Err(ProposalError::InvalidDecision);
+        }
+        self.apply_proposal(input, true)
+    }
+
+    fn apply_proposal(
+        &mut self,
+        input: AcceptProposalInput,
+        keep_remaining: bool,
+    ) -> Result<AcceptProposalResult, ProposalError> {
         let id =
             Uuid::parse_str(&input.proposal_id).map_err(|_| ProposalError::ProposalNotFound)?;
         if !(1..=MAX_SUGGESTIONS).contains(&input.decisions.len()) {
@@ -134,23 +160,50 @@ impl ProjectStore {
             .0
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
         let staged = read_proposal(&transaction, id)?;
+        let suggestions: Vec<GraphSuggestion> =
+            serde_json::from_str(&staged.suggestions).map_err(|_| ProposalError::Storage)?;
+        // The consumed suggestion's Rust-generated UUID identifies the remaining
+        // preview. Retrying the same decision returns the same continuation.
+        let remaining_proposal_id = if keep_remaining {
+            if staged.for_setup {
+                return Err(ProposalError::InvalidDecision);
+            }
+            let selected = input.decisions[0].suggestion_id();
+            let suggestion = suggestions
+                .iter()
+                .find(|s| s.id == selected)
+                .ok_or(ProposalError::InvalidDecision)?;
+            if suggestions.len() < 2 {
+                return Err(ProposalError::InvalidDecision);
+            }
+            Some(suggestion.id.clone())
+        } else {
+            None
+        };
         if let Some(count) = staged.accepted_count {
+            if let Some(next_id) = &remaining_proposal_id {
+                let pending: bool = transaction.query_row(
+                    "SELECT EXISTS(SELECT 1 FROM graph_proposals
+                     WHERE id = ?1 AND project_id = ?2 AND target_node_id = ?3 AND accepted_count IS NULL)",
+                    params![next_id, staged.project_id, staged.target_id],
+                    |row| row.get(0),
+                )?;
+                if !pending {
+                    return Err(ProposalError::Stale);
+                }
+            }
             return Ok(AcceptProposalResult {
                 accepted_count: count,
                 created_node_ids: Vec::new(),
+                remaining_proposal_id,
             });
         }
         let project_id = Uuid::parse_str(&staged.project_id).map_err(|_| ProposalError::Storage)?;
         let target_id = Uuid::parse_str(&staged.target_id).map_err(|_| ProposalError::Storage)?;
-        check_revision(
-            &transaction,
-            project_id,
-            target_id,
-            staged.revision,
-            staged.for_setup,
-        )?;
-        let suggestions: Vec<GraphSuggestion> =
-            serde_json::from_str(&staged.suggestions).map_err(|_| ProposalError::Storage)?;
+        let current = current_context(&transaction, project_id, target_id, staged.for_setup)?;
+        if current.revision != staged.revision {
+            return Err(ProposalError::Stale);
+        }
         let mut known_questions = project_questions(&transaction, &staged.project_id)?
             .into_iter()
             .map(|(_, question)| normalize_question(&question))
@@ -221,10 +274,36 @@ impl ProjectStore {
             "UPDATE graph_proposals SET accepted_count = ?1 WHERE id = ?2",
             params![count, id.to_string()],
         )?;
+        if !staged.for_setup {
+            // Approval only adds nodes and links. Keep peer previews from this
+            // exact revision usable. Each approval still checks live duplicates,
+            // membership and cycles. Never revive an already stale preview.
+            transaction.execute(
+                "UPDATE graph_proposals
+                 SET base_revision = (SELECT graph_revision FROM projects WHERE id = ?1)
+                 WHERE project_id = ?1 AND base_revision = ?2 AND target_node_id != ?3
+                   AND accepted_count IS NULL AND for_setup = 0",
+                params![staged.project_id, staged.revision, staged.target_id],
+            )?;
+        }
+        if let Some(next_id) = &remaining_proposal_id {
+            let remaining: Vec<_> = suggestions
+                .iter()
+                .filter(|item| item.id != *next_id)
+                .collect();
+            let json = serde_json::to_string(&remaining).map_err(|_| ProposalError::Storage)?;
+            transaction.execute(
+                "INSERT INTO graph_proposals (id, project_id, target_node_id, base_revision, model, suggestions_json, created_at, for_setup)
+                 SELECT ?1, g.project_id, g.target_node_id, p.graph_revision, g.model, ?2, ?3, 0
+                 FROM graph_proposals g JOIN projects p ON p.id = g.project_id WHERE g.id = ?4",
+                params![next_id, json, now, id.to_string()],
+            )?;
+        }
         transaction.commit()?;
         Ok(AcceptProposalResult {
             accepted_count: count,
             created_node_ids,
+            remaining_proposal_id,
         })
     }
 }
@@ -264,22 +343,18 @@ fn read_context(
     })
 }
 
-fn check_revision(
+fn current_context(
     connection: &Connection,
     project: Uuid,
     target: Uuid,
-    expected: i64,
     for_setup: bool,
-) -> Result<(), ProposalError> {
-    match read_context(connection, project, target) {
-        Ok(context) if context.revision == expected => {
-            check_setup_phase(connection, &context, for_setup)
-        }
-        Ok(_) | Err(ProposalError::ProjectNotFound | ProposalError::TargetNotFound) => {
-            Err(ProposalError::Stale)
-        }
-        Err(error) => Err(error),
-    }
+) -> Result<ProposalContext, ProposalError> {
+    let context = read_context(connection, project, target).map_err(|error| match error {
+        ProposalError::ProjectNotFound | ProposalError::TargetNotFound => ProposalError::Stale,
+        other => other,
+    })?;
+    check_setup_phase(connection, &context, for_setup)?;
+    Ok(context)
 }
 
 struct StagedProposal {
@@ -710,6 +785,142 @@ mod tests {
                 .iter()
                 .any(|edge| edge.to_node_id == target && edge.from_node_id == prerequisite.id)
         );
+    }
+
+    #[test]
+    fn single_approval_keeps_only_other_suggestions_and_retries_safely() {
+        let directory = tempfile::tempdir().unwrap();
+        let mut store = ProjectStore::open(&directory.path().join("arbor.sqlite3")).unwrap();
+        let project = project(&mut store);
+        let snapshot = context(&store, &project, &project.root.id);
+        let questions = [
+            "What is a vector?",
+            "What is a matrix?",
+            "What is a tensor?",
+            "What is a scalar?",
+        ];
+        let proposal = store
+            .stage_graph_proposal(Uuid::new_v4(), &snapshot, "fixture", output(&questions))
+            .unwrap();
+        let choose = |id: &str, index: usize| AcceptProposalInput {
+            proposal_id: id.to_owned(),
+            decisions: vec![new_question(&proposal, index, questions[index])],
+        };
+        let first = store
+            .accept_one_suggestion(choose(&proposal.id, 1))
+            .unwrap();
+        assert_eq!(first.created_node_ids.len(), 1);
+        let retry = store
+            .accept_one_suggestion(choose(&proposal.id, 1))
+            .unwrap();
+        assert_eq!(retry.remaining_proposal_id, first.remaining_proposal_id);
+        assert!(retry.created_node_ids.is_empty());
+        assert_eq!(
+            store.accept_one_suggestion(choose(&proposal.id, 0)),
+            Err(ProposalError::Stale)
+        );
+        let next = first.remaining_proposal_id.unwrap();
+        assert_eq!(
+            store.accept_one_suggestion(choose(&next, 1)),
+            Err(ProposalError::InvalidDecision)
+        );
+        assert_eq!(store.get_graph(&project.id).unwrap().nodes.len(), 2);
+        let second = store.accept_one_suggestion(choose(&next, 3)).unwrap();
+        let last = store
+            .accept_graph_proposal(choose(&second.remaining_proposal_id.unwrap(), 0))
+            .unwrap();
+        assert!(last.remaining_proposal_id.is_none());
+        let graph = store.get_graph(&project.id).unwrap();
+        assert_eq!(graph.nodes.len(), 4);
+        assert_eq!(graph.edges.len(), 3);
+        assert!(!graph.nodes.iter().any(|node| node.question == questions[2]));
+    }
+
+    #[test]
+    fn concurrent_previews_survive_sibling_approval_and_recheck_duplicates() {
+        let directory = tempfile::tempdir().unwrap();
+        let mut store = ProjectStore::open(&directory.path().join("arbor.sqlite3")).unwrap();
+        let project = project(&mut store);
+        let a = manual_node(&mut store, &project, "What is attention?");
+        let b = manual_node(&mut store, &project, "What is a transformer layer?");
+        let root = context(&store, &project, &project.root.id);
+        let first = context(&store, &project, &a);
+        let second = context(&store, &project, &b);
+        let stage = |store: &mut ProjectStore, snapshot: &ProposalContext| {
+            store
+                .stage_graph_proposal(
+                    Uuid::new_v4(),
+                    snapshot,
+                    "fixture",
+                    output(&[
+                        "What is a vector?",
+                        "What is a matrix?",
+                        "What is a tensor?",
+                        "What is a scalar?",
+                    ]),
+                )
+                .unwrap()
+        };
+        let approve = |store: &mut ProjectStore, preview: &GraphProposal, index: usize| {
+            store.accept_graph_proposal(AcceptProposalInput {
+                proposal_id: preview.id.clone(),
+                decisions: vec![new_question(
+                    preview,
+                    index,
+                    &preview.suggestions[index].question,
+                )],
+            })
+        };
+        let first = stage(&mut store, &first);
+        let second = stage(&mut store, &second);
+        approve(&mut store, &second, 0).unwrap();
+        // The root response arrives after the second request was accepted.
+        let root = stage(&mut store, &root);
+        assert!(root.suggestions[0].candidates[0].exact);
+        assert_eq!(
+            approve(&mut store, &first, 0),
+            Err(ProposalError::DuplicateQuestion)
+        );
+        approve(&mut store, &first, 1).unwrap();
+        approve(&mut store, &root, 2).unwrap();
+        let graph = store.get_graph(&project.id).unwrap();
+        assert_eq!(graph.nodes.len(), 6);
+        assert_eq!(graph.edges.len(), 3);
+    }
+
+    #[test]
+    fn concurrent_reuse_cannot_close_a_cycle() {
+        let directory = tempfile::tempdir().unwrap();
+        let mut store = ProjectStore::open(&directory.path().join("arbor.sqlite3")).unwrap();
+        let project = project(&mut store);
+        let a = manual_node(&mut store, &project, "First?");
+        let b = manual_node(&mut store, &project, "Second?");
+        let mut reuse = |target: &str, question: &str, candidate: &str| {
+            let snapshot = context(&store, &project, target);
+            let preview = store
+                .stage_graph_proposal(
+                    Uuid::new_v4(),
+                    &snapshot,
+                    "fixture",
+                    output(&[question, "Another question?"]),
+                )
+                .unwrap();
+            AcceptProposalInput {
+                proposal_id: preview.id,
+                decisions: vec![ProposalDecision::Reuse {
+                    suggestion_id: preview.suggestions[0].id.clone(),
+                    node_id: candidate.into(),
+                }],
+            }
+        };
+        let first = reuse(&a, "Second?", &b);
+        let second = reuse(&b, "First?", &a);
+        store.accept_graph_proposal(first).unwrap();
+        assert_eq!(
+            store.accept_graph_proposal(second),
+            Err(ProposalError::Cycle)
+        );
+        assert_eq!(store.get_graph(&project.id).unwrap().edges.len(), 1);
     }
 
     #[test]

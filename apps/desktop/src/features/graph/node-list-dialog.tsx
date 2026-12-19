@@ -15,6 +15,7 @@ import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui
 import { StudyGuideItem } from "@/features/learning/study-guide-action";
 import { masteryLabel } from "@/features/learning/mastery";
 import type { Node } from "@/lib/graph.gen";
+import { GenerationHint } from "./generation-hint";
 
 interface NodeListDialogProps {
   nodes: Node[];
@@ -86,6 +87,9 @@ export function NodeListDialog({
                 />
               ))}
             </CommandList>
+            <div className="mx-5 empty:hidden">
+              <GenerationHint projectId={guideProjectId} />
+            </div>
             <StudyGuideFooter />
           </Command>
         </DialogContent>

@@ -5,10 +5,12 @@ import type { Node } from "@/lib/graph.gen";
 import { ActionMenu, ActionMenuItem, ActionMenuSeparator } from "@/components/ui/action-menu";
 import { IconButton } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
-import { LearningAction } from "@/features/learning/learning-action";
+import { LearningAction, LearningProgress } from "@/features/learning/learning-action";
 import { StudyGuideAction, StudyGuidePreview } from "@/features/learning/study-guide-action";
 import { NodeLearning } from "@/features/learning/node-learning";
 import { nodeAnswerKey } from "@/features/learning/queries";
+import { GenerationHint } from "./generation-hint";
+import { cancelQuestions, type QuestionAction } from "./question-generation";
 import { NodeAttachments, NodeFileList } from "./node-attachments";
 
 export type NodeDetailsSection = "mastery" | "materials";
@@ -28,14 +30,16 @@ interface NodeDetailsDialogProps {
   onSetCenter: () => void;
   onDelete: () => void;
   onClose: () => void;
+  expansion: QuestionAction;
   onExpand: () => void;
 }
 
 export function NodeDetailsDialog({
   projectId, node, goal, isRoot, isCenter, canSetCenter, arranging, arrangementError, section,
-  deleting, deleteError, onSetCenter, onDelete, onClose, onExpand,
+  deleting, deleteError, onSetCenter, onDelete, onClose, expansion, onExpand,
 }: NodeDetailsDialogProps) {
   const [managingFiles, setManagingFiles] = useState(section === "materials");
+  const { running } = expansion;
   const NodeIcon = isRoot ? Sprout : CircleHelp;
   const questionRef = useRef<HTMLHeadingElement>(null);
   const isSavingAnswer = useIsMutating({ mutationKey: nodeAnswerKey(node.id) }) > 0;
@@ -109,16 +113,24 @@ export function NodeDetailsDialog({
             {arrangementError && <p role="alert" className="text-xs text-destructive">{arrangementError.message}</p>}
             {deleteError && <p role="alert" className="text-xs text-destructive">{deleteError.message}</p>}
           </div>
+          <GenerationHint projectId={projectId} nodeId={node.id} expanding={Boolean(running)} />
           <StudyGuidePreview nodeId={node.id} />
           {!managingFiles && (
             <NodeLearning
               nodeId={node.id}
               guideAction={<StudyGuideAction projectId={projectId} nodeId={node.id} question={node.question} disabled={deleting} />}
-              expandAction={
-                <LearningAction icon={GitFork} onClick={onExpand} disabled={deleting}>
-                  {isRoot ? "Generate questions" : "Expand question"}
+              expandAction={running ? (
+                <LearningProgress
+                  status={expansion.label}
+                  cancelLabel="Cancel question generation"
+                  cancelling={running.cancelling}
+                  onCancel={() => void cancelQuestions(running.runId)}
+                />
+              ) : (
+                <LearningAction icon={GitFork} onClick={onExpand} disabled={deleting || expansion.disabled}>
+                  {expansion.label}
                 </LearningAction>
-              }
+              )}
             />
           )}
           {managingFiles ? (

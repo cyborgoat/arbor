@@ -197,6 +197,7 @@ pub(crate) struct AcceptProposalInput {
 pub(crate) struct AcceptProposalResult {
     pub accepted_count: u32,
     pub created_node_ids: Vec<String>,
+    pub remaining_proposal_id: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]

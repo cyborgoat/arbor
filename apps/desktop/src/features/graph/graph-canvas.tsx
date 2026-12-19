@@ -21,13 +21,17 @@ import { assessmentKey } from "@/features/learning/queries";
 import { getStudyGuidePendingSnapshot, subscribeStudyGuidePending } from "@/features/learning/study-guide-pending";
 import { projectMaterials } from "@/features/materials/material-queries";
 import { useAppPreferences } from "@/features/settings/preferences";
-import type { NodePosition, ProjectGraph } from "@/lib/graph.gen";
+import type { ProjectGraph } from "@/lib/graph.gen";
 import { graphEdgeTypes, graphNodeTypes, toFlowEdges, toFlowNodes, type GraphEdge, type QuestionNode } from "./graph-elements";
+import { pendingQuestions, type PendingNode } from "./pending-questions";
+import { useQuestionTasks } from "./question-generation";
 import { GraphExpansionControls } from "./graph-expansion-controls";
 import { useGraphView } from "./graph-view";
 import { graphCardSize } from "./graph-geometry";
 import { clampGraphDepth, fullGraphView, getGraphDepths, getVisibleNodeIds } from "./graph-visibility";
 import { useDeleteEdge, useUpdateNodePosition } from "./queries";
+
+type CanvasNode = QuestionNode | PendingNode;
 
 const fitPadding = { top: 84, bottom: 68, x: 32 };
 
@@ -35,20 +39,20 @@ interface GraphCanvasProps {
   projectId: string;
   rootId: string;
   graph: ProjectGraph;
-  expandingNodeId?: string;
   selectedNodeId: string | null;
   dialogOpen: boolean;
   canArrange: boolean;
   arranging: boolean;
-  fitRequest: { centerNodeId: string; positions: NodePosition[] } | null;
+  fitRequest: number;
   onArrange: () => void;
   onNodeSelect: (nodeId: string | null) => void;
+  onReviewSuggestion: (targetId: string, suggestionId: string) => void;
   onCreateEdge: (from: string, to: string) => void;
 }
 
 export function GraphCanvas({
-  projectId, rootId, graph, expandingNodeId, selectedNodeId, dialogOpen, canArrange, arranging, fitRequest,
-  onArrange, onNodeSelect, onCreateEdge,
+  projectId, rootId, graph, selectedNodeId, dialogOpen, canArrange, arranging, fitRequest,
+  onArrange, onNodeSelect, onReviewSuggestion, onCreateEdge,
 }: GraphCanvasProps) {
   const depths = useMemo(() => getGraphDepths(graph), [graph]);
   const { showCanvasGrid } = useAppPreferences();
@@ -71,33 +75,41 @@ export function GraphCanvas({
 
   const { data: materials } = useQuery(projectMaterials(projectId));
   const graphNodes = useMemo(() => toFlowNodes(graph, rootId, materials), [graph, rootId, materials]);
-  const [nodes, setNodes, onNodesChange] = useNodesState(graphNodes);
+  const [nodes, setNodes, onNodesChange] = useNodesState<CanvasNode>(graphNodes);
   const guides = useSyncExternalStore(subscribeStudyGuidePending, getStudyGuidePendingSnapshot);
+  const { running, reviews } = useQuestionTasks();
+  const dragging = nodes.some((node) => node.dragging);
+  const previewAnchors = dragging ? nodes : graphNodes;
+  const preview = useMemo(() => pendingQuestions(
+    projectId, view.showSubnodes ? reviews : [], previewAnchors, visibleNodeIds,
+  ), [projectId, view.showSubnodes, reviews, previewAnchors, visibleNodeIds]);
+  const expanding = useMemo(() => new Set(running
+    .filter((run) => run.projectId === projectId && !run.removed)
+    .map((run) => run.nodeId)), [running, projectId]);
   const assessments = useMutationState({
     filters: { mutationKey: assessmentKey, status: "pending" },
     select: (mutation) => mutation.options.mutationKey?.[1],
   });
-  const canvasNodes = useMemo(() => nodes.map((node) => {
+  const canvasNodes = useMemo(() => nodes.map<CanvasNode>((node) => {
     if (!visibleNodeIds.has(node.id)) return { ...node, hidden: true, selected: false };
     const activity = [
       guides.has(node.id) && "Generating study guide",
       assessments.includes(node.id) && "Assessing answer",
-      expandingNodeId === node.id && "Generating prerequisites",
+      expanding.has(node.id) && "Generating questions",
     ].filter(Boolean).join(" · ");
-    if (!activity) return node;
+    if (!activity || node.type === "pending") return node;
     return { ...node, ariaLabel: `${node.ariaLabel} ${activity}.`, data: { ...node.data, activity } };
-  }), [nodes, visibleNodeIds, guides, assessments, expandingNodeId]);
-  const dragging = nodes.some((node) => node.dragging);
+  }).concat(preview.nodes), [nodes, visibleNodeIds, guides, assessments, expanding, preview.nodes]);
   const [hovered, setHovered] = useState<string | null>(null);
   const [focused, setFocused] = useState<string | null>(null);
   const highlight = selectedNodeId ?? hovered ?? focused;
   const graphEdges = useMemo(() => toFlowEdges(graph, highlight, dragging), [graph, highlight, dragging]);
   const [edges, setEdges, onEdgesChange] = useEdgesState(graphEdges);
   const canvasEdges = useMemo(() => edges.map((edge) =>
-    visibleEdgeIds.has(edge.id) ? edge : { ...edge, hidden: true, selected: false }), [edges, visibleEdgeIds]);
-  const [flow, setFlow] = useState<ReactFlowInstance<QuestionNode, GraphEdge>>();
-  const lastFit = useRef<typeof fitRequest | undefined>(initial ? null : undefined);
-  const previousCount = useRef(graph.nodes.length);
+    visibleEdgeIds.has(edge.id) ? edge : { ...edge, hidden: true, selected: false }).concat(preview.edges), [edges, visibleEdgeIds, preview.edges]);
+  const [flow, setFlow] = useState<ReactFlowInstance<CanvasNode, GraphEdge>>();
+  const lastFit = useRef(initial ? fitRequest : -1);
+  const previousPreviews = useRef(new Set<string>());
   const canvas = useRef<HTMLDivElement>(null);
   const updatePosition = useUpdateNodePosition(projectId);
   const deleteEdges = useDeleteEdge(projectId);
@@ -129,15 +141,15 @@ export function GraphCanvas({
     if (ids.length && !deleteEdges.isPending) deleteEdges.mutate(ids);
   }, [deleteEdges]);
 
-  const handleBeforeDelete: OnBeforeDelete<QuestionNode, GraphEdge> = useCallback(async ({ edges }) => {
+  const handleBeforeDelete: OnBeforeDelete<CanvasNode, GraphEdge> = useCallback(async ({ edges }) => {
     removeEdges(edges.filter((edge) => visibleEdgeIds.has(edge.id)).map((edge) => edge.id));
     return false;
   }, [removeEdges, visibleEdgeIds]);
 
-  const handleNodesChange: OnNodesChange<QuestionNode> = (changes) => {
+  const handleNodesChange: OnNodesChange<CanvasNode> = (changes) => {
     onNodesChange(changes);
     for (const change of changes) {
-      if (change.type === "position" && change.dragging === false && change.position) {
+      if (change.type === "position" && change.dragging === false && change.position && visibleNodeIds.has(change.id)) {
         updatePosition.mutate({
           projectId, nodeId: change.id, canvasX: change.position.x, canvasY: change.position.y,
         });
@@ -147,24 +159,23 @@ export function GraphCanvas({
 
   useEffect(() => {
     if (!flow || !canvas.current) return;
-    const addedNodes = graph.nodes.length > previousCount.current;
-    previousCount.current = graph.nodes.length;
-    if (!addedNodes && lastFit.current === fitRequest) return;
-    const { positions } = addedNodes ? graph : fitRequest ?? graph;
+    const newPreview = preview.nodes.some(({ id }) => !previousPreviews.current.has(id));
+    previousPreviews.current = new Set(preview.nodes.map(({ id }) => id));
+    if (!newPreview && lastFit.current === fitRequest) return;
     lastFit.current = fitRequest;
-    const visiblePositions = positions.filter(({ nodeId }) => visibleNodeIds.has(nodeId));
+    const visiblePositions = graph.positions.filter(({ nodeId }) => visibleNodeIds.has(nodeId));
     if (!visiblePositions.length) return;
-    const bounds = getNodesBounds(visiblePositions.map(({ nodeId, canvasX, canvasY }) => ({
+    const bounds = getNodesBounds([...preview.nodes, ...visiblePositions.map(({ nodeId, canvasX, canvasY }) => ({
       id: nodeId,
       ...graphCardSize,
       position: { x: canvasX, y: canvasY },
       data: {},
-    })));
+    }))]);
     const { clientWidth, clientHeight } = canvas.current;
     void flow.setViewport(getViewportForBounds(
       bounds, clientWidth, clientHeight, 0.15, 1.25, fitPadding,
     ));
-  }, [fitRequest, flow, graph, visibleNodeIds]);
+  }, [fitRequest, flow, graph, visibleNodeIds, preview.nodes]);
 
   const error = deleteEdges.error ?? updatePosition.error;
 
@@ -204,7 +215,9 @@ export function GraphCanvas({
         onMoveEnd={(_, viewport) => session?.remember({ viewport, filters: view })}
         onNodesChange={handleNodesChange}
         onEdgesChange={onEdgesChange}
-        onConnect={({ source, target }) => onCreateEdge(source, target)}
+        onConnect={({ source, target }) => {
+          if (visibleNodeIds.has(source) && visibleNodeIds.has(target)) onCreateEdge(source, target);
+        }}
         onBeforeDelete={handleBeforeDelete}
         deleteKeyCode={dialogOpen ? null : ["Backspace", "Delete"]}
         onNodeMouseEnter={(_, node) => setHovered(node.id)}
@@ -212,7 +225,8 @@ export function GraphCanvas({
         onNodeClick={(event, node) => {
           setHovered(null);
           if (event.currentTarget instanceof HTMLElement) event.currentTarget.focus({ preventScroll: true });
-          onNodeSelect(node.id);
+          if (node.type === "pending") onReviewSuggestion(node.data.targetId, node.data.suggestionId);
+          else onNodeSelect(node.id);
         }}
         onNodeContextMenu={(event) => {
           if (event.defaultPrevented) return;

@@ -8,6 +8,7 @@ import type {
   UpdateNodePositionInput,
 } from "@/lib/graph.gen";
 import { invalidateMaterials } from "@/features/materials/material-queries";
+import { removeQuestionTarget } from "./question-generation";
 import type { Arrangement } from "./graph-layout";
 
 export const graphPositionKey = (projectId: string) => ["graph-position", projectId] as const;
@@ -78,7 +79,6 @@ export function useSaveGraphLayout(projectId: string) {
         worker?.terminate();
       }
       await graphIpc.saveGraphLayout({ projectId, ...arrangement });
-      return { centerNodeId, positions: arrangement.positions };
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey }),
   });
@@ -90,6 +90,7 @@ export function useDeleteNode(projectId: string, onDeleted: (nodeId: string) => 
     mutationFn: ({ nodeId }: { nodeId: string }) =>
       graphIpc.deleteNode(projectId, nodeId),
     onSuccess: async (_, { nodeId }) => {
+      removeQuestionTarget(projectId, nodeId);
       const cache = queryClient.getMutationCache();
       for (const mutation of cache.findAll({ mutationKey: nodeAnswerKey(nodeId) })) {
         cache.remove(mutation);

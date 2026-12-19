@@ -4,7 +4,9 @@
 
 This supersedes the radial placement in [0006](0006-project-graph-arrangement.md) and [0007](0007-graph-centers-and-node-attachments.md). A bundled worker uses ELK to arrange prerequisites to the right of their dependents after starter question approval, on Arrange, and when changing the center. The graph expands from left to right, with arrows pointing back toward the questions each prerequisite unlocks. Related links stay outside the ranking calculation. The center remains the origin for coordinates and the reference for branch filters. The viewport fits the visible cards.
 
-Rust saves positions and prerequisite routes together using the existing optimistic checks. New prerequisites take free slots in the column to the right of the target without moving existing nodes. Reopening a project reads saved coordinates, including older vertical and radial layouts. No data migration is required.
+Rust saves positions and prerequisite routes together using the existing optimistic checks. New prerequisites take free slots to the right of the target until arrangement completes. Reopening a project reads saved coordinates, including older vertical and radial layouts. No data migration is required.
+
+The graph workspace also runs the worker after changes to node membership or links, including individual and batch approvals. Changes during a save are grouped into one follow-up arrangement using the latest graph and its current center. The viewport fits after the layout is saved. Manual moves, draft previews, learning updates and layout saves do not trigger arrangement. React Flow draws rounded orthogonal prerequisite paths while saved routes are unavailable.
 
 ## Guides
 

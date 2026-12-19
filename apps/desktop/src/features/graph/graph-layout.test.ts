@@ -1,8 +1,46 @@
 import { expect, it } from "vitest";
 import type { Edge, LayoutPoint, ProjectGraph } from "@/lib/graph.gen";
-import { graphCardSize } from "./graph-geometry";
+import { graphCardSize, graphStructureChanged } from "./graph-geometry";
 import { arrangeGraph } from "./graph-layout";
-import { toFlowNodes } from "./graph-elements";
+import { toFlowEdges, toFlowNodes } from "./graph-elements";
+
+it("rearranges after structural edits without looping on layout saves or undoing a drag", async () => {
+  const graph: ProjectGraph = {
+    centerNodeId: "topic",
+    nodes: ["topic", "a", "b"].map((id) => ({
+      id, question: id, notes: null, createdAt: "", updatedAt: "",
+      masteryLevel: 0, manualMasteryLevel: null, answerRevision: 0, masteryRevision: null,
+    })),
+    positions: ["topic", "a", "b"].map((nodeId) => ({ nodeId, canvasX: 0, canvasY: 0 })),
+    edges: ["a", "b"].map((id) => ({
+      id, fromNodeId: id, toNodeId: "topic", edgeType: "prerequisite", createdAt: "",
+    })),
+    layoutRoutes: [],
+  };
+  const before = { ...graph, nodes: graph.nodes.slice(0, 1), edges: [] };
+  expect(graphStructureChanged(before, graph)).toBe(true);
+  expect(graphStructureChanged(graph, before)).toBe(true);
+  const linked: ProjectGraph = { ...graph, edges: [...graph.edges, {
+    id: "ab", fromNodeId: "a", toNodeId: "b", edgeType: "related", createdAt: "",
+  }] };
+  expect(graphStructureChanged(graph, linked)).toBe(true);
+  expect(graphStructureChanged(linked, graph)).toBe(true);
+  expect(graphStructureChanged(graph, { ...graph, edges: graph.edges.map((edge) => ({ ...edge, edgeType: "related" })) })).toBe(true);
+
+  const { positions, routes } = await arrangeGraph(linked, linked.centerNodeId);
+  const saved = { ...linked, positions, layoutRoutes: routes };
+  expect(graphStructureChanged(linked, saved)).toBe(false);
+  expect(graphStructureChanged(saved, {
+    ...saved, centerNodeId: "a", positions: graph.positions, layoutRoutes: [],
+    nodes: saved.nodes.map((node) => ({ ...node, notes: "edit", masteryLevel: 2 })).reverse(),
+    edges: [...saved.edges].reverse(),
+  })).toBe(false);
+  const types = (value: ProjectGraph, dragging = false) => toFlowEdges(value, null, dragging).map((edge) => edge.type);
+  expect(types(linked)).toEqual(["smoothstep", "smoothstep", "floatingLink"]);
+  expect(types(saved, true)).toEqual(types(linked));
+  expect(types(saved)).toEqual(["prerequisiteRoute", "prerequisiteRoute", "floatingLink"]);
+  expect(routes.some((route) => route.points.length > 2)).toBe(true);
+});
 
 it("shows only the Markdown files linked to each card, including shared notes", () => {
   const graph: ProjectGraph = {

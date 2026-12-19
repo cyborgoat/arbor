@@ -48,12 +48,22 @@ Choose **Study guide** in the graph toolbar and search for a question. Select **
 
 Arbor runs one guide request per question. Different questions can generate in parallel. A spinner marks each active node on the graph. Choose **Progress** to see the current step or cancel the request. Notifications name the question when a guide finishes or fails. Generating or reading a guide leaves mastery unchanged.
 
-Open **Activity** in the graph toolbar to track running study guides, cancel individual requests, open saved guides, or retry after a failure or cancellation. Arbor keeps the last 20 finished requests per project until you quit. **Clear finished** removes that history and leaves running requests and saved files intact.
+### Generation activity
+
+Open **Activity** in the graph toolbar to track study guides and question generation together. Each request runs in the background after confirmation. You can cancel a running request, retry a failed or cancelled one, or open a saved guide. You can generate questions for different nodes at the same time, including the project topic. Each node can run one question request per project alongside a study guide.
+
+Close the node dialog or Activity panel and keep working. Arbor shows a notification with the question when each request finishes. If you close the main window during generation, choose **Keep running** to minimize Arbor. **Quit Arbor** stops unfinished requests and clears pending reviews.
+
+Pending questions appear beside the source question as dimmed cards with dashed connections when prerequisites are visible. Click a card to **Accept** or **Skip** just that question. The other suggestions stay available. Only accepted questions count toward learning progress.
+
+To review several together, choose **Review** in Activity or **Review questions** on the source node. Expand a row to see the explanation or edit the question. Choose **Accept** or **Skip** beside each suggestion, then choose **Add** to apply just the accepted questions. Exact matches start on **Skip**. Arbor tells you when accepting one will link an existing question. Closing the review keeps your choices and edits for this session. Skip every question to **Discard all**. If the graph has changed, Arbor may ask you to generate a fresh preview.
+
+Activity keeps the last 20 finished requests per project until you quit. **Clear finished** leaves running requests, pending reviews, and saved guides intact.
 
 ## Learning and project management
 
 - Select **Learning progress** in the sidebar for a breakdown by mastery level. Levels 3 (Applied) and 4 (Transferred) count toward progress, including manual changes. The total includes the project topic and all nodes hidden by graph filters. Use the question mark beside **Mastery** in node details to review the five levels.
-- Build and edit a graph offline with prerequisite and related links. Use **Find** or filter by depth, **Prerequisites**, and **Dependents**. **Arrange graph** places prerequisites to the right of each question. Arrows point back to the questions they unlock. Related links are dashed. Existing layouts stay in place until you arrange or change the center. Each card shows a mastery level and label. The project root has a **Topic** badge.
+- Build and edit a graph offline with prerequisite and related links. Use **Find** or filter by depth, **Prerequisites**, and **Dependents**. Adding or removing nodes or links automatically arranges the graph around its current center. Prerequisites appear to the right, with arrows pointing back to the questions they unlock. Related links are dashed. Drag cards to adjust their positions until the next structural edit, or choose **Arrange graph** to reset the layout. Each card shows a mastery level and label. The project root has a **Topic** badge.
 - Open a node to generate or read a guide, **Assess answer**, or **Expand question**. On the project topic, choose **Generate questions**. The **…** menu holds **Set as graph center** and **Delete node** when available.
 - Use **Create with AI** and confirm starter question generation. Edit or remove suggestions, answer each one or choose **I don’t know**, then choose **Initialize project**. Confirm the pending assessments to see progress and a summary of starter mastery. Skipped answers are recorded locally. Resume unfinished setup from **Recent projects**, go back from review to regenerate, or continue manually.
 - From **Recent projects**, open a project’s actions menu and choose **Export bundle** to save its graph, learning history, and attachments in a single `.arbor` file. Choose **Import project** to open a bundle offline. If the project already exists, keep both copies or replace the existing project. [Project bundle format](specs/adr/0008-project-bundles.md)

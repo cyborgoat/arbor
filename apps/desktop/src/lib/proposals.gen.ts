@@ -14,7 +14,7 @@ export type ProposalDecision = { "type": "create", suggestionId: string, questio
 
 export type AcceptProposalInput = { proposalId: string, decisions: Array<ProposalDecision>, };
 
-export type AcceptProposalResult = { acceptedCount: number, createdNodeIds: Array<string>, };
+export type AcceptProposalResult = { acceptedCount: number, createdNodeIds: Array<string>, remainingProposalId: string | null, };
 
 export type ProposalError = { "code": "provider", "detail": ProviderError } | { "code": "projectNotFound" } | { "code": "targetNotFound" } | { "code": "proposalNotFound" } | { "code": "inProgress" } | { "code": "stale" } | { "code": "invalidDecision" } | { "code": "duplicateQuestion" } | { "code": "duplicateLink" } | { "code": "cycle" } | { "code": "storage" };
 
