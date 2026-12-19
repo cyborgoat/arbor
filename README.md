@@ -4,7 +4,15 @@ Arbor is a local-first desktop workspace for self-directed learners. Start with 
 
 ## Download
 
-Get the [latest release](https://github.com/cyborgoat/arbor/releases/latest). On macOS, open the universal DMG and drag Arbor to Applications. On Windows x64, run the setup EXE. The macOS app is ad hoc signed and has not been notarized. The Windows installer is unsigned.
+Get the [latest release](https://github.com/cyborgoat/arbor/releases/latest). On Windows x64, run the setup EXE. The Windows installer is unsigned.
+
+### Install on macOS
+
+1. Open the universal DMG and drag **Arbor** to **Applications**.
+2. Open **Arbor** from your **Applications** folder.
+3. If macOS says it can’t verify Arbor, dismiss the alert. Only if you trust the download, open **System Settings → Privacy & Security**, scroll down to Arbor, click **Open Anyway**, and confirm.
+
+Arbor is ad hoc signed and hasn’t been notarized by Apple. If macOS reports damage or malware, stop and review [Apple’s safety guidance](https://support.apple.com/en-us/102445).
 
 ## Development requirements
 
@@ -123,6 +131,8 @@ pnpm desktop build --debug --no-bundle
 The macOS CI job checks frontend lint, types, tests and build, plus Rust formatting, Clippy, tests and IPC declarations. The Windows job tests Credential Manager and authenticated HTTP requests. Provider tests use local fixtures and require no API credentials. [Development commands](AGENTS.md) · [CI workflow](.github/workflows/checks.yml)
 
 ## Build installers
+
+The macOS installer displays its guide in Finder. To change the guide, edit [render.swift](apps/desktop/src-tauri/dmg/render.swift) and run `swift apps/desktop/src-tauri/dmg/render.swift` on macOS. Commit the regenerated `background.tiff` alongside the script. Keep the icon positions and window size aligned with [the installer configuration](apps/desktop/src-tauri/tauri.installer.conf.json).
 
 In GitHub, choose **Actions → Build installers → Run workflow** and select a branch. Pushing a tag matching `v*` also starts the [installer workflow](.github/workflows/installers.yml). Download and extract the desired archive from **Artifacts** on the completed run.
 

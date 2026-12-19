@@ -3,7 +3,13 @@
   "bundle": {
     "active": true,
     "macOS": {
-      "signingIdentity": "-"
+      "signingIdentity": "-",
+      "dmg": {
+        "background": "dmg/background.tiff",
+        "windowSize": { "width": 660, "height": 466 },
+        "appPosition": { "x": 176, "y": 164 },
+        "applicationFolderPosition": { "x": 484, "y": 164 }
+      }
     }
   }
 }

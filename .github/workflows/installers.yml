@@ -43,6 +43,8 @@ jobs:
       - name: Build installer
         env:
           RUSTUP_TOOLCHAIN: 1.96.0
+          # Run the Finder layout pass so the DMG includes the installation guide.
+          TAURI_BUNDLER_DMG_IGNORE_CI: ${{ runner.os == 'macOS' && 'true' || '' }}
         run: >-
           pnpm desktop build --ci
           --config src-tauri/tauri.installer.conf.json
