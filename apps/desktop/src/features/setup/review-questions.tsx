@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ArrowLeft, ArrowRight, Check, Trash2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, Pencil, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -62,18 +62,18 @@ export function ReviewQuestions({
         <ScrollPanel fill label="Starter questions" className="pr-0.5">
           <fieldset disabled={blocked} className="min-w-0">
             <legend className="sr-only">Starter questions</legend>
-            <ol className="grid gap-3 pb-1">
+            <ol className="space-y-6 px-1 py-2">
               {drafts.map(({ id, question, rationale }, index) => {
                 const normalized = normalizeQuestion(question);
                 const duplicate = normalized === normalizedRoot || normalizedDrafts.filter((item) => item === normalized).length > 1;
                 return (
                   <li
                     key={id}
-                    className="setup-question grid gap-2.5 rounded-2xl border border-border/85 bg-card px-4 py-4 shadow-xs transition-colors sm:px-5"
+                    className="setup-question grid gap-2"
                     style={{ animationDelay: `${index * 45}ms` }}
                   >
                     <div className="flex min-w-0 items-center gap-3">
-                      <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-accent text-sm font-semibold text-primary" aria-hidden="true">
+                      <span className="grid size-8 shrink-0 place-items-center text-sm font-medium tabular-nums text-muted-foreground" aria-hidden="true">
                         {index + 1}
                       </span>
                       <Input
@@ -119,7 +119,9 @@ export function ReviewQuestions({
           <Button type="submit" disabled={blocked || invalid}>
             Continue <ArrowRight className="size-4" aria-hidden="true" />
           </Button>
-          <Button type="button" variant="outline" disabled={blocked} onClick={finishManual}>Continue manually</Button>
+          <Button type="button" variant="outline" disabled={blocked} onClick={finishManual}>
+            <Pencil aria-hidden="true" /> Continue manually
+          </Button>
           <Badge variant={drafts.length > 0 ? "secondary" : "destructive"} role="status" className="ml-auto">
             {drafts.length > 0 && <Check className="size-3" aria-hidden="true" />}
             {drafts.length > 0 ? `${drafts.length} question${drafts.length === 1 ? "" : "s"}` : "Need at least one question."}

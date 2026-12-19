@@ -1,59 +1,44 @@
-import { Fragment, type ReactNode } from "react";
-import { ChevronRight } from "lucide-react";
+import type { ComponentProps, ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
 export type BreadcrumbItem = {
   label: string;
-  /** When set, replaces the plain label (use a typed `Link`). */
+  /** A typed router link for an ancestor page. */
   node?: ReactNode;
 };
 
-export function Breadcrumbs({
-  items,
-  className,
-}: {
-  items: BreadcrumbItem[];
-  className?: string;
-}) {
+export function Breadcrumbs({ items }: { items: BreadcrumbItem[] }) {
   return (
-    <nav aria-label="Breadcrumb" className={cn("min-w-0", className)}>
-      <ol className="flex min-w-0 flex-nowrap items-center gap-1 text-sm text-muted-foreground">
-        {items.map((item, index) => {
-          const isLast = index === items.length - 1;
-          const isFirst = index === 0;
+    <nav aria-label="Breadcrumb" className="min-w-0">
+      <ol className="-ml-1.5 flex min-w-0 items-center text-[13px] leading-5">
+        {items.map(({ label, node }, index) => {
+          const current = index === items.length - 1;
           return (
-            <Fragment key={`${item.label}-${index}`}>
-              {index > 0 && (
-                <li aria-hidden="true" className="shrink-0 text-muted-foreground/70">
-                  <ChevronRight className="size-3.5" />
-                </li>
+            <li
+              key={index}
+              className={cn(
+                "flex min-w-0 items-center",
+                !current && index === 0 && "shrink-0",
+                !current && index > 0 && "max-w-[38%] shrink-0",
               )}
-              <li
-                className={cn(
-                  "min-w-0",
-                  isFirst && "shrink-0",
-                  !isFirst && !isLast && "max-w-[8rem] sm:max-w-[12rem]",
-                  isLast && "max-w-[10rem] font-medium text-foreground sm:max-w-[14rem]",
-                )}
-              >
-                {isLast || !item.node ? (
-                  <span
-                    className="block truncate"
-                    aria-current={isLast ? "page" : undefined}
-                    title={item.label}
-                  >
-                    {item.label}
-                  </span>
-                ) : (
-                  <span
-                    className="block min-w-0 truncate [&_a]:block [&_a]:truncate [&_a]:rounded-sm [&_a]:transition-colors [&_a]:hover:text-primary"
-                    title={item.label}
-                  >
-                    {item.node}
-                  </span>
-                )}
-              </li>
-            </Fragment>
+            >
+              {index > 0 && (
+                <span aria-hidden="true" className="mx-1 shrink-0 select-none text-foreground/30">/</span>
+              )}
+              {current || !node ? (
+                <span
+                  aria-current={current ? "page" : undefined}
+                  title={label}
+                  className="min-w-0 truncate px-1.5 font-semibold tracking-[-0.01em] text-foreground"
+                >
+                  {label}
+                </span>
+              ) : (
+                <span className="min-w-0" title={label}>
+                  {node}
+                </span>
+              )}
+            </li>
           );
         })}
       </ol>
@@ -61,27 +46,37 @@ export function Breadcrumbs({
   );
 }
 
+export function HeaderBar({ className, ...props }: ComponentProps<"header">) {
+  return (
+    <header
+      className={cn("flex h-14 min-w-0 shrink-0 items-center gap-3 border-b border-divider px-4", className)}
+      {...props}
+    />
+  );
+}
+
 export function PageChrome({
   breadcrumbs,
   leading,
+  detail,
   actions,
   className,
 }: {
   breadcrumbs: BreadcrumbItem[];
   leading?: ReactNode;
+  detail?: ReactNode;
   actions?: ReactNode;
   className?: string;
 }) {
   return (
-    <header
-      className={cn(
-        "flex shrink-0 flex-nowrap items-center justify-between gap-3 border-b border-border/75 bg-card/80 px-4 py-3 backdrop-blur-md sm:px-6",
-        className,
-      )}
-    >
+    <HeaderBar className={cn("sticky top-0 z-20 bg-background", className)}>
       {leading}
-      <Breadcrumbs items={breadcrumbs} className="min-w-0 flex-1 overflow-hidden" />
-      {actions ? <div className="shrink-0">{actions}</div> : null}
-    </header>
+      {leading && <span aria-hidden="true" className="h-4 w-px shrink-0 bg-foreground/10" />}
+      <div className="min-w-0 flex-1">
+        <Breadcrumbs items={breadcrumbs} />
+        {detail}
+      </div>
+      {actions && <div className="flex shrink-0 items-center gap-1">{actions}</div>}
+    </HeaderBar>
   );
 }

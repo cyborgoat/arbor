@@ -78,7 +78,7 @@ function MermaidDiagram({ code }: { code: string }) {
     <div className="space-y-2">
       <div
         ref={hostRef}
-        className="arbor-mermaid overflow-x-auto rounded-xl border bg-card px-3 py-4 text-foreground"
+        className="arbor-mermaid overflow-x-auto bg-card px-3 py-4 text-foreground"
       />
       {error && (
         <p role="alert" className="text-xs text-destructive">

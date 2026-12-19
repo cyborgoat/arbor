@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { X } from "lucide-react";
+import { Check, X } from "lucide-react";
 import { toast } from "sonner";
 import {
   AlertDialog,
@@ -139,6 +139,7 @@ function EditProjectForm({
               Cancel
             </Button>
             <Button type="submit" size="compact" disabled={update.isPending || !title.trim()}>
+              <Check aria-hidden="true" />
               {update.isPending ? "Saving…" : "Save changes"}
             </Button>
           </DialogFooter>

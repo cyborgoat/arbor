@@ -17,7 +17,7 @@ export const searchErrorMessages: Record<SearchError, string> = {
   invalidUrl: "Enter an HTTP or HTTPS search API base URL without credentials, query parameters, or a fragment.",
   invalidLimits: "Check max results (1–10) and timeout (1–60 seconds).",
   invalidKey: "Enter a valid API key without spaces.",
-  keyEndpointChanged: "Enter a key for the new endpoint or remove the saved API key.",
+  keyEndpointChanged: "Enter a key for the new provider or URL, or remove the saved key.",
   credentialStore: "Arbor couldn’t access the system credential store.",
   credentialTooLong: "The API key and URL together are too long for Windows Credential Manager.",
   credentialMissing: "The saved search API key is unavailable. Re-enter it or remove it in settings.",

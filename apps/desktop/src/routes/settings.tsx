@@ -32,13 +32,13 @@ const shortcuts = [
 
 export function SettingsPage() {
   return (
-    <main className="page-enter mx-auto w-full max-w-[46rem] px-5 pt-8 pb-14 sm:px-8 sm:pt-10">
+    <main className="mx-auto w-full max-w-[46rem] px-5 pt-8 pb-14 sm:px-8 sm:pt-10">
       <h1 className="arbor-heading-page text-primary">Settings</h1>
       <p className="mt-1.5 mb-6 text-[15px] leading-relaxed text-muted-foreground">
         Manage AI providers, optional web search, workspace preferences, and local data.
       </p>
 
-      <Tabs defaultValue="providers" className="gap-5">
+      <Tabs defaultValue="providers" className="gap-8">
         <TabsList>
           <TabsTrigger value="providers">
             <Cpu className="size-3.5" aria-hidden="true" />
@@ -55,8 +55,9 @@ export function SettingsPage() {
         </TabsList>
 
         <TabsContent value="providers">
-          <div className="space-y-5">
+          <div className="space-y-6">
             <ProviderSettingsPanel />
+            <Separator />
             <SearchSettingsPanel />
           </div>
         </TabsContent>
@@ -77,15 +78,16 @@ function WorkspaceSettingsTab() {
   const prefs = useAppPreferences();
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       <ProjectFolderSettings />
+      <Separator />
       <Card>
         <CardHeader>
           <CardTitle>Project & canvas</CardTitle>
           <CardDescription>Customize how new projects start and how the graph canvas behaves.</CardDescription>
         </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/75 bg-muted/25 px-4 py-3">
+        <CardContent className="space-y-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="space-y-0.5">
               <Label htmlFor="default-project-mode">Default project creation</Label>
               <p className="text-xs text-muted-foreground">
@@ -109,7 +111,7 @@ function WorkspaceSettingsTab() {
             </Select>
           </div>
 
-          <div className="flex items-center justify-between gap-4 rounded-xl border border-border/75 bg-muted/25 px-4 py-3">
+          <div className="flex items-center justify-between gap-4">
             <div className="space-y-0.5">
               <Label htmlFor="show-canvas-grid" className="cursor-pointer">Canvas dot grid</Label>
               <p className="text-xs text-muted-foreground">
@@ -123,7 +125,7 @@ function WorkspaceSettingsTab() {
             />
           </div>
 
-          <div className="flex items-center justify-between gap-4 rounded-xl border border-border/75 bg-muted/25 px-4 py-3">
+          <div className="flex items-center justify-between gap-4">
             <div className="space-y-0.5">
               <Label htmlFor="reduced-motion" className="cursor-pointer">Reduce motion</Label>
               <p className="text-xs text-muted-foreground">
@@ -160,7 +162,7 @@ function DataAndAboutTab() {
   const profiles = useQuery(providerProfilesQuery);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
@@ -172,14 +174,14 @@ function DataAndAboutTab() {
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="rounded-xl border border-border/75 bg-muted/25 px-4 py-3">
+          <div className="flex items-center gap-12 py-1">
+            <div>
               <p className="text-xs font-medium text-muted-foreground">Saved projects</p>
               <p className="mt-1 text-2xl font-semibold tabular-nums text-foreground">
                 {projects.data ? projects.data.length : "—"}
               </p>
             </div>
-            <div className="rounded-xl border border-border/75 bg-muted/25 px-4 py-3">
+            <div>
               <p className="text-xs font-medium text-muted-foreground">AI provider profiles</p>
               <p className="mt-1 text-2xl font-semibold tabular-nums text-foreground">
                 {profiles.data ? profiles.data.length : "—"}
@@ -192,6 +194,7 @@ function DataAndAboutTab() {
         </CardContent>
       </Card>
 
+      <Separator />
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
@@ -200,12 +203,12 @@ function DataAndAboutTab() {
           </CardTitle>
         </CardHeader>
         <CardContent>
-          <dl className="divide-y divide-border/75 rounded-xl border border-border/80">
+          <dl className="space-y-1.5">
             {shortcuts.map(({ keys, label }) => (
-              <div key={keys} className="flex items-center justify-between gap-4 px-3.5 py-2.5 text-sm">
+              <div key={keys} className="flex items-center justify-between gap-4 py-1 text-sm">
                 <dt className="text-foreground/90">{label}</dt>
                 <dd>
-                  <kbd className="rounded-md border border-border bg-muted px-2 py-0.5 font-mono text-[11px] font-medium text-muted-foreground">
+                  <kbd className="rounded-md bg-muted px-2 py-0.5 font-mono text-[11px] font-medium text-muted-foreground">
                     {keys}
                   </kbd>
                 </dd>
@@ -215,8 +218,9 @@ function DataAndAboutTab() {
         </CardContent>
       </Card>
 
+      <Separator />
       <Card>
-        <CardContent className="flex flex-wrap items-center justify-between gap-3 pt-5">
+        <CardContent className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <img src="/arbor-icon.svg" alt="" width={32} height={32} className="size-8 shrink-0" />
             <div>

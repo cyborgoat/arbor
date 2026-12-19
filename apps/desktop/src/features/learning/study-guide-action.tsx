@@ -1,8 +1,9 @@
 import { useState, useSyncExternalStore } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { BookOpen, BookPlus, LoaderCircle, Plus } from "lucide-react";
+import { BookOpen, BookPlus, LoaderCircle, RotateCw } from "lucide-react";
 import { toast } from "sonner";
+import { buttonVariants } from "@/components/ui/button";
 import { CommandItem } from "@/components/ui/command";
 import { invalidateMaterials, projectMaterials } from "@/features/materials/material-queries";
 import { RequestConfirmation } from "@/features/settings/request-confirmation";
@@ -115,7 +116,7 @@ export function StudyGuideAction({ disabled, ...node }: GuideTarget & { disabled
   }
   return (
     <>
-      <LearningAction icon={guide ? BookOpen : BookPlus} disabled={disabled || loading} onClick={activate}>
+      <LearningAction icon={error ? RotateCw : guide ? BookOpen : BookPlus} disabled={disabled || loading} onClick={activate}>
         {loading ? "Checking study guide…" : error ? "Retry loading guide" : `${label} study guide`}
       </LearningAction>
       {confirmation}
@@ -129,7 +130,7 @@ export function StudyGuideItem({ onShowProgress, ...node }: GuideTarget & {
   const { question } = node;
   const { label, pending, loading, error, guide, activate, confirmation } = useStudyGuide(node);
   const ready = guide && !pending && !error;
-  const Icon = pending || loading ? LoaderCircle : ready ? BookOpen : Plus;
+  const Icon = pending || loading ? LoaderCircle : error ? RotateCw : ready ? BookOpen : BookPlus;
   return (
     <>
       <CommandItem
@@ -147,12 +148,11 @@ export function StudyGuideItem({ onShowProgress, ...node }: GuideTarget & {
           {pending && <span role="status" className="block text-xs text-muted-foreground">{label}</span>}
         </span>
         <span className={cn(
-          "inline-flex h-8 w-26 shrink-0 items-center justify-center gap-1.5 rounded-full border text-xs font-medium",
-          ready
-            ? "border-primary bg-primary text-primary-foreground group-data-[selected=true]:bg-primary-hover"
-            : "border-border bg-card group-data-[selected=true]:border-input",
+          buttonVariants({ variant: "ghost", size: "compact" }),
+          "w-26 group-data-[selected=true]:bg-card group-data-[selected=true]:text-foreground",
+          ready && "text-foreground",
         )}>
-          {!error && <Icon className={cn("size-3.5", (pending || loading) && "motion-safe:animate-spin")} aria-hidden="true" />}
+          <Icon className={cn((pending || loading) && "motion-safe:animate-spin")} aria-hidden="true" />
           {pending ? "Progress" : label}
         </span>
       </CommandItem>

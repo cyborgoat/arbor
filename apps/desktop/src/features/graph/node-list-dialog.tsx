@@ -29,7 +29,7 @@ interface NodeListDialogProps {
 function StudyGuideFooter() {
   const count = useCommandState((state) => state.filtered.count);
   return (
-    <footer className="flex shrink-0 items-center justify-between border-t px-5 py-2 text-xs text-muted-foreground">
+    <footer className="flex shrink-0 items-center justify-between border-t border-divider px-5 py-2 text-xs text-muted-foreground">
       <span>{count} {count === 1 ? "question" : "questions"}</span>
       <span className="flex gap-4" aria-hidden="true">
         <span>↑ ↓ &nbsp;Navigate</span>
@@ -62,7 +62,7 @@ export function NodeListDialog({
               <BookOpen className="size-5" aria-hidden="true" />
               <DialogTitle className="flex-1 text-lg tracking-tight">Study guides</DialogTitle>
               <DialogClose asChild>
-                <Button variant="ghost" size="icon" className="rounded-full" aria-label="Close study guides">
+                <Button variant="ghost" size="icon" aria-label="Close study guides">
                   <X className="size-4" aria-hidden="true" />
                 </Button>
               </DialogClose>

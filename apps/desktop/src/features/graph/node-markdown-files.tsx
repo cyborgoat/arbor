@@ -1,7 +1,7 @@
 import { useNavigate } from "@tanstack/react-router";
 import { FileText } from "lucide-react";
 import { ActionMenu, ActionMenuItem } from "@/components/ui/action-menu";
-import { Button } from "@/components/ui/button";
+import { IconButton } from "@/components/ui/button";
 import { MaterialIcon } from "@/features/materials/material-icon";
 import type { Attachment } from "@/lib/attachments.gen";
 
@@ -21,20 +21,17 @@ export function NodeMarkdownFiles({ nodeId, files }: { nodeId: string; files: At
       onKeyDown={(event) => event.stopPropagation()}
     >
       {files.length === 1 ? (
-        <Button
+        <IconButton
           variant="secondary"
-          size="icon"
-          title={files[0].filename}
-          aria-label={`Open ${files[0].filename}`}
+          label={`Open ${files[0].filename}`}
           onClick={() => open(files[0])}
         >
           <MaterialIcon file={files[0]} />
-        </Button>
+        </IconButton>
       ) : (
         <ActionMenu
           label={`Show ${files.length} Markdown files`}
           variant="secondary"
-          iconOnly
           icon={
             <span className="relative">
               <FileText size={16} aria-hidden="true" />

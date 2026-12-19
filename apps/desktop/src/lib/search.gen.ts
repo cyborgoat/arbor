@@ -1,6 +1,6 @@
 // Generated from Rust IPC types. See AGENTS.md.
 
-export type SearchKind = "tavily";
+export type SearchKind = "tavily" | "brave" | "exa";
 
 export type SearchConfig = { kind: SearchKind, baseUrl: string, enabledForGeneration: boolean, maxResults: number, timeoutSeconds: number, };
 

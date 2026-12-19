@@ -42,6 +42,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0015_web_search_settings.sql"),
     include_str!("../migrations/0016_project_folder.sql"),
     include_str!("../migrations/0017_node_folder_migration.sql"),
+    include_str!("../migrations/0018_search_providers.sql"),
 ];
 
 #[derive(Debug, thiserror::Error)]

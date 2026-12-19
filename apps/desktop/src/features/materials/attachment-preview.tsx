@@ -29,8 +29,8 @@ export function AttachmentPreview({ file, node, onClose }: { file: Attachment; n
   }, [image]);
 
   return (
-    <div className="animate-in fade-in-0 slide-in-from-top-1 overflow-hidden rounded-xl border border-border/85 bg-background duration-150">
-      {onClose && <div className="flex items-center justify-between gap-2 border-b border-border/75 bg-muted/40 px-3 py-1.5">
+    <div className="animate-in fade-in-0 slide-in-from-top-1 overflow-hidden rounded-xl bg-background duration-150">
+      {onClose && <div className="flex items-center justify-between gap-2 bg-muted/60 px-3 py-1.5">
         <span className="truncate text-xs font-semibold">{file.filename}</span>
         <Button size="icon-sm" variant="ghost" title="Close preview" aria-label="Close attachment preview" onClick={onClose}>
           <X className="size-3.5" aria-hidden="true" />

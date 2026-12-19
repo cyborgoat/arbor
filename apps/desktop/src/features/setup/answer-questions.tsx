@@ -76,11 +76,11 @@ export function AnswerQuestions({ project, questions, onInitialize }: {
         </p>
       </div>
 
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-border/85 bg-card shadow-xs">
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
         <div inert={prepare.isPending} className="flex min-h-0 flex-1 flex-col md:grid md:grid-cols-[13rem_minmax(0,1fr)]">
           <nav
             aria-label="Starter question checklist"
-            className="shrink-0 border-b border-border/80 bg-muted/20 md:flex md:min-h-0 md:flex-col md:border-r md:border-b-0"
+            className="shrink-0 rounded-xl bg-sidebar md:flex md:min-h-0 md:flex-col"
           >
             <ol className="flex gap-1.5 overflow-x-auto p-3 md:hidden">
               {questions.map((item, position) => (
@@ -146,7 +146,7 @@ export function AnswerQuestions({ project, questions, onInitialize }: {
           </ScrollPanel>
         </div>
 
-        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2.5 border-t border-border/80 bg-muted/20 px-4 py-3 sm:px-5">
+        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2.5 border-t border-divider pt-4">
           {prepare.error && <p role="alert" className="text-xs text-destructive">{prepare.error.message}</p>}
           {!allAnswered && (
             <p className="text-xs text-muted-foreground">Answer or skip every question to continue.</p>
@@ -268,7 +268,7 @@ function AnswerForm({ projectId, question, index, total, onUnknown, children }: 
   }, [index]);
 
   return (
-    <div className="setup-enter space-y-3.5 px-4 py-4 sm:px-5 sm:py-5">
+    <div className="setup-enter space-y-4 px-1 py-4 md:pl-6">
       <div>
         <p className="mb-1 text-[11px] font-semibold tracking-wide text-primary uppercase">
           Question {index + 1} of {total}
@@ -285,10 +285,10 @@ function AnswerForm({ projectId, question, index, total, onUnknown, children }: 
       {markedUnknown ? (
         <div
           role="status"
-          className="rounded-xl border border-border/80 bg-muted/35 px-4 py-4"
+          className="rounded-lg bg-muted/60 p-4"
         >
           <div className="flex items-start gap-3">
-            <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-lg bg-card text-muted-foreground shadow-xs">
+            <span className="mt-0.5 grid size-8 shrink-0 place-items-center text-muted-foreground">
               <CircleHelp className="size-4" aria-hidden="true" />
             </span>
             <div className="min-w-0 flex-1 space-y-2">
@@ -344,7 +344,7 @@ function AnswerForm({ projectId, question, index, total, onUnknown, children }: 
       {children}
 
       {!markedUnknown && (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
           <p className="text-xs text-muted-foreground">Not ready to answer this one?</p>
           <Button
             type="button"

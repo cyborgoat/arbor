@@ -1,21 +1,17 @@
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import type { ComponentProps, ReactNode } from "react";
-import { Button } from "@/components/ui/button";
+import { IconButton } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 export function ActionMenu({
   label,
-  title = label,
   icon,
-  iconOnly,
   children,
   disabled,
   variant = "ghost",
 }: {
   label: string;
-  title?: string;
   icon: ReactNode;
-  iconOnly?: boolean;
   children: ReactNode;
   disabled?: boolean;
   variant?: "default" | "outline" | "ghost" | "secondary";
@@ -23,16 +19,9 @@ export function ActionMenu({
   return (
     <DropdownMenu.Root>
       <DropdownMenu.Trigger asChild>
-        <Button
-          variant={variant}
-          size={iconOnly ? "icon" : "compact"}
-          aria-label={label}
-          title={title}
-          disabled={disabled}
-        >
+        <IconButton label={label} variant={variant} disabled={disabled}>
           {icon}
-          {!iconOnly && title}
-        </Button>
+        </IconButton>
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content
@@ -52,7 +41,7 @@ export function ActionMenuItem({ className, ...props }: ComponentProps<typeof Dr
   return (
     <DropdownMenu.Item
       className={cn(
-        "flex cursor-default items-center gap-2 rounded-lg px-2.5 py-2 text-sm transition-colors duration-100 outline-none select-none data-highlighted:bg-muted data-disabled:pointer-events-none data-disabled:opacity-50",
+        "flex cursor-default items-center gap-2.5 rounded-sm px-2.5 py-2 text-[13px] leading-5 transition-colors duration-100 outline-none select-none data-highlighted:bg-muted data-disabled:pointer-events-none data-disabled:opacity-50 [&>svg]:size-4 [&>svg]:shrink-0",
         className,
       )}
       {...props}

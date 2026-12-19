@@ -82,11 +82,25 @@ Add an API key if required, then choose **Save profile** or **Save changes**. Se
 
 For questions, guides, and assessments, **Idle timeout in seconds** controls how long Arbor waits between updates. Arbor allows at least 60 seconds for the first output and up to 10 minutes total, including retries. With **Try streaming replies** enabled, the model can keep a long request active as it writes. Connection tests use the configured timeout for the entire test.
 
-For optional web search, configure Tavily under **Settings → AI Providers**, turn on **Use for AI generation**, and choose **Save search**. **Test search** uses a sample query. If search fails, Arbor can continue with the AI provider alone.
-
 Arbor asks for confirmation before generation, assessment, and connection tests. The prompt covers web search when enabled. Guided setup asks once for the displayed batch of pending assessments. Cancelling leaves the answers available for editing. Opening an existing guide is local.
 
 Question and study guide generation send the selected question and the project goal, when provided, to that endpoint. Assessment sends the question and the answer text, including text imported into the answer field. Web search uses the question and, for generation, the optional learning goal. The original files stay on the device. [Provider gateway decision](specs/adr/0002-native-provider-gateway.md)
+
+### Optional web search
+
+Open **Settings → AI Providers → Web search**. Choose one search provider independently of your AI model. Local Ollama models work with all three. Leave search off to keep queries on your device when using a local model.
+
+| Provider and API reference | Where to get a key | Preset API base URL |
+| --- | --- | --- |
+| [Tavily Search](https://docs.tavily.com/documentation/api-reference/endpoint/search) | [Tavily dashboard](https://app.tavily.com/) | `https://api.tavily.com` |
+| [Brave Web Search](https://api-dashboard.search.brave.com/documentation/services/web-search) | [Brave dashboard](https://api-dashboard.search.brave.com/) · choose a plan with Web Search access and open **API Keys** | `https://api.search.brave.com` |
+| [Exa Search](https://docs.exa.ai/reference/search) | [Exa dashboard](https://dashboard.exa.ai/) · search with highlights | `https://api.exa.ai` |
+
+1. Leave the preset URL in place unless you use a trusted proxy that implements the selected API. Arbor appends the search path. Paste just the key, without an authentication prefix, and choose **Save search**.
+2. Choose **Test search** and confirm. Arbor sends “transformer attention mechanisms” to the saved provider and previews up to three results. The provider may charge for requests. If authentication fails, check the key and plan.
+3. To use the results, turn on **Use for AI generation** and choose **Save search** again. Arbor sends the question and any applicable learning goal to search, then includes the excerpts in the AI prompt. Search failures allow generation to continue without excerpts.
+
+Arbor saves one search configuration. Changing the provider or base URL requires a new key or explicit removal of the saved key. **Reset form** discards unsaved edits. To stop searches and keep the key, switch off generation and save.
 
 ## Development
 

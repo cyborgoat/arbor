@@ -1,4 +1,4 @@
-use reqwest::Url;
+use reqwest::{Url, header::HeaderValue};
 use serde::{Deserialize, Serialize};
 
 #[cfg(test)]
@@ -17,6 +17,29 @@ pub const MAX_SEARCH_TIMEOUT_SECONDS: u32 = 60;
 #[serde(rename_all = "camelCase")]
 pub enum SearchKind {
     Tavily,
+    Brave,
+    Exa,
+}
+
+impl SearchKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Tavily => "tavily",
+            Self::Brave => "brave",
+            Self::Exa => "exa",
+        }
+    }
+
+    pub fn authorization(self, key: &str) -> Result<HeaderValue, SearchError> {
+        match self {
+            Self::Tavily => bearer_header(key).map_err(|_| SearchError::InvalidKey),
+            Self::Brave | Self::Exa => {
+                let mut header = HeaderValue::from_str(key).map_err(|_| SearchError::InvalidKey)?;
+                header.set_sensitive(true);
+                Ok(header)
+            }
+        }
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
@@ -71,7 +94,19 @@ impl SearchConfig {
     }
 
     pub fn search_url(&self) -> Result<Url, SearchError> {
-        Url::parse(&format!("{}/search", self.base_url)).map_err(|_| SearchError::InvalidUrl)
+        let path = match self.kind {
+            SearchKind::Tavily | SearchKind::Exa => "/search",
+            SearchKind::Brave => "/res/v1/web/search",
+        };
+        Url::parse(&format!("{}{path}", self.base_url)).map_err(|_| SearchError::InvalidUrl)
+    }
+
+    pub fn credential_scope(&self) -> String {
+        // Keep the original Tavily binding readable across upgrades.
+        match self.kind {
+            SearchKind::Tavily => self.base_url.clone(),
+            kind => format!("{}:{}", kind.as_str(), self.base_url),
+        }
     }
 }
 

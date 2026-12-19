@@ -47,9 +47,9 @@ export function SetupSummary({
           <div className="space-y-6 pb-2">
             <section
               aria-label="Starter readiness"
-              className="overflow-hidden rounded-2xl border border-border/85 bg-card shadow-xs"
+              className="space-y-3"
             >
-              <div className="border-b border-border/80 bg-gradient-to-br from-accent/90 via-card to-card px-5 py-4 sm:px-6">
+              <div className="rounded-xl bg-muted/70 p-4">
                 <div className="flex items-start gap-3.5">
                   <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-primary text-primary-foreground shadow-xs">
                     <Sprout className="size-5" aria-hidden="true" />
@@ -70,11 +70,11 @@ export function SetupSummary({
                 </div>
               </div>
 
-              <ol className="divide-y divide-border/70">
+              <ol className="divide-y divide-divider">
                 {topics.map((topic, index) => (
                   <li
                     key={topic.nodeId}
-                    className="flex items-start gap-3 px-5 py-3.5 sm:px-6"
+                    className="flex items-start gap-3 py-3.5"
                     style={{ animationDelay: `${index * 40}ms` }}
                   >
                     <span
@@ -104,11 +104,11 @@ export function SetupSummary({
               </ol>
             </section>
 
-            <section aria-labelledby="setup-next-heading" className="space-y-3">
+            <section aria-labelledby="setup-next-heading" className="space-y-3 border-t border-divider pt-5">
               <h2 id="setup-next-heading" className="text-sm font-semibold text-foreground">
                 How to start
               </h2>
-              <ul className="grid gap-2.5 sm:grid-cols-3">
+              <ul className="grid gap-6 sm:grid-cols-3">
                 <Tip
                   icon={<Map className="size-4" aria-hidden="true" />}
                   title="Explore the map"
@@ -153,7 +153,7 @@ function Tip({
   body: string;
 }) {
   return (
-    <li className="rounded-xl border border-border/80 bg-muted/20 px-3.5 py-3">
+    <li>
       <div className="mb-2 flex items-center gap-2 text-primary">
         {icon}
         <p className="text-sm font-semibold text-foreground">{title}</p>

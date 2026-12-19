@@ -2,12 +2,13 @@ import { useMemo, useState, type KeyboardEvent, type MouseEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
-  ArrowDownUp, ArrowLeft, Check, ChevronDown, Download, FilePlus2,
+  ArrowDownUp, Check, ChevronDown, Download, FilePlus2, FilterX,
   FolderInput, FolderOpen, MessageSquareText, Network, Paperclip, Pencil, Plus, Search, Settings, Trash2, X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { ActionMenu, ActionMenuItem } from "@/components/ui/action-menu";
-import { Button } from "@/components/ui/button";
+import { HeaderBar } from "@/components/ui/breadcrumbs";
+import { Button, IconButton } from "@/components/ui/button";
 import { ContextMenuItem, ContextMenuSeparator } from "@/components/ui/context-menu";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -20,6 +21,7 @@ import { attachmentKindLabel, isTextAttachment } from "@/features/materials/atta
 import { RemoveFileDialog, useFileAction } from "@/features/materials/file-actions";
 import { MaterialIcon } from "@/features/materials/material-icon";
 import { projectMaterials } from "@/features/materials/material-queries";
+import { ArborHome } from "@/features/navigation/crumbs";
 import { folderQuery } from "@/features/settings/project-folder-queries";
 import type { Attachment } from "@/lib/attachments.gen";
 import { projectFolder } from "@/lib/project-folder-ipc";
@@ -95,10 +97,10 @@ export function ProjectSidebar({ projectId, active }: { projectId: string; activ
 
   return (
     <Sidebar>
-      <SidebarHeader className="shrink-0 px-3 pt-3">
-        <Link to="/" onClick={closeMobile} className={cn(row, "gap-2 text-muted-foreground")}>
-          <ArrowLeft className="size-4" aria-hidden="true" /> All projects
-        </Link>
+      <HeaderBar>
+        <ArborHome onClick={closeMobile} />
+      </HeaderBar>
+      <SidebarHeader className="shrink-0 px-4 pt-4">
         <MaterialMenu
           label={title}
           trigger={
@@ -108,11 +110,11 @@ export function ProjectSidebar({ projectId, active }: { projectId: string; activ
               search={{}}
               onClick={closeMobile}
               title={title}
-              className={cn(row, "h-10 gap-2 px-2 font-semibold", !active && selected)}
+              className={cn(row, "h-9 gap-2 px-2 font-medium", !active && selected)}
             >
               <Network className="size-4 shrink-0 text-primary" aria-hidden="true" />
               <span className="min-w-0 flex-1 truncate">{title}</span>
-              <span className="text-xs font-normal text-muted-foreground">Graph</span>
+              <span className="sr-only">Graph</span>
             </Link>
           }
         >
@@ -130,15 +132,19 @@ export function ProjectSidebar({ projectId, active }: { projectId: string; activ
           )}
         </MaterialMenu>
         {graph.data && <ProjectProgress nodes={graph.data.nodes} />}
-        <div className="mt-1 flex items-center gap-2 border-t border-sidebar-border pt-3 pl-1">
+        <div className="mt-1 flex items-center gap-2 border-t border-divider pt-3 pl-1">
           <h2 className="text-sm font-semibold">Materials</h2>
           {materials.isSuccess && (
             <span className="text-xs text-muted-foreground tabular-nums" aria-live="polite">{visible.length}</span>
           )}
-          <div className="ml-auto flex items-center">
-            {filtered && <Button variant="ghost" size="compact" className="px-1 text-xs" onClick={clearFilters}>Clear</Button>}
+          <div className="ml-auto flex items-center gap-1">
+            {filtered && (
+              <IconButton label="Clear material filters" onClick={clearFilters}>
+                <FilterX aria-hidden="true" />
+              </IconButton>
+            )}
             <ActionMenu
-              label="Add material" iconOnly icon={<Plus className="size-4" aria-hidden="true" />}
+              label="Add material" icon={<Plus className="size-4" aria-hidden="true" />}
               disabled={!nodes.length || files.busy}
             >
               <ActionMenuItem onSelect={() => add("create")}><FilePlus2 className="size-4" /> New Markdown</ActionMenuItem>
@@ -181,7 +187,7 @@ export function ProjectSidebar({ projectId, active }: { projectId: string; activ
           >
             <span className="truncate">{target?.question ?? "All nodes"}</span><ChevronDown className="size-3.5" />
           </Button>
-          <ActionMenu label={`Sort materials · ${sort}`} iconOnly icon={<ArrowDownUp className="size-3.5" />}>
+          <ActionMenu label={`Sort materials · ${sort}`} icon={<ArrowDownUp aria-hidden="true" />}>
             {materialSorts.map((option) => (
               <ActionMenuItem key={option} onSelect={() => setSort(option)}>
                 {option}{option === sort && <Check aria-hidden="true" className="ml-auto size-4 text-primary" />}
@@ -190,7 +196,7 @@ export function ProjectSidebar({ projectId, active }: { projectId: string; activ
           </ActionMenu>
         </div>
       </SidebarHeader>
-      <SidebarContent className="px-2">
+      <SidebarContent className="px-4">
         <nav aria-label="Materials" onKeyDown={navigateRows} onClickCapture={focusRow} onContextMenuCapture={focusRow}>
           {failed ? (
             <Button size="compact" variant="ghost" onClick={() => void failed.refetch()}>Retry loading materials</Button>
@@ -237,8 +243,8 @@ export function ProjectSidebar({ projectId, active }: { projectId: string; activ
           onClose={() => { files.chooseNode(null); setFilterOpen(false); }}
         />
       )}
-      <SidebarFooter>
-        <Link to="/settings" onClick={closeMobile} className={cn(row, "gap-2 px-3 text-muted-foreground")}>
+      <SidebarFooter className="px-4 pb-4">
+        <Link to="/settings" onClick={closeMobile} className={cn(row, "gap-2 px-2 text-muted-foreground")}>
           <Settings className="size-4" aria-hidden="true" /> Settings
         </Link>
       </SidebarFooter>

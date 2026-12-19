@@ -1,6 +1,6 @@
 import { type ReactNode, useId, useState } from "react";
 import { useMutation, useMutationState, useQuery } from "@tanstack/react-query";
-import { ChevronDown, PenLine, Trash2 } from "lucide-react";
+import { ChevronDown, ClipboardCheck, Trash2 } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -79,7 +79,7 @@ export function NodeLearning({ nodeId, ...actions }: NodeLearningProps) {
       <div className="space-y-3.5">
         {placeholder}
         <LearningActions {...actions}>
-          <LearningAction icon={PenLine} disabled>Assess answer</LearningAction>
+          <LearningAction icon={ClipboardCheck} disabled>Assess answer</LearningAction>
         </LearningActions>
       </div>
     );
@@ -114,7 +114,7 @@ function LearningWorkspace({
   return (
     <div className="space-y-6">
       <section aria-labelledby={`${id}-mastery`} className="space-y-3.5">
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-muted px-3.5 py-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-3 py-1">
           <div className="min-w-40 flex-1 space-y-0.5">
             <div className="flex items-center gap-0.5">
               <h4 id={`${id}-mastery`} className="text-sm font-medium">Mastery</h4>
@@ -172,7 +172,7 @@ function LearningWorkspace({
             />
           ) : (
             <LearningAction
-              icon={PenLine}
+              icon={ClipboardCheck}
               onClick={() => {
                 cancel.reset();
                 setAssessOpen(true);
@@ -188,11 +188,11 @@ function LearningWorkspace({
           </p>
         )}
         {assessments.length > 0 ? (
-          <div className="space-y-2 pt-1">
+          <div className="space-y-2 border-t border-divider pt-4">
             <h5 className="text-sm font-semibold">
               Progress history
             </h5>
-            <div className="divide-y divide-border/65 border-t border-border/65">
+            <div className="divide-y divide-divider">
               {assessments.map((assessment, index) => (
                 <AssessmentDetails
                   key={assessment.id}
@@ -209,7 +209,7 @@ function LearningWorkspace({
       </section>
 
       {answer.text.trim() && (
-        <section aria-labelledby={`${id}-answer`} className="space-y-2 border-t border-border pt-5">
+        <section aria-labelledby={`${id}-answer`} className="space-y-2 border-t border-divider pt-4">
           <h4 id={`${id}-answer`} className="text-sm font-semibold">Current answer</h4>
           <blockquote className="rounded-lg bg-muted/35 px-3.5 py-3 text-sm leading-relaxed whitespace-pre-wrap wrap-anywhere text-foreground/90">
             {answer.text}

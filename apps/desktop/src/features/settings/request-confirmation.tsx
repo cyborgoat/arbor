@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useRef } from "react";
+import { searchProviders } from "./search-providers";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -58,8 +59,8 @@ export function RequestConfirmation({
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel className="rounded-full">Cancel</AlertDialogCancel>
-          <AlertDialogAction className="rounded-full" onClick={() => finish(true)}>{action}</AlertDialogAction>
+          <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <AlertDialogAction onClick={() => finish(true)}>{action}</AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
@@ -78,8 +79,8 @@ export function RequestDestinations({ assessment = false }: { assessment?: boole
       <p>
         {search.isPending || search.isError
           ? `If enabled, web search uses ${query} and shares results with the AI provider.`
-          : enabled
-            ? `Web search uses ${query} and shares results with the AI provider.`
+          : enabled && search.data
+            ? `${searchProviders[search.data.config.kind].name} receives ${query}. Arbor shares the results with the AI provider.`
             : "Web search is off."}
       </p>
     </div>

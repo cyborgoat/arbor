@@ -1,5 +1,5 @@
 import { useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Sparkles, RotateCw, Sprout } from "lucide-react";
+import { Pencil, RotateCw, Sparkles, Sprout } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -74,7 +74,7 @@ export function GenerateQuestions({ project, promptOnOpen, onPromptClose, finish
           </ScrollPanel>
           <StickyActionBar>
             <Button variant="outline" onClick={finishManual} disabled={finishing}>
-              {finishing ? "Opening project…" : "Continue manually"}
+              <Pencil aria-hidden="true" /> {finishing ? "Opening project…" : "Continue manually"}
             </Button>
           </StickyActionBar>
         </div>
@@ -129,7 +129,7 @@ export function GenerateQuestions({ project, promptOnOpen, onPromptClose, finish
                         {failure ? "Try again" : "Generate questions"}
                       </Button>
                       <Button variant="outline" onClick={() => setEditProvider(true)} disabled={finishing}>
-                        Edit provider
+                        <Pencil aria-hidden="true" /> Edit provider
                       </Button>
                     </>
                   )}
@@ -142,7 +142,7 @@ export function GenerateQuestions({ project, promptOnOpen, onPromptClose, finish
           {!running && (
             <StickyActionBar className="mt-auto">
               <Button variant="outline" onClick={finishManual} disabled={finishing}>
-                {finishing ? "Opening project…" : "Continue manually"}
+                <Pencil aria-hidden="true" /> {finishing ? "Opening project…" : "Continue manually"}
               </Button>
             </StickyActionBar>
           )}

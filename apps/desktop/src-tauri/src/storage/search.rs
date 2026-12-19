@@ -4,7 +4,7 @@ use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 use uuid::Uuid;
 
 use crate::{
-    ai::{CredentialStore, StoredCredential, bearer_header},
+    ai::{CredentialStore, StoredCredential},
     search::{
         SaveSearchInput, SearchConfig, SearchError, SearchKind, SearchSettings, validate_search_key,
     },
@@ -36,7 +36,9 @@ impl ProjectStore {
                         config: SearchConfig {
                             kind: match kind.as_str() {
                                 "tavily" => SearchKind::Tavily,
-                                _ => SearchKind::Tavily,
+                                "brave" => SearchKind::Brave,
+                                "exa" => SearchKind::Exa,
+                                _ => return Err(rusqlite::Error::InvalidQuery),
                             },
                             base_url: row.get(2)?,
                             enabled_for_generation: row.get(3)?,
@@ -68,7 +70,7 @@ impl ProjectStore {
             .map(|key| {
                 let key = validate_search_key(&key)?;
                 Ok(StoredCredential {
-                    base_url: config.base_url.clone(),
+                    base_url: config.credential_scope(),
                     key,
                 })
             })
@@ -82,27 +84,26 @@ impl ProjectStore {
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(|_| SearchError::Storage)?;
 
-        let existing: Option<(String, bool, String)> = transaction
+        let existing: Option<(String, bool, String, String)> = transaction
             .query_row(
-                "SELECT id, has_api_key, base_url FROM search_settings LIMIT 1",
+                "SELECT id, has_api_key, base_url, kind FROM search_settings LIMIT 1",
                 [],
-                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
             )
             .optional()
             .map_err(|_| SearchError::Storage)?;
 
-        let (id, had_key, previous_base_url) = match existing {
-            Some((id, has_key, base_url)) => (id, has_key, Some(base_url)),
-            None => (Uuid::new_v4().to_string(), false, None),
+        let (id, had_key, changed_endpoint) = match existing {
+            Some((id, has_key, base_url, kind)) => (
+                id,
+                has_key,
+                base_url != config.base_url || kind != config.kind.as_str(),
+            ),
+            None => (Uuid::new_v4().to_string(), false, false),
         };
 
         let changes_key = replacement.is_some() || (input.remove_api_key && had_key);
-        if had_key
-            && !changes_key
-            && previous_base_url
-                .as_ref()
-                .is_some_and(|base_url| base_url != &config.base_url)
-        {
+        if had_key && !changes_key && changed_endpoint {
             return Err(SearchError::KeyEndpointChanged);
         }
 
@@ -110,9 +111,7 @@ impl ProjectStore {
         let updated_at = OffsetDateTime::now_utc()
             .format(&Rfc3339)
             .map_err(|_| SearchError::Storage)?;
-        let kind = match config.kind {
-            SearchKind::Tavily => "tavily",
-        };
+        let kind = config.kind.as_str();
 
         transaction
             .execute(
@@ -199,10 +198,10 @@ impl SearchSettings {
             .read(&self.id)
             .map_err(map_credential_error)?
             .ok_or(SearchError::CredentialMissing)?;
-        if credential.base_url != self.config.base_url {
+        if credential.base_url != self.config.credential_scope() {
             return Err(SearchError::CredentialMissing);
         }
-        let authorization = bearer_header(&credential.key).map_err(|_| SearchError::InvalidKey)?;
+        let authorization = self.config.kind.authorization(&credential.key)?;
         Ok((self.config, authorization))
     }
 }
@@ -300,5 +299,59 @@ mod tests {
         assert!(!disabled.config.enabled_for_generation);
         assert!(store.generation_search_settings().is_none());
         assert!(store.search_connection(&credentials).is_ok());
+    }
+
+    #[test]
+    fn upgrades_tavily_and_requires_a_new_key_even_at_the_same_url() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("old.sqlite3");
+        let credentials = FakeKeychain::default();
+        let db = rusqlite::Connection::open(&path).unwrap();
+        db.execute_batch(include_str!(
+            "../../migrations/0015_web_search_settings.sql"
+        ))
+        .unwrap();
+        db.execute_batch("PRAGMA user_version = 17;
+            INSERT INTO search_settings VALUES ('old', 'tavily', 'https://proxy.test', 1, 3, 12, 1, 'now');").unwrap();
+        drop(db);
+        credentials
+            .write(
+                "old",
+                Some(&StoredCredential {
+                    base_url: "https://proxy.test".into(),
+                    key: "old-key".into(),
+                }),
+            )
+            .unwrap();
+        let mut store = ProjectStore::open(&path).unwrap();
+        let (config, header) = store.search_connection(&credentials).unwrap();
+        assert_eq!(header, "Bearer old-key");
+        assert_eq!(config.max_results, 3);
+        let changed = |kind, key: Option<&str>| SaveSearchInput {
+            config: SearchConfig {
+                kind,
+                ..config.clone()
+            },
+            api_key: key.map(str::to_owned),
+            remove_api_key: false,
+        };
+        for kind in [SearchKind::Brave, SearchKind::Exa] {
+            assert_eq!(
+                store.save_search_settings(changed(kind, None), &credentials),
+                Err(SearchError::KeyEndpointChanged)
+            );
+            store
+                .save_search_settings(changed(kind, Some("new-key")), &credentials)
+                .unwrap();
+            let (saved, header) = store.search_connection(&credentials).unwrap();
+            assert_eq!(saved.kind, kind);
+            assert_eq!(header, "new-key");
+            let mut wrong = store.search_settings().unwrap().unwrap();
+            wrong.config.kind = SearchKind::Tavily;
+            assert_eq!(
+                wrong.connection(&credentials),
+                Err(SearchError::CredentialMissing)
+            );
+        }
     }
 }

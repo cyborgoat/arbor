@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
-import { FolderOpen, FolderSync, RefreshCw } from "lucide-react";
+import { Folder, FolderOpen, FolderSync, RefreshCw, Unlink } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -111,7 +111,7 @@ export function ProjectFolderSettings() {
       </CardHeader>
       <CardContent className="space-y-3">
         {folder.data && (
-          <div className="space-y-1.5 rounded-xl border bg-muted/25 px-4 py-3">
+          <div className="space-y-1.5 py-1">
             <p className="text-sm font-medium wrap-anywhere">{folder.data}</p>
             <p role="status" className="text-xs text-muted-foreground">
               {scan.isFetching ? "Syncing…" : scan.data &&
@@ -130,6 +130,7 @@ export function ProjectFolderSettings() {
         {error && <p role="alert" className="text-sm text-destructive">{error.message}</p>}
         <div className="flex flex-wrap gap-2">
           <Button size="sm" disabled={change.isPending || folder.isPending} onClick={() => change.mutate("choose")}>
+            <Folder aria-hidden="true" />
             {folder.data ? "Change folder" : "Choose folder"}
           </Button>
           {folder.data && (
@@ -142,7 +143,7 @@ export function ProjectFolderSettings() {
                 <RefreshCw className="size-3.5" aria-hidden="true" /> Sync now
               </Button>
               <Button variant="ghost" size="sm" disabled={change.isPending} onClick={() => change.mutate("disconnect")}>
-                Disconnect
+                <Unlink aria-hidden="true" /> Disconnect
               </Button>
             </>
           )}

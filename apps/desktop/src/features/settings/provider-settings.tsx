@@ -1,5 +1,5 @@
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, ChevronDown, KeyRound, Plus, RotateCcw, Trash2 } from "lucide-react";
+import { Check, ChevronDown, CircleCheck, KeyRound, LoaderCircle, PlugZap, Plus, RotateCcw, Trash2, X } from "lucide-react";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
@@ -14,13 +14,14 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants, IconButton } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import type { ConnectionEvent, ConnectionMode, ProviderSettings } from "@/lib/provider.gen";
@@ -213,11 +214,11 @@ export function ProviderSettingsPanel({ onSaved }: { onSaved?: () => void }) {
   const isCreating = selectedId === "new" || profiles.length === 0;
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       {profiles.length > 0 && (
         <Card>
           <CardHeader className="flex-row flex-wrap items-center justify-between gap-2 pb-3">
-            <div>
+            <div className="space-y-1">
               <CardTitle>Saved profiles</CardTitle>
               <CardDescription>Switch between saved models and providers at any time.</CardDescription>
             </div>
@@ -226,24 +227,24 @@ export function ProviderSettingsPanel({ onSaved }: { onSaved?: () => void }) {
               variant={isCreating ? "secondary" : "outline"}
               onClick={() => setSelectedId("new")}
             >
-              <Plus className="size-3.5" aria-hidden="true" /> Add profile
+              <Plus aria-hidden="true" /> Add profile
             </Button>
           </CardHeader>
           <CardContent>
-            <ul className="divide-y divide-border/75 overflow-hidden rounded-xl border border-border/85">
+            <ul className="-mx-3 space-y-1">
               {profiles.map((profile) => {
                 const isSelected = !isCreating && effectiveSelection?.id === profile.id;
                 return (
                   <li
                     key={profile.id}
-                    className={`flex flex-wrap items-center justify-between gap-3 px-3.5 py-3 transition-colors ${
-                      isSelected ? "bg-accent/45" : "bg-card hover:bg-muted/45"
+                    className={`flex flex-wrap items-center justify-between gap-3 rounded-lg px-3 py-2.5 transition-colors ${
+                      isSelected ? "bg-muted" : "hover:bg-muted/60"
                     }`}
                   >
                     <button
                       type="button"
                       onClick={() => setSelectedId(profile.id)}
-                      className="min-w-0 flex-1 text-left outline-none"
+                      className="min-w-0 flex-1 rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
                     >
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="truncate text-sm font-semibold text-foreground">{profile.name}</span>
@@ -263,28 +264,24 @@ export function ProviderSettingsPanel({ onSaved }: { onSaved?: () => void }) {
                       </p>
                     </button>
 
-                    <div className="flex shrink-0 items-center gap-1.5">
+                    <div role="group" aria-label={`Actions for ${profile.name}`} className="flex shrink-0 items-center gap-1">
                       {!profile.isActive && (
-                        <Button
-                          size="compact"
-                          variant="outline"
+                        <IconButton
+                          label={`Use ${profile.name}`}
                           disabled={activate.isPending}
                           onClick={() => activate.mutate(profile.id)}
                         >
-                          Use
-                        </Button>
+                          <CircleCheck aria-hidden="true" />
+                        </IconButton>
                       )}
-                      <Button
-                        size="icon-sm"
-                        variant="ghost"
-                        aria-label={`Delete ${profile.name}`}
-                        title={`Delete ${profile.name}`}
+                      <IconButton
+                        label={`Delete ${profile.name}`}
                         disabled={remove.isPending}
-                        className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                        className="hover:bg-destructive/10 hover:text-destructive"
                         onClick={() => setPendingDelete(profile)}
                       >
-                        <Trash2 className="size-3.5" aria-hidden="true" />
-                      </Button>
+                        <Trash2 aria-hidden="true" />
+                      </IconButton>
                     </div>
                   </li>
                 );
@@ -294,6 +291,7 @@ export function ProviderSettingsPanel({ onSaved }: { onSaved?: () => void }) {
         </Card>
       )}
 
+      {profiles.length > 0 && <Separator />}
       <ProviderForm
         key={isCreating ? "new" : effectiveSelection?.id ?? "new"}
         profile={isCreating ? null : effectiveSelection}
@@ -493,7 +491,7 @@ function ProviderForm({
     <form className="grid gap-4" onSubmit={(event) => void save(event)}>
       <Card>
         <CardHeader className="flex-row items-center justify-between gap-2">
-          <div>
+          <div className="space-y-1">
             <CardTitle>{profile ? `Edit “${profile.name}”` : "New provider profile"}</CardTitle>
             <CardDescription>
               Configure an OpenAI-compatible endpoint and model. Arbor saves API keys in your system credential store.
@@ -624,9 +622,9 @@ function ProviderForm({
         </CardContent>
       </Card>
 
-      <Card className="overflow-hidden">
+      <Card>
         <Collapsible open={advancedOpen} onOpenChange={setAdvancedOpen}>
-          <CollapsibleTrigger className="flex w-full items-center justify-between px-5 py-4 text-left text-sm font-semibold transition-colors hover:bg-muted/45 sm:px-6">
+          <CollapsibleTrigger className="flex w-full items-center gap-2 rounded-sm py-1.5 text-left text-sm font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring/60">
             <span>Advanced settings</span>
             <ChevronDown
               className={`size-4 text-muted-foreground transition-transform duration-200 ${advancedOpen ? "rotate-180" : ""}`}
@@ -634,7 +632,7 @@ function ProviderForm({
             />
           </CollapsibleTrigger>
           <CollapsibleContent>
-            <fieldset disabled={busy} className="grid gap-4 border-t border-border/75 px-5 pt-4 pb-5 sm:grid-cols-2 sm:px-6">
+            <fieldset disabled={busy} className="grid gap-4 pt-4 pb-1 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <Label htmlFor="context-tokens">Context token limit</Label>
                 <Input
@@ -689,13 +687,13 @@ function ProviderForm({
                 Arbor waits at least 60 seconds for the first output. Each new response chunk restarts
                 the idle timer. Generation stops after 10 minutes. Connection tests use the entered timeout for the entire test.
               </p>
-              <div className="space-y-2.5 pt-1 sm:col-span-2">
+              <div className="space-y-4 py-1 sm:col-span-2">
                 {([
                   ["streaming", "Try streaming replies"],
                   ["structuredOutput", "Use JSON schema output"],
                   ["toolCalling", "Use tool calling"],
                 ] as const).map(([field, label]) => (
-                  <div key={field} className="flex items-center justify-between gap-3 rounded-xl border border-border/75 bg-muted/25 px-3.5 py-2.5">
+                  <div key={field} className="flex items-center justify-between gap-3">
                     <Label htmlFor={`cap-${field}`} className="cursor-pointer font-normal">
                       {label}
                     </Label>
@@ -711,7 +709,7 @@ function ProviderForm({
               <div className="sm:col-span-2">
                 <Button
                   type="button"
-                  variant="outline"
+                  variant="ghost"
                   size="compact"
                   disabled={busy}
                   onClick={() => {
@@ -730,13 +728,16 @@ function ProviderForm({
 
       <div className="flex flex-wrap items-center gap-2.5">
         <Button type="submit" disabled={busy || !dirty}>
+          {saving ? <LoaderCircle className="motion-safe:animate-spin" aria-hidden="true" /> : <Check aria-hidden="true" />}
           {saving ? "Saving…" : profile ? "Save changes" : "Save profile"}
         </Button>
         {testing ? (
-          <Button variant="outline" disabled={!canCancel} onClick={() => void cancel()}>Cancel test</Button>
+          <Button variant="outline" disabled={!canCancel} onClick={() => void cancel()}>
+            <X aria-hidden="true" /> Cancel test
+          </Button>
         ) : (
           <Button variant="outline" disabled={busy || dirty || !profile} onClick={() => setConfirmTest(true)}>
-            Test connection
+            <PlugZap aria-hidden="true" /> Test connection
           </Button>
         )}
       </div>

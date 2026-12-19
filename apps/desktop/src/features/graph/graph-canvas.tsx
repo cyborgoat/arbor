@@ -255,7 +255,7 @@ export function GraphCanvas({
       {(selectedEdgeIds.length > 0 || error) && (
         <div className="animate-in fade-in-0 slide-in-from-top-1 absolute top-3 right-3 z-10 flex max-w-[calc(100%-1.5rem)] flex-col items-end gap-2 duration-150">
           {selectedEdgeIds.length > 0 && (
-            <div className="rounded-xl border border-border/85 bg-card/92 p-1 shadow-md backdrop-blur-md">
+            <div className="rounded-xl bg-card/95 p-1 shadow-md backdrop-blur-md">
               <Button
                 size="compact"
                 variant="ghost"

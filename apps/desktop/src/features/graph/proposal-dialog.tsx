@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-import { ListTree, X } from "lucide-react";
+import { GitFork, Plus, RotateCw, X } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -183,7 +183,7 @@ export function ProposalDialog({ projectId, target, running, onRunningChange, ha
         <DialogHeader className="flex-row items-center justify-between gap-3 space-y-0 bg-muted/20">
           <div className="flex items-center gap-2.5">
             <span className="grid size-8 place-items-center rounded-lg bg-accent text-primary">
-              <ListTree className="size-4" aria-hidden="true" />
+              <GitFork className="size-4" aria-hidden="true" />
             </span>
             <DialogTitle>
               {isRoot ? "Generate questions" : "Expand question"}{!proposal && !running && "?"}
@@ -195,7 +195,7 @@ export function ProposalDialog({ projectId, target, running, onRunningChange, ha
         </DialogHeader>
 
         <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
-          <p className="rounded-xl border border-border/80 bg-muted/40 px-3.5 py-2.5 text-sm font-medium wrap-anywhere text-foreground">
+          <p className="text-base font-medium wrap-anywhere text-foreground">
             {target.question}
           </p>
 
@@ -224,7 +224,7 @@ export function ProposalDialog({ projectId, target, running, onRunningChange, ha
               <p className="mt-3 text-xs font-medium text-muted-foreground">
                 Review the suggested prerequisites and choose which to add.
               </p>
-              <ul className="mt-3 space-y-3">
+              <ul className="mt-5 divide-y divide-divider">
                 {proposal.suggestions.map((suggestion, index) => {
                   const draft = drafts[index];
                   if (!draft) return null;
@@ -234,7 +234,7 @@ export function ProposalDialog({ projectId, target, running, onRunningChange, ha
                   return (
                     <li
                       key={suggestion.id}
-                      className={`grid gap-2.5 rounded-xl border border-border/85 p-3.5 transition-colors ${draft.choice === "skip" ? "bg-muted/45 opacity-75" : "bg-card"}`}
+                      className={`grid gap-2.5 py-4 transition-opacity first:pt-0 last:pb-1 ${draft.choice === "skip" ? "opacity-70" : ""}`}
                     >
                       <Input
                         aria-label={`Suggested question ${index + 1}`}
@@ -308,9 +308,10 @@ export function ProposalDialog({ projectId, target, running, onRunningChange, ha
             <>
               <Button variant="outline" onClick={close} disabled={accept.isPending}>Discard</Button>
               {needsPreview ? (
-                <Button onClick={() => setConfirmAgain(true)}>Generate again</Button>
+                <Button onClick={() => setConfirmAgain(true)}><RotateCw aria-hidden="true" /> Generate again</Button>
               ) : (
                 <Button onClick={approve} disabled={accept.isPending || invalid || !decisions.length}>
+                  <Plus aria-hidden="true" />
                   {accept.isPending ? "Adding…" : `Add ${decisions.length} ${decisions.length === 1 ? "prerequisite" : "prerequisites"}`}
                 </Button>
               )}
@@ -322,8 +323,9 @@ export function ProposalDialog({ projectId, target, running, onRunningChange, ha
                   <Link to="/settings">Provider settings</Link>
                 </Button>
               )}
-              <Button variant="outline" className="rounded-full" onClick={close}>Cancel</Button>
-              <Button className="rounded-full" onClick={() => void generate()}>
+              <Button variant="outline" onClick={close}>Cancel</Button>
+              <Button onClick={() => void generate()}>
+                {error || cancelled ? <RotateCw aria-hidden="true" /> : <GitFork aria-hidden="true" />}
                 {error || cancelled ? "Try again" : "Generate questions"}
               </Button>
             </>

@@ -62,6 +62,7 @@
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-border: var(--border);
+  --color-divider: color-mix(in srgb, var(--foreground) 8%, transparent);
   --color-input: var(--input);
   --color-ring: var(--ring);
   --color-destructive: var(--destructive);
@@ -104,6 +105,10 @@
 
   a:focus-visible {
     @apply outline-2 outline-offset-2 outline-ring/60;
+  }
+
+  :is(button, a, [role="menuitem"], [role="option"]) .lucide {
+    stroke-width: 1.8;
   }
 }
 
@@ -176,7 +181,7 @@
   border: 1px solid var(--input);
   border-radius: 12px;
   background: var(--card);
-  box-shadow: 0 1px 2px rgb(0 0 0 / 0.05), 0 3px 8px rgb(0 0 0 / 0.03);
+  box-shadow: 0 2px 6px rgb(0 0 0 / 0.05);
   color: var(--foreground);
   font: 550 13px/1.38 var(--font-sans);
   text-align: left;
@@ -204,7 +209,7 @@
 }
 
 .arbor-question-card.arbor-center-node {
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 13%, transparent);
+  box-shadow: 0 3px 10px rgb(0 0 0 / 0.09);
   border-color: var(--primary);
 }
 
@@ -282,11 +287,11 @@
 
 .arbor-canvas .react-flow__controls {
   overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--border) 85%, transparent);
+  border: 0;
   border-radius: 12px;
   background: color-mix(in srgb, var(--card) 92%, transparent);
   backdrop-filter: blur(10px);
-  box-shadow: 0 2px 10px rgb(0 0 0 / 0.07);
+  box-shadow: 0 2px 12px rgb(0 0 0 / 0.1);
 }
 
 .arbor-canvas .react-flow__controls-button {
@@ -381,12 +386,8 @@
 /* Smooth motion utilities */
 @media (prefers-reduced-motion: no-preference) {
   .setup-enter,
-  .page-enter {
-    animation: arbor-appear 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
-  }
-
   .setup-question {
-    animation: arbor-appear 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: arbor-appear 180ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
   }
 
   .setup-progress > div {
@@ -422,12 +423,7 @@
 
   @keyframes arbor-appear {
     from {
-      opacity: 0;
-      transform: translateY(6px);
-    }
-    to {
-      opacity: 1;
-      transform: translateY(0);
+      transform: translateY(4px);
     }
   }
 

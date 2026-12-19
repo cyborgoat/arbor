@@ -1,5 +1,5 @@
 import { useMutation } from "@tanstack/react-query";
-import { CircleHelp, CirclePlay, Paperclip } from "lucide-react";
+import { CircleHelp, ClipboardCheck, Paperclip } from "lucide-react";
 import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
@@ -143,7 +143,7 @@ export function AssessAnswerDialog({
             <Button type="button" variant="outline" disabled={busy}>Cancel</Button>
           </DialogClose>
           <Button type="button" disabled={!canSubmit} onClick={() => setConfirming(true)}>
-            <CirclePlay className="size-3.5" aria-hidden="true" />
+            <ClipboardCheck className="size-3.5" aria-hidden="true" />
             {save.isPending || assess.isPending || assessing ? "Starting…" : "Start assessment"}
           </Button>
         </DialogFooter>

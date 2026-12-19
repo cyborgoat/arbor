@@ -104,7 +104,7 @@ function MasteryGuide({ currentLevel, progress }: { currentLevel?: number; progr
             </li>
           ))}
         </ol>
-        <p className="border-t pt-3 text-[13px] leading-5 text-muted-foreground">
+        <p className="border-t border-divider pt-3 text-[13px] leading-5 text-muted-foreground">
           Arbor uses your highest recorded assessment for each topic. If you choose a level manually,
           select <strong className="font-medium text-foreground">Reset</strong> to return to that assessment.
         </p>

@@ -2,7 +2,7 @@ import { Outlet, useMatch } from "@tanstack/react-router";
 import { PageChrome } from "@/components/ui/breadcrumbs";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { GraphViewProvider } from "@/features/graph/graph-view";
-import { projectsCrumb } from "@/features/navigation/crumbs";
+import { ArborHome, projectsCrumb } from "@/features/navigation/crumbs";
 import { ProjectFolderSync } from "@/features/settings/project-folder";
 import { ProjectSidebar } from "@/features/projects/project-sidebar";
 
@@ -27,7 +27,12 @@ function Layout() {
   if (!projectId) {
     return (
       <div className="flex h-dvh flex-col overflow-auto">
-        {settings && <PageChrome breadcrumbs={[projectsCrumb(), { label: "Settings" }]} />}
+        {settings && (
+          <PageChrome
+            leading={<ArborHome />}
+            breadcrumbs={[projectsCrumb(), { label: "Settings" }]}
+          />
+        )}
         <Outlet />
       </div>
     );

@@ -23,7 +23,7 @@ export function GraphExpansionControls({ maxDepth, sliderMax, view, onChange }: 
       position="top-left"
       role="group"
       aria-label="Graph filters"
-      className="nopan nodrag nowheel flex max-w-[calc(100%-2rem)] flex-wrap items-center gap-x-4 gap-y-3 rounded-xl border bg-card/95 px-3.5 py-2.5 text-xs font-medium shadow-sm backdrop-blur-md"
+      className="nopan nodrag nowheel flex max-w-[calc(100%-2rem)] flex-wrap items-center gap-x-4 gap-y-3 rounded-xl bg-card/95 px-3.5 py-2.5 text-xs font-medium shadow-[0_2px_12px_rgb(0_0_0/0.1)] backdrop-blur-md"
     >
       <div className="flex items-center gap-2">
         <label htmlFor={sliderId}>Depth</label>

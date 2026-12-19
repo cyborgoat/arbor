@@ -1,5 +1,5 @@
 import { useState, type FormEvent, type ReactNode } from "react";
-import { X } from "lucide-react";
+import { Link2, SquarePlus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -111,6 +111,7 @@ export function AddNodeDialog({ projectId, nodes, defaultLinkedNodeId, onClose }
             <Button variant="outline" size="compact">Cancel</Button>
           </DialogClose>
           <Button size="compact" type="submit" disabled={!canAdd || createNode.isPending}>
+            <SquarePlus aria-hidden="true" />
             {createNode.isPending ? "Adding…" : "Add node"}
           </Button>
         </DialogFooter>
@@ -206,6 +207,7 @@ export function LinkNodesDialog({
           </DialogClose>
           {nodes.length > 1 && (
             <Button size="compact" type="submit" disabled={!canLink || pending}>
+              <Link2 aria-hidden="true" />
               {pending ? "Linking…" : "Add link"}
             </Button>
           )}

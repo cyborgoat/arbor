@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Globe, KeyRound, RotateCcw } from "lucide-react";
+import { Check, Globe, KeyRound, LoaderCircle, RotateCcw, Search } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { toast } from "sonner";
 
@@ -10,16 +10,17 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
-import type { SearchConfig, SearchSettings, WebSource } from "@/lib/search.gen";
+import type { SearchConfig, SearchKind, SearchSettings, WebSource } from "@/lib/search.gen";
 import { searchSettings } from "@/lib/search-ipc";
 import { RequestConfirmation } from "./request-confirmation";
 import { searchSettingsQuery } from "./request-queries";
+import { providerDefaults, searchKeyState, searchProviders } from "./search-providers";
 
-const DEFAULT_BASE_URL = "https://api.tavily.com";
 const DEFAULT_MAX_RESULTS = 5;
 const DEFAULT_TIMEOUT_SECONDS = 20;
 
 type SearchDraft = {
+  kind: SearchKind;
   baseUrl: string;
   enabledForGeneration: boolean;
   maxResults: string;
@@ -31,7 +32,8 @@ type SearchDraft = {
 function draftFrom(settings?: SearchSettings | null): SearchDraft {
   const config = settings?.config;
   return {
-    baseUrl: config?.baseUrl ?? DEFAULT_BASE_URL,
+    kind: config?.kind ?? "tavily",
+    baseUrl: config?.baseUrl ?? searchProviders.tavily.baseUrl,
     enabledForGeneration: config?.enabledForGeneration ?? false,
     maxResults: String(config?.maxResults ?? DEFAULT_MAX_RESULTS),
     timeoutSeconds: String(config?.timeoutSeconds ?? DEFAULT_TIMEOUT_SECONDS),
@@ -94,7 +96,7 @@ function SearchSettingsForm({ settings }: { settings: SearchSettings | null }) {
   const save = useMutation({
     mutationFn: async () => {
       const config: SearchConfig = {
-        kind: "tavily",
+        kind: draft.kind,
         baseUrl: draft.baseUrl.trim(),
         enabledForGeneration: draft.enabledForGeneration,
         maxResults: parsePositiveInt(draft.maxResults, DEFAULT_MAX_RESULTS),
@@ -137,7 +139,17 @@ function SearchSettingsForm({ settings }: { settings: SearchSettings | null }) {
     }
   }
 
-  const generationReady = Boolean(settings?.config.enabledForGeneration && settings.hasApiKey);
+  const provider = searchProviders[draft.kind];
+  const { saved, needsReplacement } = searchKeyState(settings, draft);
+  const original = draftFrom(settings);
+  const dirty = (Object.keys(original) as (keyof SearchDraft)[]).some(
+    (key) => draft[key] !== original[key],
+  );
+  const busy = testing || save.isPending;
+  const canTest = saved && !dirty && !busy;
+  const canSave = !busy && !needsReplacement && (
+    !draft.enabledForGeneration || saved || Boolean(draft.apiKey.trim())
+  );
 
   return (
     <Card>
@@ -147,9 +159,9 @@ function SearchSettingsForm({ settings }: { settings: SearchSettings | null }) {
           Web search
         </CardTitle>
         <CardDescription>
-          Optionally ground question generation, answer assessment, and study guides with fresh
-          web excerpts from Tavily. Question text (and learning goals) leave the device when
-          enabled; learner answers and attachments do not.
+          Add web excerpts to questions, assessments, and study guides. The search provider
+          receives the question and, when relevant, the learning goal. Answers and files stay
+          out of search requests.
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -157,34 +169,72 @@ function SearchSettingsForm({ settings }: { settings: SearchSettings | null }) {
           className="space-y-4"
           onSubmit={(event: FormEvent) => {
             event.preventDefault();
-            save.mutate();
+            if (canSave) save.mutate();
           }}
         >
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="secondary">Tavily</Badge>
-            {settings?.hasApiKey && (
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <Badge variant={settings?.hasApiKey && settings.config.enabledForGeneration ? "default" : "muted"}>
+              {settings?.hasApiKey && settings.config.enabledForGeneration
+                ? `${searchProviders[settings.config.kind].name} enabled for generation`
+                : "Off for generation"}
+            </Badge>
+            {saved && (
               <Badge variant="muted" className="gap-1">
                 <KeyRound className="size-2.5" aria-hidden="true" /> Key saved
               </Badge>
             )}
-            {generationReady ? (
-              <Badge variant="default">Enabled for generation</Badge>
-            ) : (
-              <Badge variant="muted">Off for generation</Badge>
-            )}
+            {dirty && <span className="text-muted-foreground">Unsaved changes</span>}
           </div>
+
+          <fieldset disabled={busy} className="space-y-2">
+            <legend className="text-sm font-medium">Search provider</legend>
+            <div className="grid grid-cols-3 gap-1 rounded-xl bg-muted p-1">
+              {(Object.keys(searchProviders) as SearchKind[]).map((kind) => (
+                <label
+                  key={kind}
+                  className="flex cursor-pointer items-center justify-center rounded-lg px-2 py-2 text-center text-sm font-medium text-muted-foreground transition-colors hover:text-foreground has-checked:bg-background has-checked:text-foreground has-checked:shadow-xs has-focus-visible:ring-2 has-focus-visible:ring-ring"
+                >
+                  <input
+                    type="radio"
+                    className="sr-only"
+                    name="search-provider"
+                    value={kind}
+                    checked={draft.kind === kind}
+                    onChange={() => {
+                      setTestResults(null);
+                      setDraft((current) => ({ ...current, ...providerDefaults(kind) }));
+                    }}
+                  />
+                  {searchProviders[kind].name}
+                </label>
+              ))}
+            </div>
+          </fieldset>
 
           <div className="space-y-2">
             <Label htmlFor="search-base-url">API base URL</Label>
             <Input
               id="search-base-url"
               value={draft.baseUrl}
-              onChange={(event) => setDraft((current) => ({ ...current, baseUrl: event.target.value }))}
-              placeholder={DEFAULT_BASE_URL}
+              onChange={(event) => {
+                const baseUrl = event.target.value;
+                setDraft((current) => ({ ...current, baseUrl, apiKey: "" }));
+              }}
+              placeholder={provider.baseUrl}
               autoComplete="off"
               spellCheck={false}
             />
           </div>
+
+          <details className="text-sm text-muted-foreground">
+            <summary className="w-fit cursor-pointer rounded-sm font-medium hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring/60">How to set up {provider.name}</summary>
+            <ol className="mt-2 list-decimal space-y-1.5 pl-5 text-xs leading-relaxed text-muted-foreground">
+              <li>Visit <strong className="select-text text-foreground">{provider.dashboard}</strong>. {provider.help}</li>
+              <li>Keep the preset URL unless you use a compatible proxy. Paste the key below and choose <strong>Save search</strong>. Arbor stores the key in your system credential store.</li>
+              <li>Choose <strong>Test search</strong> to send a sample query. Your provider may charge for requests.</li>
+              <li>To include results in AI prompts, turn on <strong>Use for AI generation</strong> and save again. This also works with local models.</li>
+            </ol>
+          </details>
 
           <div className="space-y-2">
             <Label htmlFor="search-api-key">API key</Label>
@@ -199,10 +249,20 @@ function SearchSettingsForm({ settings }: { settings: SearchSettings | null }) {
                   removeApiKey: false,
                 }))
               }
-              placeholder={settings?.hasApiKey ? "•••••••• (saved)" : "tvly-…"}
+              placeholder={saved ? "•••••••• (saved)" : `Enter your ${provider.name} API key`}
               autoComplete="off"
               spellCheck={false}
             />
+            {settings?.hasApiKey && settings.config.kind !== draft.kind && (
+              <p className="text-xs text-muted-foreground" role="status">
+                Arbor saves one search provider. Saving will replace the {searchProviders[settings.config.kind].name} profile and key.
+              </p>
+            )}
+            {needsReplacement && (
+              <p role="status" className="text-xs text-muted-foreground">
+                Enter a new key or choose to remove the saved key before saving.
+              </p>
+            )}
             {settings?.hasApiKey && (
               <label className="flex items-center gap-2 text-xs text-muted-foreground">
                 <input
@@ -212,6 +272,7 @@ function SearchSettingsForm({ settings }: { settings: SearchSettings | null }) {
                     setDraft((current) => ({
                       ...current,
                       removeApiKey: event.target.checked,
+                      enabledForGeneration: event.target.checked ? false : current.enabledForGeneration,
                       apiKey: event.target.checked ? "" : current.apiKey,
                     }))
                   }
@@ -248,14 +309,14 @@ function SearchSettingsForm({ settings }: { settings: SearchSettings | null }) {
             </div>
           </div>
 
-          <div className="flex items-center justify-between gap-4 rounded-xl border border-border/75 bg-muted/25 px-4 py-3">
+          <div className="flex items-center justify-between gap-4 py-2">
             <div className="space-y-0.5">
               <Label htmlFor="search-enabled" className="cursor-pointer">
                 Use for AI generation
               </Label>
               <p className="text-xs text-muted-foreground">
-                When on, Arbor searches before generating questions, assessments, and study guides.
-                Search failures still allow offline generation.
+                Arbor sends search excerpts to the AI provider. If search fails, generation
+                continues without web results.
               </p>
             </div>
             <Switch
@@ -267,15 +328,15 @@ function SearchSettingsForm({ settings }: { settings: SearchSettings | null }) {
             />
           </div>
 
-          {draft.enabledForGeneration && !settings?.hasApiKey && !draft.apiKey.trim() && (
+          {draft.enabledForGeneration && !saved && !draft.apiKey.trim() && !needsReplacement && (
             <p className="text-xs text-muted-foreground" role="status">
-              Save a Tavily API key to use web search during generation. Generation still works
+              Enter a {provider.name} API key to use web search during generation. Generation still works
               without it.
             </p>
           )}
 
-          {testResults && testResults.length > 0 && (
-            <ul className="space-y-2 rounded-xl border border-border/75 bg-muted/20 p-3 text-sm">
+          {!dirty && testResults && testResults.length > 0 && (
+            <ul className="space-y-3 text-sm">
               {testResults.slice(0, 3).map((source) => (
                 <li key={source.url} className="min-w-0">
                   <p className="truncate font-medium text-foreground">{source.title}</p>
@@ -288,7 +349,7 @@ function SearchSettingsForm({ settings }: { settings: SearchSettings | null }) {
           <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
             <Button
               type="button"
-              variant="outline"
+              variant="ghost"
               size="compact"
               onClick={() => {
                 setDraft(draftFrom(settings));
@@ -301,12 +362,14 @@ function SearchSettingsForm({ settings }: { settings: SearchSettings | null }) {
               type="button"
               variant="outline"
               size="compact"
-              disabled={testing || save.isPending || !settings?.hasApiKey}
+              disabled={!canTest}
               onClick={() => setConfirmTest(true)}
             >
+              {testing ? <LoaderCircle className="motion-safe:animate-spin" aria-hidden="true" /> : <Search aria-hidden="true" />}
               {testing ? "Testing…" : "Test search"}
             </Button>
-            <Button type="submit" size="compact" disabled={save.isPending}>
+            <Button type="submit" size="compact" disabled={!canSave}>
+              {save.isPending ? <LoaderCircle className="motion-safe:animate-spin" aria-hidden="true" /> : <Check aria-hidden="true" />}
               {save.isPending ? "Saving…" : "Save search"}
             </Button>
           </div>
@@ -314,7 +377,7 @@ function SearchSettingsForm({ settings }: { settings: SearchSettings | null }) {
             <RequestConfirmation
               request="test"
               title="Test web search?"
-              description="Arbor will send the sample query “transformer attention mechanisms” to your saved search provider."
+              description={`Arbor will send the sample query “transformer attention mechanisms” to ${provider.name} at ${draft.baseUrl}.`}
               action="Test search"
               onCancel={() => setConfirmTest(false)}
               onConfirm={() => { setConfirmTest(false); void onTest(); }}

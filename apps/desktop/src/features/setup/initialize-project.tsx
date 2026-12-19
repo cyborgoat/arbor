@@ -260,11 +260,11 @@ export function InitializeProject({
             </div>
           </div>
           <ScrollPanel fill label="Initialization status">
-            <ol className="space-y-2 pr-1">
+            <ol className="space-y-1 pr-1">
               {items.map((item) => (
                 <li
                   key={item.nodeId}
-                  className="flex items-start gap-3 rounded-xl border border-border/80 bg-muted/25 px-3 py-2.5"
+                  className="flex items-start gap-3 py-2.5"
                 >
                   <StatusIcon status={item.status} />
                   <div className="min-w-0 flex-1">

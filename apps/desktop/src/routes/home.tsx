@@ -2,29 +2,30 @@ import { useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
-  ArrowUpRight,
-  Download,
-  FolderOpen,
   Folder,
+  FolderInput,
+  FolderOpen,
+  FolderOutput,
+  FolderPlus,
   MoreHorizontal,
   Pencil,
   Pin,
   PinOff,
-  Plus,
   RotateCw,
   Search,
   Settings,
   Trash2,
-  Upload,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { ActionMenu, ActionMenuItem, ActionMenuSeparator } from "@/components/ui/action-menu";
+import { PageChrome } from "@/components/ui/breadcrumbs";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, IconButton } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ArborHome, projectsCrumb } from "@/features/navigation/crumbs";
 import { CreateProjectDialog } from "@/features/projects/create-project-form";
 import { BundleConflictDialog, useProjectBundles } from "@/features/projects/project-bundles";
 import { DeleteProjectDialog, EditProjectDialog } from "@/features/projects/project-dialogs";
@@ -79,30 +80,30 @@ export function Home() {
       <Button
         ref={importButton}
         variant="outline"
-        className="rounded-full shadow-none"
         disabled={bundles.busy}
         onClick={bundles.pick}
       >
-        <Upload className="size-4" aria-hidden="true" /> Import project
+        <FolderInput aria-hidden="true" /> Import project
       </Button>
-      <Button className="rounded-full" onClick={() => setCreating(true)}>
-        <Plus className="size-4" aria-hidden="true" /> New project
+      <Button onClick={() => setCreating(true)}>
+        <FolderPlus aria-hidden="true" /> New project
       </Button>
     </div>
   );
 
   return (
-    <main className="page-enter pb-14">
-      <header className="flex h-13 items-center justify-between px-5 sm:px-8">
-        <div className="flex items-center gap-2 text-lg font-semibold tracking-tight">
-          <img src="/arbor-icon.svg" alt="" width={32} height={32} /> Arbor
-        </div>
-        <Button asChild variant="ghost" size="sm" className="rounded-full">
-          <Link to="/settings"><Settings className="size-4" aria-hidden="true" /> Settings</Link>
-        </Button>
-      </header>
+    <main className="pb-14">
+      <PageChrome
+        leading={<ArborHome />}
+        breadcrumbs={[projectsCrumb()]}
+        actions={
+          <IconButton asChild label="Settings">
+            <Link to="/settings"><Settings aria-hidden="true" /></Link>
+          </IconButton>
+        }
+      />
 
-      <div className="mx-auto mt-5 max-w-5xl px-6 sm:px-10">
+      <div className="mx-auto mt-9 max-w-5xl px-6 sm:px-10">
         {empty ? (
           <div className="flex flex-col items-center gap-5 pt-[12vh] text-center">
             <span className="grid size-14 place-items-center rounded-2xl bg-muted">
@@ -134,7 +135,7 @@ export function Home() {
         )}
 
         {projects.isError && (
-          <Card className="flex flex-wrap items-center justify-between gap-3 p-5">
+          <Card className="flex flex-wrap items-center justify-between gap-3 py-5">
             <p role="alert" className="text-sm text-destructive">{projects.error.message}</p>
             <Button
               variant="outline"
@@ -149,8 +150,8 @@ export function Home() {
 
         {projects.isSuccess && !empty && (
           <div className="space-y-1.5">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-2.5">
-              <div role="group" aria-label="Filter projects" className="flex items-center gap-1">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-divider pb-3">
+              <div role="group" aria-label="Filter projects" className="flex items-center gap-0.5 rounded-md bg-muted p-1">
                 {([
                   ["all", "All", allEntries.length],
                   ["pinned", "Pinned", pinnedCount],
@@ -160,12 +161,12 @@ export function Home() {
                     key={value}
                     variant="ghost"
                     size="sm"
-                    className="rounded-full aria-pressed:bg-muted aria-pressed:text-foreground"
+                    className="h-7 rounded-[6px] px-2.5 aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-xs"
                     aria-pressed={filter === value}
                     onClick={() => setFilter(value)}
                   >
                     {label}
-                    <span className="text-xs font-normal text-muted-foreground tabular-nums">{count}</span>
+                    <span className="text-[11px] font-normal text-muted-foreground tabular-nums">{count}</span>
                   </Button>
                 ))}
               </div>
@@ -180,17 +181,18 @@ export function Home() {
                   onChange={(event) => setSearch(event.target.value)}
                   placeholder="Search projects…"
                   aria-label="Search projects"
-                  className="rounded-full border-transparent bg-muted pr-8 pl-9 shadow-none [&::-webkit-search-cancel-button]:hidden"
+                  className="rounded-md border-transparent bg-muted pr-9 pl-9 shadow-none [&::-webkit-search-cancel-button]:hidden"
                 />
                 {search && (
-                  <button
-                    type="button"
+                  <Button
+                    size="icon-sm"
+                    variant="ghost"
                     aria-label="Clear search"
                     onClick={() => setSearch("")}
-                    className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-foreground"
+                    className="absolute top-1/2 right-1 -translate-y-1/2 hover:bg-accent"
                   >
                     <X className="size-3.5" aria-hidden="true" />
-                  </button>
+                  </Button>
                 )}
               </div>
             </div>
@@ -243,12 +245,11 @@ export function Home() {
                       <ActionMenu
                         label={`Actions for ${project.title}`}
                         icon={<MoreHorizontal className="size-4" aria-hidden="true" />}
-                        iconOnly
                       >
                         <ActionMenuItem
                           onSelect={() => void navigate({ to: "/projects/$projectId", params: { projectId: project.id } })}
                         >
-                          <ArrowUpRight className="size-4 text-muted-foreground" aria-hidden="true" />
+                          <FolderOpen className="text-muted-foreground" aria-hidden="true" />
                           {project.setupPending ? "Continue setup" : "Open project"}
                         </ActionMenuItem>
                         <ActionMenuItem onSelect={() => handleTogglePin(project)}>
@@ -266,7 +267,7 @@ export function Home() {
                           <Pencil className="size-4 text-muted-foreground" aria-hidden="true" /> Rename & edit
                         </ActionMenuItem>
                         <ActionMenuItem disabled={bundles.busy} onSelect={() => bundles.save(project)}>
-                          <Download className="size-4 text-muted-foreground" aria-hidden="true" /> Export bundle
+                          <FolderOutput className="text-muted-foreground" aria-hidden="true" /> Export bundle
                         </ActionMenuItem>
                         <ActionMenuSeparator />
                         <ActionMenuItem

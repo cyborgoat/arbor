@@ -1,14 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, getRouteApi, useBlocker, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, Check, Download, Pencil } from "lucide-react";
+import { ArrowLeft, Check, Download, LoaderCircle, Pencil } from "lucide-react";
 import { toast } from "sonner";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { PageChrome } from "@/components/ui/breadcrumbs";
-import { Button } from "@/components/ui/button";
+import { Button, IconButton } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { attachments } from "@/lib/attachments-ipc";
 import { registerEditor } from "@/features/graph/unsaved-edits";
 import { graphQuery } from "@/features/graph/queries";
@@ -198,68 +197,51 @@ function MaterialViewer({ projectId, nodeId, materialId }: {
           ...trail,
           { label: attachmentTitle(draftFilename || filename) },
         ]}
+        actions={
+          <div role="group" aria-label="Material actions" className="flex shrink-0 items-center gap-1">
+            <span role="status" className="text-xs font-medium text-muted-foreground">
+              {editing
+                ? save.isPending || (hasPendingEdits && !saveError)
+                  ? "Saving…"
+                  : save.isSuccess
+                    ? "Saved"
+                    : ""
+                : ""}
+            </span>
+            {editing ? (
+              <IconButton
+                label="Done editing"
+                onClick={async () => {
+                  if (await buffer.flush()) {
+                    setDraft(undefined);
+                    setEditing(false);
+                  }
+                }}
+              >
+                <Check aria-hidden="true" />
+              </IconButton>
+            ) : (
+              <IconButton
+                label="Edit material"
+                disabled={!file || draftContent === undefined}
+                onClick={() => setEditing(true)}
+              >
+                <Pencil aria-hidden="true" />
+              </IconButton>
+            )}
+            <IconButton
+              label={saveCopy.isPending ? "Saving a copy…" : "Save a copy"}
+              disabled={!file || saveCopy.isPending}
+              onClick={() => saveCopy.mutate()}
+            >
+              {saveCopy.isPending ? <LoaderCircle className="motion-safe:animate-spin" aria-hidden="true" /> : <Download aria-hidden="true" />}
+            </IconButton>
+          </div>
+        }
       />
 
       <article className="flex min-h-0 min-w-0 w-full flex-1 flex-col px-[clamp(20px,3vw,40px)] pt-5 pb-6">
         <header className="mb-3 space-y-1.5">
-          <div className="flex items-center justify-between gap-3">
-            <Button asChild variant="ghost" size="compact" className="-ml-2 text-muted-foreground hover:text-foreground">
-              <Link to="/projects/$projectId" params={{ projectId }} search={{}}>
-                <ArrowLeft className="size-3.5" aria-hidden="true" /> Graph
-              </Link>
-            </Button>
-            <div className="flex shrink-0 items-center gap-2">
-              <span role="status" className="text-xs font-medium text-muted-foreground">
-                {editing
-                  ? save.isPending || (hasPendingEdits && !saveError)
-                    ? "Saving…"
-                    : save.isSuccess
-                      ? "Saved"
-                      : ""
-                  : ""}
-              </span>
-              {editing ? (
-                <Button
-                  size="compact"
-                  variant="ghost"
-                  onClick={async () => {
-                    if (await buffer.flush()) {
-                      setDraft(undefined);
-                      setEditing(false);
-                    }
-                  }}
-                  aria-label="Done editing"
-                >
-                  <Check className="size-3.5" aria-hidden="true" />
-                  Done
-                </Button>
-              ) : (
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Button
-                      size="icon-sm"
-                      variant="ghost"
-                      disabled={!file || draftContent === undefined}
-                      onClick={() => setEditing(true)}
-                      aria-label="Edit material"
-                    >
-                      <Pencil className="size-3.5" aria-hidden="true" />
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipContent side="bottom">Edit</TooltipContent>
-                </Tooltip>
-              )}
-              <Button
-                size="compact"
-                variant="ghost"
-                disabled={!file || saveCopy.isPending}
-                onClick={() => saveCopy.mutate()}
-              >
-                <Download className="size-3.5" aria-hidden="true" />
-                {saveCopy.isPending ? "Saving…" : "Save a copy"}
-              </Button>
-            </div>
-          </div>
           {editing && file && draftContent !== undefined ? (
             <Input
               id="material-title"

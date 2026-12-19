@@ -10,9 +10,8 @@ import {
   type CSSProperties,
   type PropsWithChildren,
 } from "react";
-import { Button } from "@/components/ui/button";
+import { IconButton } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { cn } from "@/lib/utils";
 
@@ -165,7 +164,7 @@ export function Sidebar({ children }: PropsWithChildren) {
         inert={!open}
         aria-label="Project materials"
         className={cn(
-          "fixed inset-y-0 left-0 z-20 flex w-(--sidebar-width) p-2 pr-0 text-sidebar-foreground transition-transform duration-200 ease-out",
+          "fixed inset-y-0 left-0 z-20 flex w-(--sidebar-width) text-sidebar-foreground transition-transform duration-200 ease-out",
           !open && "-translate-x-full",
         )}
       >
@@ -177,33 +176,20 @@ export function Sidebar({ children }: PropsWithChildren) {
   );
 }
 
-export function SidebarTrigger({ className, onClick, ...props }: ComponentProps<typeof Button>) {
+export function SidebarTrigger() {
   const { toggleSidebar, open, isMobile, openMobile } = useSidebar();
-  const expanded = isMobile ? openMobile : open;
-
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button
-          id="project-sidebar-toggle"
-          data-sidebar="trigger"
-          data-slot="sidebar-trigger"
-          variant="ghost"
-          size="icon"
-          aria-label="Toggle sidebar"
-          aria-expanded={expanded}
-          className={cn("size-8 text-muted-foreground hover:text-foreground", className)}
-          onClick={(event) => {
-            onClick?.(event);
-            toggleSidebar();
-          }}
-          {...props}
-        >
-          <PanelLeft className="size-4" aria-hidden="true" />
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent side="bottom">Toggle sidebar (⌘B)</TooltipContent>
-    </Tooltip>
+    <IconButton
+      id="project-sidebar-toggle"
+      data-sidebar="trigger"
+      data-slot="sidebar-trigger"
+      label="Toggle sidebar"
+      hint="Toggle sidebar (⌘B)"
+      aria-expanded={isMobile ? openMobile : open}
+      onClick={toggleSidebar}
+    >
+      <PanelLeft aria-hidden="true" />
+    </IconButton>
   );
 }
 
@@ -247,7 +233,7 @@ export function SidebarInset({ className, ...props }: ComponentProps<"div">) {
     <div
       data-slot="sidebar-inset"
       className={cn(
-        "relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background md:m-2 md:rounded-2xl md:border md:border-border/80 md:shadow-xs",
+        "relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background",
         className,
       )}
       {...props}

@@ -43,7 +43,7 @@ export function ContextMenuItem({ className, ...props }: ComponentProps<typeof C
   return (
     <ContextMenuPrimitive.Item
       className={cn(
-        "flex cursor-default items-center gap-2 rounded-lg px-2.5 py-2 text-sm transition-colors duration-100 outline-none select-none data-highlighted:bg-muted data-disabled:pointer-events-none data-disabled:opacity-50",
+        "flex cursor-default items-center gap-2.5 rounded-sm px-2.5 py-2 text-[13px] leading-5 transition-colors duration-100 outline-none select-none data-highlighted:bg-muted data-disabled:pointer-events-none data-disabled:opacity-50 [&>svg]:size-4 [&>svg]:shrink-0",
         className,
       )}
       {...props}

@@ -2,7 +2,7 @@ import { useState, useSyncExternalStore } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
-  Download, FilePlus2, FileText, MoreHorizontal, Paperclip, Trash2,
+  Download, FilePlus2, FileText, FolderOpen, MoreHorizontal, Paperclip, Trash2,
 } from "lucide-react";
 import { ActionMenu, ActionMenuItem, ActionMenuSeparator } from "@/components/ui/action-menu";
 import { Button } from "@/components/ui/button";
@@ -28,11 +28,11 @@ export function NodeFileList({ projectId, nodeId, onManage }: AttachmentNode & {
   const list = useQuery(projectMaterials(projectId));
   const files = list.data?.filter((entry) => entry.nodeId === nodeId);
   return (
-    <section aria-labelledby="node-files-title" className="space-y-2 border-t border-border/80 pt-3">
+    <section aria-labelledby="node-files-title" className="space-y-2 border-t border-divider pt-4">
       <div className="flex items-center justify-between gap-2">
         <h3 id="node-files-title" className="text-sm font-semibold">Files</h3>
-        <Button size="compact" variant="outline" onClick={onManage}>
-          <Paperclip className="size-3.5" aria-hidden="true" /> Manage files
+        <Button size="compact" variant="ghost" onClick={onManage}>
+          <FolderOpen aria-hidden="true" /> Manage files
         </Button>
       </div>
       {list.isPending && <Skeleton className="h-9 w-full rounded-lg" />}
@@ -107,8 +107,8 @@ export function NodeAttachments({ projectId, nodeId, question }: AttachmentNode 
         <div className="flex flex-wrap items-center gap-2">
           <StudyGuideAction {...node} question={question} disabled={busy} />
           <Button
-            size="compact"
-            variant="outline"
+            size="sm"
+            variant="secondary"
             disabled={busy}
             onClick={() => {
               action.reset();
@@ -116,12 +116,12 @@ export function NodeAttachments({ projectId, nodeId, question }: AttachmentNode 
               createNote.mutate(node);
             }}
           >
-            <FilePlus2 className="size-3.5" aria-hidden="true" />
+            <FilePlus2 aria-hidden="true" />
             {createNote.isPending ? "Creating…" : "New note"}
           </Button>
           <Button
-            size="compact"
-            variant="outline"
+            size="sm"
+            variant="secondary"
             disabled={busy}
             onClick={() => {
               action.reset();
@@ -129,7 +129,7 @@ export function NodeAttachments({ projectId, nodeId, question }: AttachmentNode 
               add.mutate(node);
             }}
           >
-            <Paperclip className="size-3.5" aria-hidden="true" />
+            <Paperclip aria-hidden="true" />
             {add.isPending ? "Attaching…" : "Attach file"}
           </Button>
         </div>
@@ -156,7 +156,7 @@ export function NodeAttachments({ projectId, nodeId, question }: AttachmentNode 
       )}
 
       {list.data && list.data.length > 0 && (
-        <ul className="-mx-2 divide-y divide-border/60">
+        <ul className="-mx-2 divide-y divide-divider">
           {list.data?.map((file) => {
             const isImage = isImageAttachment(file);
             const isPdf = isPdfAttachment(file);
@@ -197,7 +197,6 @@ export function NodeAttachments({ projectId, nodeId, question }: AttachmentNode 
                 <ActionMenu
                   label={`Actions for ${file.filename}`}
                   icon={<MoreHorizontal className="size-4" aria-hidden="true" />}
-                  iconOnly
                   disabled={busy}
                 >
                   {isText && (

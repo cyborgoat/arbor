@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { Activity, CircleAlert, CircleCheck, CircleMinus, LoaderCircle, X } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Button, IconButton } from "@/components/ui/button";
 import { Popover, PopoverClose, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import type { Node } from "@/lib/graph.gen";
 import { useStudyGuide } from "./study-guide-action";
@@ -19,18 +19,17 @@ export function StudyGuideActivity({ projectId, nodes }: { projectId: string; no
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <Button variant="ghost" size="compact" aria-label={`Study guide activity, ${active.length} running`}>
+        <IconButton className="relative" label={`Study guide activity, ${active.length} running`}>
           <Icon className={active.length ? "size-4 motion-safe:animate-spin" : "size-4"} aria-hidden="true" />
-          <span className="hidden lg:inline">Activity</span>
           {active.length > 0 && (
-            <span className="min-w-4 rounded-full bg-primary px-1 text-[11px] leading-4 text-primary-foreground">
+            <span className="absolute -top-0.5 -right-0.5 min-w-3.5 rounded-full bg-primary px-0.5 text-[10px] leading-3.5 text-primary-foreground">
               {active.length}
             </span>
           )}
-        </Button>
+        </IconButton>
       </PopoverTrigger>
       <PopoverContent align="end" aria-label="Study guide activity" className="flex w-96 flex-col overflow-hidden">
-        <div className="flex items-center gap-2 border-b px-4 py-2.5">
+        <div className="flex items-center gap-2 border-b border-divider px-4 py-2.5">
           <h2 className="flex-1 text-sm font-semibold">Study guide activity</h2>
           <span role="status" className="text-xs text-muted-foreground">{active.length} running</span>
           <PopoverClose asChild>
@@ -51,7 +50,7 @@ export function StudyGuideActivity({ projectId, nodes }: { projectId: string; no
           )}
         </div>
         {recent.length > 0 && (
-          <div className="flex justify-end border-t px-2 py-1">
+          <div className="flex justify-end border-t border-divider px-2 py-1">
             <Button variant="ghost" size="compact" onClick={() => clearStudyGuideHistory(projectId)}>
               Clear finished
             </Button>

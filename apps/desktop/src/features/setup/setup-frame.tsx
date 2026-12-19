@@ -1,9 +1,7 @@
-import { Link } from "@tanstack/react-router";
-import { ArrowLeft, Check } from "lucide-react";
+import { Check } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
 import { PageChrome } from "@/components/ui/breadcrumbs";
-import { Button } from "@/components/ui/button";
-import { projectCrumb, projectsCrumb } from "@/features/navigation/crumbs";
+import { ArborHome, projectCrumb, projectsCrumb } from "@/features/navigation/crumbs";
 
 const steps = ["Generate questions", "Review questions", "Write answers"];
 
@@ -37,19 +35,12 @@ export function SetupFrame({
   return (
     <div className="flex h-full min-h-0 flex-col">
       <PageChrome
+        leading={<ArborHome />}
         breadcrumbs={[
           projectsCrumb(),
           projectCrumb(projectId, project),
           { label: "Setup" },
         ]}
-        actions={
-          <Button asChild variant="ghost" size="compact">
-            <Link to="/">
-              <ArrowLeft className="size-3.5" aria-hidden="true" /> All projects
-            </Link>
-          </Button>
-        }
-        className="px-4 sm:px-6"
       />
 
       <main
@@ -57,18 +48,18 @@ export function SetupFrame({
         className="mx-auto flex min-h-0 w-full max-w-[56rem] flex-1 flex-col px-5 pt-5 pb-5 sm:px-9 sm:pt-6 sm:pb-6"
         aria-labelledby="setup-heading"
       >
-        <ol aria-label="Project setup progress" className="mb-5 grid shrink-0 grid-cols-3 gap-2 sm:gap-3">
+        <ol aria-label="Project setup progress" className="mb-6 flex shrink-0 items-center gap-3 sm:gap-5">
           {steps.map((label, index) => {
             const isActive = index === step;
             const isComplete = index < step;
             const canGoBackToGenerate = index === 0 && step === 1 && Boolean(onBackToGenerate);
-            const className = `flex min-w-0 items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left text-xs font-semibold transition-colors duration-150 sm:px-3.5 sm:text-sm ${
+            const className = `flex min-w-0 items-center gap-2 rounded-sm py-1.5 text-left text-xs transition-colors sm:text-sm ${
               isActive
-                ? "border-primary/40 bg-accent/80 text-primary shadow-xs"
+                ? "font-semibold text-primary"
                 : isComplete
-                  ? "border-border/85 bg-card text-foreground"
-                  : "border-border/75 bg-card/70 text-muted-foreground"
-            } ${canGoBackToGenerate ? "cursor-pointer hover:border-primary/35 hover:bg-accent/50" : ""}`;
+                  ? "font-medium text-foreground"
+                  : "text-muted-foreground"
+            } ${canGoBackToGenerate ? "cursor-pointer hover:underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-ring/60" : ""}`;
             const content = (
               <>
                 <span
@@ -86,11 +77,15 @@ export function SetupFrame({
               </>
             );
             return (
-              <li key={label} aria-current={isActive ? "step" : undefined}>
+              <li
+                key={label}
+                aria-current={isActive ? "step" : undefined}
+                className="flex min-w-0 items-center gap-3 not-last:flex-1 not-last:after:h-px not-last:after:flex-1 not-last:after:bg-border sm:gap-5"
+              >
                 {canGoBackToGenerate ? (
                   <button
                     type="button"
-                    className={`w-full ${className}`}
+                    className={className}
                     disabled={backDisabled}
                     onClick={onBackToGenerate}
                   >

@@ -37,7 +37,7 @@ export function MaterialMenu({ label, trigger, children }: {
       {open && (
         <ContextMenuContent
           aria-label={`Actions for ${label}`}
-          className="w-60 [&_[role=menuitem]]:text-[13px] [&_svg]:size-4 [&_svg]:shrink-0"
+          className="w-60"
           onContextMenu={(event) => event.preventDefault()}
           onCloseAutoFocus={(event) => {
             // Leave focus in a newly opened dialog or editor.

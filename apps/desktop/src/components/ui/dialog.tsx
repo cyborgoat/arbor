@@ -34,7 +34,7 @@ export function DialogContent({
       <DialogPrimitive.Content
         data-slot="dialog-content"
         className={cn(
-          "fixed top-1/2 left-1/2 z-50 flex max-h-[85dvh] w-[calc(100%-2rem)] max-w-2xl -translate-1/2 flex-col overflow-hidden rounded-2xl border border-border/90 bg-card text-card-foreground shadow-xl duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95",
+          "fixed top-1/2 left-1/2 z-50 flex max-h-[85dvh] w-[calc(100%-2rem)] max-w-2xl -translate-1/2 flex-col overflow-hidden rounded-2xl bg-card text-card-foreground shadow-xl duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95",
           className,
         )}
         aria-describedby={undefined}
@@ -59,7 +59,7 @@ export function DialogHeader({ className, ...props }: ComponentProps<"div">) {
   return (
     <div
       data-slot="dialog-header"
-      className={cn("flex shrink-0 flex-col gap-1 border-b border-border/80 px-5 py-3.5", className)}
+      className={cn("flex shrink-0 flex-col gap-1 px-5 pt-5 pb-2", className)}
       {...props}
     />
   );
@@ -69,7 +69,7 @@ export function DialogFooter({ className, ...props }: ComponentProps<"div">) {
   return (
     <div
       data-slot="dialog-footer"
-      className={cn("flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-border/80 bg-muted/30 px-5 py-3.5", className)}
+      className={cn("flex shrink-0 flex-wrap items-center justify-end gap-2 px-5 pt-3 pb-5", className)}
       {...props}
     />
   );

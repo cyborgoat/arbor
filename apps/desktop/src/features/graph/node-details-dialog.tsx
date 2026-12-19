@@ -1,9 +1,9 @@
 import { useRef, useState } from "react";
 import { useIsMutating } from "@tanstack/react-query";
-import { ArrowLeft, CircleDot, CircleHelp, ListTree, MoreHorizontal, Sprout, Trash2, X } from "lucide-react";
+import { ArrowLeft, CircleDot, CircleHelp, GitFork, MoreHorizontal, Sprout, Trash2, X } from "lucide-react";
 import type { Node } from "@/lib/graph.gen";
 import { ActionMenu, ActionMenuItem, ActionMenuSeparator } from "@/components/ui/action-menu";
-import { Button } from "@/components/ui/button";
+import { IconButton } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { LearningAction } from "@/features/learning/learning-action";
 import { StudyGuideAction, StudyGuidePreview } from "@/features/learning/study-guide-action";
@@ -60,17 +60,12 @@ export function NodeDetailsDialog({
             )}
           </div>
           {managingFiles && (
-            <Button
-              variant="ghost"
-              size="compact"
-              className="rounded-full"
-              onClick={() => setManagingFiles(false)}
-            >
-              <ArrowLeft className="size-3.5" aria-hidden="true" /> Back to question
-            </Button>
+            <IconButton label="Back to question" onClick={() => setManagingFiles(false)}>
+              <ArrowLeft aria-hidden="true" />
+            </IconButton>
           )}
           {(!isCenter || !isRoot) && (
-            <ActionMenu label="Node actions" icon={<MoreHorizontal className="size-4" aria-hidden="true" />} iconOnly>
+            <ActionMenu label="Node actions" icon={<MoreHorizontal className="size-4" aria-hidden="true" />}>
               {!isCenter && (
                 <ActionMenuItem onSelect={onSetCenter} disabled={!canSetCenter || deleting}>
                   <CircleDot className="size-4 text-muted-foreground" aria-hidden="true" /> Set as graph center
@@ -89,9 +84,9 @@ export function NodeDetailsDialog({
             </ActionMenu>
           )}
           <DialogClose asChild>
-            <Button variant="ghost" size="icon" className="rounded-full" aria-label="Close node details" title="Close node details">
-              <X className="size-4" aria-hidden="true" />
-            </Button>
+            <IconButton label="Close node details">
+              <X aria-hidden="true" />
+            </IconButton>
           </DialogClose>
         </header>
 
@@ -120,7 +115,7 @@ export function NodeDetailsDialog({
               nodeId={node.id}
               guideAction={<StudyGuideAction projectId={projectId} nodeId={node.id} question={node.question} disabled={deleting} />}
               expandAction={
-                <LearningAction icon={ListTree} onClick={onExpand} disabled={deleting}>
+                <LearningAction icon={GitFork} onClick={onExpand} disabled={deleting}>
                   {isRoot ? "Generate questions" : "Expand question"}
                 </LearningAction>
               }

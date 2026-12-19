@@ -1,7 +1,7 @@
 import { useForm } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { ArrowUpRight, Sprout, X } from "lucide-react";
+import { LoaderCircle, Pencil, Sparkles, Sprout, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -15,6 +15,7 @@ import { projectDetails, projectList } from "./queries";
 export function CreateProjectDialog({ onClose }: { onClose: () => void }) {
   const { defaultProjectMode } = useAppPreferences();
   const preferManual = defaultProjectMode === "manual";
+  const modes = preferManual ? ["manual", "guided"] : ["guided", "manual"];
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const create = useMutation({
@@ -137,29 +138,23 @@ export function CreateProjectDialog({ onClose }: { onClose: () => void }) {
             </p>
             <div className="flex flex-wrap items-center gap-2 pt-1">
               <form.Subscribe selector={(state) => state.isSubmitting}>
-                {(submitting) => (
-                  preferManual ? (
-                    <>
-                      <Button type="submit" value="manual" disabled={submitting}>
-                        {submitting ? "Creating project…" : "Create manually"}
-                        <ArrowUpRight className="size-4" aria-hidden="true" />
-                      </Button>
-                      <Button type="submit" value="guided" variant="outline" disabled={submitting}>
-                        Create with AI
-                      </Button>
-                    </>
-                  ) : (
-                    <>
-                      <Button type="submit" value="guided" disabled={submitting}>
-                        {submitting ? "Creating project…" : "Create with AI"}
-                        <ArrowUpRight className="size-4" aria-hidden="true" />
-                      </Button>
-                      <Button type="submit" value="manual" variant="outline" disabled={submitting}>
-                        Create manually
-                      </Button>
-                    </>
-                  )
-                )}
+                {(submitting) => modes.map((mode) => {
+                  const guided = mode === "guided";
+                  const creating = create.isPending && create.variables.guided === guided;
+                  const Icon = creating ? LoaderCircle : guided ? Sparkles : Pencil;
+                  return (
+                    <Button
+                      key={mode}
+                      type="submit"
+                      value={mode}
+                      variant={mode === defaultProjectMode ? "default" : "outline"}
+                      disabled={submitting}
+                    >
+                      <Icon className={creating ? "motion-safe:animate-spin" : undefined} aria-hidden="true" />
+                      {creating ? "Creating project…" : guided ? "Create with AI" : "Create manually"}
+                    </Button>
+                  );
+                })}
               </form.Subscribe>
             </div>
           </fieldset>

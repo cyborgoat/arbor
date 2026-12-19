@@ -9,7 +9,7 @@ import {
   type Node,
   type NodeProps,
 } from "@xyflow/react";
-import { CircleDot, Clock3, FileText, ListTree, LoaderCircle, Paperclip, SlidersHorizontal, Sprout, Trash2 } from "lucide-react";
+import { CircleDot, Clock3, FileText, FolderOpen, GitFork, LoaderCircle, SlidersHorizontal, Sprout, Trash2 } from "lucide-react";
 import { useContext } from "react";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { masteryFreshness, masteryLabel } from "@/features/learning/mastery";
@@ -106,7 +106,7 @@ function QuestionCard({ id, data, selected }: NodeProps<QuestionNode>) {
           <FileText size={15} aria-hidden="true" /> Open node details
         </ContextMenuItem>
         <ContextMenuItem onSelect={() => actions.openDetails(id, "materials")}>
-          <Paperclip size={15} aria-hidden="true" /> Manage files
+          <FolderOpen size={15} aria-hidden="true" /> Manage files
         </ContextMenuItem>
         {!data.isCenter && (
           <ContextMenuItem disabled={!actions.canArrange} onSelect={() => actions.setCenter(id)}>
@@ -114,7 +114,7 @@ function QuestionCard({ id, data, selected }: NodeProps<QuestionNode>) {
           </ContextMenuItem>
         )}
         <ContextMenuItem onSelect={() => actions.expand(id)}>
-          <ListTree size={15} aria-hidden="true" /> {data.isRoot ? "Generate questions" : "Expand question"}
+          <GitFork size={15} aria-hidden="true" /> {data.isRoot ? "Generate questions" : "Expand question"}
         </ContextMenuItem>
         {!data.isRoot && (
           <>

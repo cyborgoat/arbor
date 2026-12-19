@@ -68,7 +68,7 @@ export function StickyActionBar({
   return (
     <div
       className={cn(
-        "shrink-0 border-t border-border/75 bg-background/90 pt-4 backdrop-blur-sm",
+        "shrink-0 border-t border-divider bg-background/90 pt-4 backdrop-blur-sm",
         className,
       )}
     >
